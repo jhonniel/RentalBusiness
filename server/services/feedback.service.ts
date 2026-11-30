@@ -105,10 +105,12 @@ function toAdminFeedback(rental: AdminRental, row: FeedbackRequestRow | null, re
       questions,
       reward: null,
       rewardEligible: true,
+      feedbackUrl: null,
     }
   }
 
   const ratings = new Map((row.answers ?? []).map(answer => [answer.key, answer.rating]))
+  const open = !row.submitted_at
   return {
     status: row.submitted_at ? 'submitted' : isFeedbackExpired(row.expires_at) ? 'expired' : 'sent',
     canSend,
@@ -124,6 +126,7 @@ function toAdminFeedback(rental: AdminRental, row: FeedbackRequestRow | null, re
     questions: row.questions,
     reward,
     rewardEligible: row.reward_eligible !== false,
+    feedbackUrl: open && row.token ? feedbackUrl(siteOrigin(), row.uuid, row.token) : null,
   }
 }
 
@@ -176,6 +179,7 @@ export async function sendFeedbackLink(
   const request = await insertFeedbackRequest(client, {
     rental_id: identity.id,
     token_hash: hashWaiverInviteToken(token),
+    token,
     email,
     questions: await rentalQuestions(client, rental),
     expires_at: feedbackExpiresAt(),

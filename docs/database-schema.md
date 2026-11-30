@@ -67,7 +67,8 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 **rental_extensions**
 
 - `uuid`, `rental_id` (cascade), `previous_ends_on`, `ends_on`, `previous_return_at`, `return_at`, `previous_total_amount`, `total_amount`, `added_amount`, `note`, `extended_by`, `created_at`.
-- Append-only log of booking extensions. `ends_on` must be after `previous_ends_on`. Admin select and insert only; no update or delete grants. Added in `20261019000000_rental_extensions.sql`.
+- `billing_unit` (`day` \| `hour`, default `day`) and `billed_hours` (1–24 when hour). Day extensions keep `billed_hours` null. Paste `20261130120000_rental_extension_hourly.sql`.
+- Append-only log of booking extensions. `ends_on >= previous_ends_on` and `return_at > previous_return_at` (same-day hour bumps allowed). Admin select and insert; service-role updates for cancel/edit. Added in `20261019000000_rental_extensions.sql`.
 
 **product_blocked_dates**
 
@@ -113,6 +114,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `subtotal`, `deposit_amount`, `discount_amount`, `tax_amount`, `total_amount`
 - `notes`, `admin_notes`
 - `created_at`, `updated_at`
+- Generated list-sort helpers (paste `20261130100000_admin_rental_list_sort.sql`): `admin_sort_bucket` (1 pending / 2 ongoing-active / 3 completed / 4 cancelled), `admin_sort_oldest_first` (`created_at` for pending and ongoing rows), `admin_sort_newest_first` (`created_at` for completed and cancelled rows). Admin `/admin/rentals` orders by those so pending and ongoing show oldest first, then completed and cancelled newest first.
 
 **rental_items**
 
@@ -230,7 +232,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 
 **rental_feedback_requests** (`20261028000000_rental_feedback.sql`)
 
-- `id`, `uuid` (unique), `rental_id` → `rental_requests`, `token_hash` (sha256, unique; the raw token is never stored), `email`
+- `id`, `uuid` (unique), `rental_id` → `rental_requests`, `token_hash` (sha256, unique; used for public verify), optional `token` (raw token for admin copy/resend; service-role only; needs `20261130130000_feedback_admin_token.sql`; older rows stay null), `email`
 - `questions` (jsonb snapshot of `{ key, text, product }`), `expires_at`, `created_by`, `created_at`
 - `submitted_at`, `answers` (jsonb `{ key, rating }`), `comment` (≤ 2000), `average_rating` (1–5)
 - One submission per booking (partial unique index on `rental_id` where `submitted_at` is not null). Resending only expires unanswered links; submitted rows are never overwritten.

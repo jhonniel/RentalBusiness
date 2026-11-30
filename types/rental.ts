@@ -29,6 +29,8 @@ export interface PublicRentalItem {
     depositAmount: number
     lateFee: number
     hourlyLateFee?: number | null
+    hourlyEnabled?: boolean
+    hourlyPrice?: number | null
     replacementValue: number | null
   }
 }
@@ -138,6 +140,9 @@ export interface RentalExtensionPreview {
   returnAt: string
   days: number
   extensionDays: number
+  billingUnit: 'day' | 'hour'
+  extensionHours: number | null
+  hourlyPrice: number | null
   extensionRentAmount: number
   extensionLessAmount: number
   previousTotalAmount: number
@@ -164,6 +169,8 @@ export interface PublicRentalExtension {
   previousTotalAmount: number
   totalAmount: number
   addedAmount: number
+  billingUnit: 'day' | 'hour'
+  billedHours: number | null
   note: string | null
   extendedBy: string | null
   createdAt: string

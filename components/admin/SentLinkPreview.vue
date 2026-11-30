@@ -16,7 +16,7 @@ withDefaults(defineProps<{
         :alt="kind === 'feedback'
           ? 'JRY Rentals logo and the feedback page: How was your rental, with star ratings'
           : 'JRY Rentals logo'"
-        class="aspect-[1200/630] w-full object-cover"
+        class="aspect-[1200/630] max-h-36 w-full object-cover sm:max-h-none"
         width="1200"
         height="630"
       >
@@ -32,7 +32,7 @@ withDefaults(defineProps<{
 
     <div
       v-if="kind === 'feedback'"
-      class="overflow-hidden rounded-xl border border-[#12201a]/10 bg-[#f3f5f4]"
+      class="hidden overflow-hidden rounded-xl border border-[#12201a]/10 bg-[#f3f5f4] sm:block"
     >
       <div class="flex items-center justify-between gap-3 border-b border-[#12201a]/10 bg-white px-3 py-2">
         <img

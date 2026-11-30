@@ -56,6 +56,8 @@ const RENTAL_SELECT = `
       deposit_amount,
       late_fee,
       hourly_late_fee,
+      hourly_enabled,
+      hourly_price,
       replacement_value
     )
   ),
@@ -494,14 +496,27 @@ export async function listRentals(client: Client, filters: {
   /** The instant that splits upcoming from active bookings. */
   now?: string
   search?: string
+  /** `admin` = pending → active → done → cancelled with mixed date direction. Default keeps newest first. */
+  sort?: 'recent' | 'admin'
   from: number
   to: number
 }) {
   let query = client
     .from('rental_requests')
     .select(RENTAL_SELECT, { count: 'exact' })
-    .order('created_at', { ascending: false })
-    .range(filters.from, filters.to)
+
+  if (filters.sort === 'admin') {
+    query = query
+      .order('admin_sort_bucket', { ascending: true })
+      .order('admin_sort_oldest_first', { ascending: true, nullsFirst: false })
+      .order('admin_sort_newest_first', { ascending: false, nullsFirst: false })
+      .order('id', { ascending: true })
+  }
+  else {
+    query = query.order('created_at', { ascending: false })
+  }
+
+  query = query.range(filters.from, filters.to)
 
   if (filters.status) {
     query = query.eq('status', filters.status)

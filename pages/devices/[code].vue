@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicDeviceLockedPreview, PublicDevicePage } from '~/types/registered-device'
+import type { PublicSocialLink } from '~/types/social-link'
 import { APP_NAME } from '~/utils/constants'
 import { formatBookingDate, formatBusinessDateTime } from '~/utils/datetime'
 import { formatRentalBookingCodeInput } from '~/utils/rental'
@@ -9,6 +10,7 @@ import {
   normalizeDevicePublicCode,
   wifiJoinUri,
 } from '~/utils/registered-device'
+import { socialButtonIconName } from '~/utils/social-link'
 
 definePageMeta({
   layout: 'blank',
@@ -30,6 +32,13 @@ const { data: preview, error: previewError } = await useFetch<PublicDeviceLocked
 if (previewError.value?.statusCode === 404) {
   throw createError({ statusCode: 404, statusMessage: 'Device not found' })
 }
+
+const { data: socialPage } = await useFetch<{ links: PublicSocialLink[] }>('/api/social-links', {
+  lazy: true,
+  server: false,
+  default: () => ({ links: [] }),
+})
+const socialLinks = computed(() => (socialPage.value?.links || []).filter(link => link.isActive && link.url))
 
 const unlocked = ref<PublicDevicePage | null>(null)
 const rentalCode = ref('JRY-')
@@ -267,6 +276,27 @@ async function joinWifi() {
             </button>
           </form>
         </section>
+
+        <nav
+          v-if="socialLinks.length"
+          class="mt-6 flex flex-wrap items-center justify-center gap-3"
+          aria-label="Social links"
+        >
+          <a
+            v-for="link in socialLinks"
+            :key="link.uuid"
+            :href="link.url"
+            :aria-label="link.label"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex size-11 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-stone-200 transition hover:border-emerald-400/40 hover:bg-white/[0.1] hover:text-white"
+          >
+            <UIcon
+              :name="socialButtonIconName(link.icon) || 'i-lucide-link'"
+              class="size-5"
+            />
+          </a>
+        </nav>
       </template>
 
       <template v-else-if="data">

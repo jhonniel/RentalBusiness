@@ -147,6 +147,33 @@ export function quoteExtensionLine(input: {
   })
   return {
     days: line.days,
+    hours: null as number | null,
+    hourlyPrice: null as number | null,
+    rentAmount: line.rentAmount,
+    lessAmount: line.lessAmount,
+    lineTotal: line.lineTotal,
+  }
+}
+
+/** Only the added hours are charged; hourly less applies when this extension itself is long enough. */
+export function quoteHourlyExtensionLine(input: {
+  hourlyPrice: number
+  quantity: number
+  extensionHours: number
+  hourlyDiscount?: HourlyDiscount | null
+  hourlyLess?: number
+  hourlyLessHours?: number
+  hourlyLessMinHours?: number
+}) {
+  const line = quoteHourlyRentalLine({
+    ...input,
+    depositAmount: 0,
+    hours: input.extensionHours,
+  })
+  return {
+    days: 0,
+    hours: line.hours,
+    hourlyPrice: line.hourlyPrice,
     rentAmount: line.rentAmount,
     lessAmount: line.lessAmount,
     lineTotal: line.lineTotal,

@@ -22,6 +22,18 @@ const formError = ref('')
 const lastLink = ref<SentFeedbackLink | null>(null)
 const showQuestions = ref(false)
 
+watch(feedback, (value) => {
+  if (!lastLink.value && value?.feedbackUrl && (value.status === 'sent' || value.status === 'expired')) {
+    lastLink.value = {
+      uuid: value.uuid || '',
+      expiresAt: value.expiresAt || '',
+      sent: Boolean(value.email),
+      feedbackUrl: value.feedbackUrl,
+      earnsReward: value.rewardEligible,
+    }
+  }
+}, { immediate: true })
+
 function groupByProduct<T extends { product: string | null }>(items: T[]) {
   const map = new Map<string, T[]>()
   for (const item of items) {

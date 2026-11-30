@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
-import type { AdminSocialLinkListResponse, PublicSocialAd, PublicSocialPage } from '../../types/social-link'
+import type { AdminSocialLinkListResponse, PublicSocialAd, PublicSocialLink, PublicSocialPage } from '../../types/social-link'
 import type { SocialAdInput, SocialLinkInput, SocialPageAppearanceInput } from '../../utils/social-link-validation'
 import {
   DEFAULT_SOCIAL_BUTTON_COLOR,
@@ -146,6 +146,15 @@ export async function updateSocialPageAppearance(
     next,
   })
   return { code: next.code, pageUrl: pageUrlFor(next.code), buttonColor: next.buttonColor }
+}
+
+/** Active social buttons for public surfaces that do not know the rotating `/links/[code]`. */
+export async function getPublicSocialLinks(): Promise<PublicSocialLink[]> {
+  const admin = getSupabaseAdminClient()
+  const rows = await listSocialLinks(admin, true)
+  return rows === null
+    ? STARTER_SOCIAL_LINKS
+    : sortSocialLinks(rows.map(toPublicSocialLink))
 }
 
 export async function getPublicSocialPage(code: string): Promise<PublicSocialPage> {

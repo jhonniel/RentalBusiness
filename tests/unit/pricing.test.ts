@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMoney, inclusiveRentalDays, quoteExtensionLine, quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
+import { addMoney, inclusiveRentalDays, quoteExtensionLine, quoteHourlyExtensionLine, quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
 
 describe('hourly rental quotes', () => {
   it('multiplies the hourly rate by the hours and the quantity', () => {
@@ -180,5 +180,27 @@ describe('rental quotes', () => {
 
     const long = quoteExtensionLine({ ...prices, extensionDays: 3 })
     expect(long).toMatchObject({ days: 3, rentAmount: 3000, lessAmount: 300, lineTotal: 2700 })
+  })
+
+  it('charges an hourly extension for the added hours only at the hourly rate', () => {
+    const short = quoteHourlyExtensionLine({
+      hourlyPrice: 200,
+      quantity: 1,
+      extensionHours: 2,
+      hourlyDiscount: 'per_hour',
+      hourlyLess: 20,
+      hourlyLessMinHours: 3,
+    })
+    expect(short).toMatchObject({ hours: 2, hourlyPrice: 200, rentAmount: 400, lessAmount: 0, lineTotal: 400 })
+
+    const discounted = quoteHourlyExtensionLine({
+      hourlyPrice: 200,
+      quantity: 1,
+      extensionHours: 3,
+      hourlyDiscount: 'per_hour',
+      hourlyLess: 20,
+      hourlyLessMinHours: 3,
+    })
+    expect(discounted).toMatchObject({ hours: 3, rentAmount: 600, lessAmount: 60, lineTotal: 540 })
   })
 })

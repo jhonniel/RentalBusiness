@@ -8,9 +8,12 @@ type Client = SupabaseClient<Database>
 export const FEEDBACK_SETUP_MESSAGE = 'Paste the rental feedback SQL in Supabase to turn on feedback links.'
 
 const BASE_SELECT = 'uuid, rental_id, token_hash, email, questions, expires_at, created_at, submitted_at, answers, comment, average_rating'
+const TOKEN_SELECT = `${BASE_SELECT}, token`
 const REWARD_SELECT = `${BASE_SELECT}, reward_voucher_id`
+const REWARD_TOKEN_SELECT = `${REWARD_SELECT}, token`
 const FEEDBACK_SELECT = `${REWARD_SELECT}, reward_eligible, reward_source_voucher_id`
-const SELECT_FALLBACKS = [FEEDBACK_SELECT, REWARD_SELECT, BASE_SELECT]
+const FEEDBACK_TOKEN_SELECT = `${FEEDBACK_SELECT}, token`
+const SELECT_FALLBACKS = [FEEDBACK_TOKEN_SELECT, FEEDBACK_SELECT, REWARD_TOKEN_SELECT, REWARD_SELECT, TOKEN_SELECT, BASE_SELECT]
 
 function isMissingColumn(error: { code?: string } | null) {
   return error?.code === '42703' || error?.code === 'PGRST204'
@@ -31,6 +34,7 @@ export interface FeedbackRequestRow {
   uuid: string
   rental_id: number
   token_hash: string
+  token?: string | null
   email: string | null
   questions: FeedbackQuestion[]
   expires_at: string
@@ -158,18 +162,36 @@ export async function expireOpenFeedbackRequests(client: Client, rentalId: numbe
 export async function insertFeedbackRequest(client: Client, values: {
   rental_id: number
   token_hash: string
+  token?: string
   email: string | null
   questions: FeedbackQuestion[]
   expires_at: string
   created_by: number
   reward_eligible: boolean
 }) {
-  const { reward_eligible: rewardEligible, ...base } = values
-  const { data, error } = await withRewardFallback(select => table(client)
-    .insert(rewardEligible ? base : values)
-    .select(select)
-    .single())
-  if (!rewardEligible && isMissingColumn(error)) {
+  const payload: Record<string, unknown> = {
+    rental_id: values.rental_id,
+    token_hash: values.token_hash,
+    email: values.email,
+    questions: values.questions,
+    expires_at: values.expires_at,
+    created_by: values.created_by,
+  }
+  if (values.token) {
+    payload.token = values.token
+  }
+  if (!values.reward_eligible) {
+    payload.reward_eligible = false
+  }
+
+  let result = await withRewardFallback(select => table(client).insert(payload).select(select).single())
+  if (values.token && isMissingColumn(result.error)) {
+    const { token: _token, ...withoutToken } = payload
+    result = await withRewardFallback(select => table(client).insert(withoutToken).select(select).single())
+  }
+
+  const { data, error } = result
+  if (!values.reward_eligible && isMissingColumn(error)) {
     throw new AppError('Paste the feedback reward choice SQL in Supabase to send a link without the voucher.', 409, ERROR_CODES.CONFLICT, { cause: error })
   }
   if (error?.code === '23505' && /already sent feedback/i.test(error.message ?? '')) {
@@ -178,7 +200,10 @@ export async function insertFeedbackRequest(client: Client, values: {
   if (error || !data) {
     failure('We could not create that feedback link.', error)
   }
-  return data as unknown as FeedbackRequestRow
+  return {
+    ...(data as unknown as FeedbackRequestRow),
+    token: values.token ?? (data as unknown as FeedbackRequestRow).token ?? null,
+  }
 }
 
 export async function saveFeedbackSubmission(client: Client, uuid: string, values: {

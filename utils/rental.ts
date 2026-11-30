@@ -17,6 +17,8 @@ interface ProductRef {
   deposit_amount?: number | null
   late_fee?: number | null
   hourly_late_fee?: number | null
+  hourly_enabled?: boolean | null
+  hourly_price?: number | null
   replacement_value?: number | null
 }
 
@@ -108,6 +110,10 @@ export function toPublicRentalItem(row: ItemRow): PublicRentalItem {
       depositAmount: Number(product.deposit_amount ?? 0),
       lateFee: Number(product.late_fee ?? 0),
       hourlyLateFee: Number(product.hourly_late_fee ?? 0),
+      hourlyEnabled: Boolean(product.hourly_enabled),
+      hourlyPrice: product.hourly_price === null || product.hourly_price === undefined
+        ? null
+        : Number(product.hourly_price),
       replacementValue: product.replacement_value === null || product.replacement_value === undefined
         ? null
         : Number(product.replacement_value),

@@ -129,9 +129,18 @@ export const continueAdminRentalSchema = addEditWindowChecks(z.object({
 
 export const editAdminRentalExtensionSchema = z.object({
   endsOn: z.string().date('Choose the new return date.').optional(),
+  hours: optionalHours,
   note: z.string().trim().max(500).optional().or(z.literal('')),
   preview: z.boolean().optional(),
-}).strict()
+}).strict().superRefine((data, ctx) => {
+  if (data.endsOn && typeof data.hours === 'number') {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Choose either a return date or hours, not both.',
+      path: ['hours'],
+    })
+  }
+})
 
 export const adminLateFeeTypeSchema = z.object({
   type: z.enum(LATE_FEE_TYPES),
@@ -150,10 +159,23 @@ export const cancelAdminRentalSchema = z.object({
 }).strict()
 
 export const extendAdminRentalSchema = z.object({
-  endsOn: z.string().date('Choose the new return date.'),
+  endsOn: z.string().date('Choose the new return date.').optional(),
+  hours: optionalHours,
   note: z.string().trim().max(500).optional().or(z.literal('')),
   preview: z.boolean().optional(),
-}).strict()
+}).strict().superRefine((data, ctx) => {
+  const hasEndsOn = Boolean(data.endsOn)
+  const hasHours = typeof data.hours === 'number'
+  if (hasEndsOn === hasHours) {
+    ctx.addIssue({
+      code: 'custom',
+      message: hasEndsOn
+        ? 'Choose either a return date or hours, not both.'
+        : 'Choose a new return date or hours.',
+      path: hasEndsOn ? ['hours'] : ['endsOn'],
+    })
+  }
+})
 
 export const assignAdminCommissionerSchema = z.object({
   commissionerUuid: z.string().uuid('Choose a commissioner.').or(z.literal('')),

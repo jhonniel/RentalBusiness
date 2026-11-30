@@ -4,6 +4,8 @@ import {
   createDevicePublicCode,
   deviceCustomerGreeting,
   deviceCustomerGreetingParts,
+  deviceLookupPageUrl,
+  deviceLookupPath,
   devicePagePath,
   isDeviceAssignmentHolding,
   isDevicePublicCode,
@@ -30,6 +32,14 @@ describe('registered devices', () => {
     expect(branded).toContain('<svg')
     expect(branded).toContain('/logo.png')
     expect(branded).toContain('<image')
+  })
+
+  it('builds the shared Settings device lookup URL', () => {
+    expect(deviceLookupPath()).toBe('/devices/lookup')
+    expect(deviceLookupPageUrl('https://jryrentals.com/')).toBe('https://jryrentals.com/devices/lookup')
+    const branded = qrSvg(deviceLookupPageUrl('https://jryrentals.com'), { withLogo: true })
+    expect(branded).toContain('<svg')
+    expect(branded).toContain('/logo.png')
   })
 
   it('rejects invalid device codes', () => {

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { PublicBusinessSettings } from '~/types/settings'
 import { fieldErrors } from '~/utils/auth-validation'
+import { qrSvg } from '~/utils/qr'
+import { deviceLookupPageUrl, deviceLookupPath } from '~/utils/registered-device'
 import { businessSettingsInputSchema } from '~/utils/settings-validation'
 
 definePageMeta({
@@ -14,8 +16,35 @@ useSiteMeta({
 })
 
 const toast = useToast()
+const config = useRuntimeConfig()
 const { data, error, pending, refresh } = await useFetch<PublicBusinessSettings>('/api/admin/settings')
 const unavailable = computed(() => error.value?.statusCode === 503)
+
+const deviceLookupUrl = computed(() => {
+  const origin = String(config.public.siteUrl || '').replace(/\/$/, '') || 'http://localhost:3000'
+  return deviceLookupPageUrl(origin)
+})
+const deviceLookupQr = computed(() => qrSvg(deviceLookupUrl.value, { withLogo: true }))
+
+async function copyDeviceLookupUrl() {
+  if (!import.meta.client) {
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(deviceLookupUrl.value)
+    toast.add({ title: 'Device lookup link copied', color: 'success' })
+  }
+  catch {
+    toast.add({ title: 'Could not copy link', color: 'error' })
+  }
+}
+
+function printDeviceLookupQr() {
+  if (!import.meta.client) {
+    return
+  }
+  window.print()
+}
 
 const form = reactive({
   name: '',
@@ -83,6 +112,52 @@ async function onSubmit() {
     />
 
     <AdminMaintenanceEditor />
+
+    <section class="device-lookup-qr-card rounded-xl border border-stone-200 bg-white p-5 print:border-0 print:p-0">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="text-sm font-medium text-stone-900 print:text-center">
+            Main device QR
+          </h3>
+          <p class="mt-1 max-w-xl text-sm text-stone-500 print:hidden">
+            Print or share this QR for the counter. Scanning opens the public lookup page — enter an active booking code to show the assigned registered device (bag pin, Wi‑Fi, bag contents).
+          </p>
+        </div>
+      </div>
+      <div
+        v-if="deviceLookupQr"
+        class="mx-auto mt-4 flex max-w-[14rem] justify-center rounded-xl border border-stone-100 bg-white p-3"
+        v-html="deviceLookupQr"
+      />
+      <p class="mt-3 break-all text-center font-mono text-[11px] text-stone-500">
+        {{ deviceLookupUrl }}
+      </p>
+      <div class="mt-4 flex flex-wrap gap-2 print:hidden">
+        <UButton
+          color="neutral"
+          variant="outline"
+          icon="i-lucide-copy"
+          @click="copyDeviceLookupUrl"
+        >
+          Copy link
+        </UButton>
+        <UButton
+          icon="i-lucide-printer"
+          @click="printDeviceLookupQr"
+        >
+          Print QR
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="ghost"
+          icon="i-lucide-external-link"
+          :to="deviceLookupPath()"
+          target="_blank"
+        >
+          Open page
+        </UButton>
+      </div>
+    </section>
 
     <AdminNotice
       v-if="unavailable"
@@ -224,3 +299,22 @@ async function onSubmit() {
     </form>
   </div>
 </template>
+
+<style>
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .device-lookup-qr-card,
+  .device-lookup-qr-card * {
+    visibility: visible !important;
+  }
+  .device-lookup-qr-card {
+    position: absolute;
+    left: 50%;
+    top: 20%;
+    transform: translateX(-50%);
+    width: 320px;
+  }
+}
+</style>

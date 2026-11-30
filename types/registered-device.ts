@@ -68,3 +68,8 @@ export interface PublicDevicePage {
     returnAt: string | null
   } | null
 }
+
+/** Booking-code lookup (Settings main QR) — one or more assigned units for an active rental. */
+export interface PublicDeviceLookupResponse {
+  devices: PublicDevicePage[]
+}

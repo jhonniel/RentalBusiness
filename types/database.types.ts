@@ -497,6 +497,9 @@ export interface Database {
           admin_notes: string | null
           created_at: string
           updated_at: string
+          admin_sort_bucket: number
+          admin_sort_oldest_first: string | null
+          admin_sort_newest_first: string | null
         }
         Insert: {
           customer_id: number
@@ -663,6 +666,8 @@ export interface Database {
           previous_total_amount: number
           total_amount: number
           added_amount: number
+          billing_unit: 'day' | 'hour'
+          billed_hours: number | null
           note: string | null
           extended_by: number | null
           created_at: string
@@ -681,6 +686,8 @@ export interface Database {
           previous_total_amount: number
           total_amount: number
           added_amount: number
+          billing_unit?: 'day' | 'hour'
+          billed_hours?: number | null
           note?: string | null
           extended_by?: number | null
           uuid?: string
@@ -690,6 +697,8 @@ export interface Database {
           return_at?: string
           total_amount?: number
           added_amount?: number
+          billing_unit?: 'day' | 'hour'
+          billed_hours?: number | null
           note?: string | null
           edited_at?: string | null
           edited_by?: number | null

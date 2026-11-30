@@ -22,6 +22,8 @@ export interface AdminRentalFeedback {
   questions: FeedbackQuestion[]
   reward: FeedbackRewardVoucher | null
   rewardEligible: boolean
+  /** Present when an open link was created after the admin-token migration and can be copied again. */
+  feedbackUrl: string | null
 }
 
 export interface RentalFeedbackSummary {

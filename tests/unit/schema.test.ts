@@ -547,6 +547,10 @@ describe('rental extensions', () => {
     resolve(process.cwd(), 'supabase/migrations/20261019000000_rental_extensions.sql'),
     'utf8',
   )
+  const hourlyExtensions = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/20261130120000_rental_extension_hourly.sql'),
+    'utf8',
+  )
 
   it('logs each extension with the old and new return date and amount, admin only', () => {
     expect(rentalExtensions).toContain('create table if not exists public.rental_extensions')
@@ -557,6 +561,15 @@ describe('rental extensions', () => {
     expect(rentalExtensions).toContain('using (public.is_admin())')
     expect(rentalExtensions).not.toContain('to anon')
     expect(rentalExtensions).not.toMatch(/grant[^;]*(update|delete)[^;]*rental_extensions/)
+  })
+
+  it('allows same-day hourly extensions with billing_unit and billed_hours', () => {
+    expect(hourlyExtensions).toContain("add column if not exists billing_unit text not null default 'day'")
+    expect(hourlyExtensions).toContain('add column if not exists billed_hours integer')
+    expect(hourlyExtensions).toContain('ends_on >= previous_ends_on')
+    expect(hourlyExtensions).toContain('return_at > coalesce(previous_return_at')
+    expect(hourlyExtensions).toContain('billing_unit,')
+    expect(hourlyExtensions).toContain('billed_hours')
   })
 })
 

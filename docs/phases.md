@@ -164,7 +164,11 @@ Admins can mark a voucher **First-time bookers only**. Apply rejects customers w
 
 ## Phase 29 — Registered Devices (completed)
 
-Admin **Registered Devices** extends `equipment_assets` with permanent public QR codes (`/devices/[code]`), bag pin / Wi‑Fi / bag contents, and rental assignment via `rental_asset_assignments`. Assign from the devices page or rental detail. Public scan shows a locked preview; bag/Wi‑Fi unlock only after the customer enters the rental booking code that is actively assigned to that device. Bag contents override product accessories when present. Paste `supabase/migrations/20261125100000_registered_devices.sql`.
+Admin **Registered Devices** extends `equipment_assets` with permanent public QR codes (`/devices/[code]`), bag pin / Wi‑Fi / bag contents, and rental assignment via `rental_asset_assignments`. Assign from the devices page or rental detail. Public scan shows a locked preview; bag/Wi‑Fi unlock only after the customer enters the rental booking code that is actively assigned to that device. Bag contents override product accessories when present. Under the unlock box, active Social Media buttons appear as icon-only links (`GET /api/social-links`). Paste `supabase/migrations/20261125100000_registered_devices.sql`.
+
+## Phase 30 — Settings main device QR (completed)
+
+Admin **Settings** shows a printable **Main device QR** for `/devices/lookup`. Scanning opens a public page where the visitor enters a rental booking code; the server checks the booking is still active/ongoing (`isDeviceAssignmentHolding`), finds assigned registered devices, and returns the same bag / Wi‑Fi / bag contents view as a per-unit unlock. `POST /api/devices/lookup` is rate-limited 10/min/IP and returns a generic 403 when the booking is missing, finished, or unassigned. No new migration.
 
 ## Phase report template
 

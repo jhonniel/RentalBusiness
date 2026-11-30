@@ -16,6 +16,7 @@ const emit = defineEmits<{
 const toast = useToast()
 const { formatMoney } = useCurrency()
 const endsOn = ref('')
+const hours = ref(1)
 const note = ref('')
 const preview = ref<RentalExtensionPreview | null>(null)
 const previewError = ref('')
@@ -26,6 +27,19 @@ const formError = ref('')
 const canExtend = computed(() => canModifyAdminRental(props.rental))
 const earliestReturn = computed(() => addCalendarDays(props.rental.endsOn, 1))
 const productSlug = computed(() => props.rental.items[0]?.product.slug || '')
+const product = computed(() => props.rental.items[0]?.product)
+const hourlyEnabled = computed(() => Boolean(product.value?.hourlyEnabled && (product.value?.hourlyPrice || 0) > 0))
+const catalogHourlyPrice = computed(() => product.value?.hourlyPrice ?? null)
+const extendMode = ref<'day' | 'hour'>(props.rental.billingUnit === 'hour' && hourlyEnabled.value ? 'hour' : 'day')
+
+watch(hourlyEnabled, (enabled) => {
+  if (!enabled) {
+    extendMode.value = 'day'
+  }
+  else if (props.rental.billingUnit === 'hour') {
+    extendMode.value = 'hour'
+  }
+}, { immediate: true })
 
 const { data: extensions, error: extensionsError, refresh: refreshExtensions } = await useFetch<PublicRentalExtension[]>(
   () => `/api/admin/rentals/${props.rental.uuid}/extensions`,
@@ -38,10 +52,25 @@ function errorMessage(error: unknown, fallback: string) {
   return payload?.message || fallback
 }
 
+function extendBody(previewOnly: boolean) {
+  if (extendMode.value === 'hour') {
+    return { hours: hours.value, note: note.value || undefined, preview: previewOnly || undefined }
+  }
+  return { endsOn: endsOn.value, note: note.value || undefined, preview: previewOnly || undefined }
+}
+
 async function loadPreview() {
   preview.value = null
   previewError.value = ''
-  if (!endsOn.value || !canExtend.value) {
+  if (!canExtend.value) {
+    return
+  }
+  if (extendMode.value === 'hour') {
+    if (!(hours.value >= 1 && hours.value <= 24)) {
+      return
+    }
+  }
+  else if (!endsOn.value) {
     return
   }
 
@@ -49,7 +78,7 @@ async function loadPreview() {
   try {
     preview.value = await $fetch<RentalExtensionPreview>(`/api/admin/rentals/${props.rental.uuid}/extend`, {
       method: 'POST',
-      body: { endsOn: endsOn.value, preview: true },
+      body: extendBody(true),
     })
   }
   catch (error) {
@@ -61,7 +90,7 @@ async function loadPreview() {
 }
 
 watchDebounced(
-  () => [endsOn.value, props.rental.endsOn],
+  () => [extendMode.value, endsOn.value, hours.value, props.rental.endsOn, props.rental.returnAt],
   () => {
     void loadPreview()
   },
@@ -92,6 +121,7 @@ async function markExtensionPaid(uuid: string) {
 
 const editUuid = ref<string | null>(null)
 const editEndsOn = ref('')
+const editHours = ref(1)
 const editNote = ref('')
 const editPreview = ref<RentalExtensionPreview | null>(null)
 const editError = ref('')
@@ -103,6 +133,7 @@ function startEdit(extension: PublicRentalExtension) {
   cancelUuid.value = null
   editUuid.value = extension.uuid
   editEndsOn.value = extension.endsOn
+  editHours.value = extension.billedHours || 1
   editNote.value = extension.note || ''
   editPreview.value = null
   editError.value = ''
@@ -114,11 +145,30 @@ function stopEdit() {
   editError.value = ''
 }
 
+function editScheduleBody(previewOnly: boolean) {
+  const current = editing.value
+  if (!current?.canEditDates) {
+    return { note: editNote.value, preview: previewOnly || undefined }
+  }
+  if (current.billingUnit === 'hour') {
+    return { hours: editHours.value, note: editNote.value, preview: previewOnly || undefined }
+  }
+  return { endsOn: editEndsOn.value, note: editNote.value, preview: previewOnly || undefined }
+}
+
 async function loadEditPreview() {
   editPreview.value = null
   editError.value = ''
   const current = editing.value
-  if (!current?.canEditDates || !editEndsOn.value) {
+  if (!current?.canEditDates) {
+    return
+  }
+  if (current.billingUnit === 'hour') {
+    if (!(editHours.value >= 1 && editHours.value <= 24)) {
+      return
+    }
+  }
+  else if (!editEndsOn.value) {
     return
   }
 
@@ -126,7 +176,7 @@ async function loadEditPreview() {
   try {
     editPreview.value = await $fetch<RentalExtensionPreview>(`/api/admin/rentals/${props.rental.uuid}/extensions/${current.uuid}`, {
       method: 'PATCH',
-      body: { endsOn: editEndsOn.value, preview: true },
+      body: editScheduleBody(true),
     })
   }
   catch (error) {
@@ -138,7 +188,7 @@ async function loadEditPreview() {
 }
 
 watchDebounced(
-  () => [editUuid.value, editEndsOn.value],
+  () => [editUuid.value, editEndsOn.value, editHours.value],
   () => {
     void loadEditPreview()
   },
@@ -156,10 +206,7 @@ async function saveEdit() {
   try {
     await $fetch(`/api/admin/rentals/${props.rental.uuid}/extensions/${current.uuid}`, {
       method: 'PATCH',
-      body: {
-        note: editNote.value,
-        ...(current.canEditDates && editEndsOn.value ? { endsOn: editEndsOn.value } : {}),
-      },
+      body: editScheduleBody(false),
     })
     toast.add({ title: 'Extension updated', color: 'success' })
     stopEdit()
@@ -206,7 +253,13 @@ async function cancelExtension(uuid: string) {
 
 async function extend() {
   formError.value = ''
-  if (!endsOn.value) {
+  if (extendMode.value === 'hour') {
+    if (!(hours.value >= 1 && hours.value <= 24)) {
+      formError.value = 'Choose between 1 and 24 hours.'
+      return
+    }
+  }
+  else if (!endsOn.value) {
     formError.value = 'Choose the new return date.'
     return
   }
@@ -215,10 +268,11 @@ async function extend() {
   try {
     await $fetch(`/api/admin/rentals/${props.rental.uuid}/extend`, {
       method: 'POST',
-      body: { endsOn: endsOn.value, note: note.value },
+      body: extendBody(false),
     })
     toast.add({ title: 'Booking extended', color: 'success' })
     endsOn.value = ''
+    hours.value = 1
     note.value = ''
     preview.value = null
     await refreshExtensions()
@@ -239,14 +293,45 @@ async function extend() {
       Extend booking
     </h3>
     <p class="mt-1 text-stone-600">
-      Choose the new return date. Only the added days are charged. The long-stay less applies when the extension itself is long enough. On a paid booking, the extension stays unpaid and out of sales until you mark it paid.
+      <template v-if="hourlyEnabled">
+        Extend by day or by hour. Only the added time is charged (long-stay less or hourly less applies to the extension itself).
+      </template>
+      <template v-else>
+        Choose the new return date. Only the added days are charged. The long-stay less applies when the extension itself is long enough.
+      </template>
+      On a paid booking, the extension stays unpaid and out of sales until you mark it paid.
     </p>
 
     <div
       v-if="canExtend"
       class="mt-4 space-y-3"
     >
+      <div
+        v-if="hourlyEnabled"
+        class="flex flex-wrap gap-2"
+      >
+        <UButton
+          size="sm"
+          :color="extendMode === 'day' ? 'primary' : 'neutral'"
+          :variant="extendMode === 'day' ? 'solid' : 'outline'"
+          :disabled="saving"
+          @click="extendMode = 'day'"
+        >
+          Day
+        </UButton>
+        <UButton
+          size="sm"
+          :color="extendMode === 'hour' ? 'primary' : 'neutral'"
+          :variant="extendMode === 'hour' ? 'solid' : 'outline'"
+          :disabled="saving"
+          @click="extendMode = 'hour'"
+        >
+          Hour
+        </UButton>
+      </div>
+
       <BookingDateField
+        v-if="extendMode === 'day'"
         v-model="endsOn"
         label="New return date"
         :product-slug="productSlug || undefined"
@@ -255,6 +340,26 @@ async function extend() {
         :disabled="saving"
         flexible
       />
+      <label
+        v-else
+        class="block"
+      >
+        <span class="mb-1.5 block text-stone-700">Hours to add</span>
+        <UInput
+          v-model.number="hours"
+          type="number"
+          inputmode="numeric"
+          :min="1"
+          :max="24"
+          :disabled="saving"
+          class="w-full max-w-40"
+        />
+        <p class="mt-1 text-xs text-stone-500">
+          From 1 to 24 hours<template v-if="catalogHourlyPrice">
+            · {{ formatMoney(catalogHourlyPrice) }} / hour
+          </template>
+        </p>
+      </label>
       <p class="text-xs text-stone-500">
         Current return {{ formatBusinessDateTime(rental.returnAt) }}
       </p>
@@ -277,7 +382,15 @@ async function extend() {
         </div>
         <div class="flex justify-between gap-4">
           <dt class="text-stone-500">
-            Extension · {{ preview.extensionDays }} day{{ preview.extensionDays === 1 ? '' : 's' }}
+            <template v-if="preview.billingUnit === 'hour'">
+              Extension · {{ preview.extensionHours }} hour{{ preview.extensionHours === 1 ? '' : 's' }}
+              <template v-if="preview.hourlyPrice">
+                · {{ formatMoney(preview.hourlyPrice) }}/hr
+              </template>
+            </template>
+            <template v-else>
+              Extension · {{ preview.extensionDays }} day{{ preview.extensionDays === 1 ? '' : 's' }}
+            </template>
           </dt>
           <dd>{{ formatMoney(preview.extensionRentAmount) }}</dd>
         </div>
@@ -286,7 +399,7 @@ async function extend() {
           class="flex justify-between gap-4"
         >
           <dt class="text-stone-500">
-            Long-stay less
+            {{ preview.billingUnit === 'hour' ? 'Hourly less' : 'Long-stay less' }}
           </dt>
           <dd>−{{ formatMoney(preview.extensionLessAmount) }}</dd>
         </div>
@@ -297,7 +410,14 @@ async function extend() {
           <dd>{{ formatMoney(preview.addedAmount) }}</dd>
         </div>
         <div class="flex justify-between gap-4 font-medium text-stone-900">
-          <dt>New rent · {{ preview.days }} day{{ preview.days === 1 ? '' : 's' }}</dt>
+          <dt>
+            <template v-if="preview.billingUnit === 'hour'">
+              New rent
+            </template>
+            <template v-else>
+              New rent · {{ preview.days }} day{{ preview.days === 1 ? '' : 's' }}
+            </template>
+          </dt>
           <dd>{{ formatMoney(preview.totalAmount) }}</dd>
         </div>
         <p
@@ -374,6 +494,9 @@ async function extend() {
             >
               {{ formatBusinessDateTime(extension.previousReturnAt || extension.previousEndsOn) }}
               → {{ formatBusinessDateTime(extension.returnAt) }}
+              <template v-if="extension.billingUnit === 'hour' && extension.billedHours">
+                · {{ extension.billedHours }} hr
+              </template>
             </span>
             <span class="flex items-center gap-2">
               <UBadge
@@ -478,7 +601,23 @@ async function extend() {
             class="mt-2 space-y-3 rounded-lg bg-stone-50 p-3"
           >
             <template v-if="extension.canEditDates">
+              <label
+                v-if="extension.billingUnit === 'hour'"
+                class="block"
+              >
+                <span class="mb-1.5 block text-stone-700">Hours</span>
+                <UInput
+                  v-model.number="editHours"
+                  type="number"
+                  inputmode="numeric"
+                  :min="1"
+                  :max="24"
+                  :disabled="editSaving"
+                  class="w-full max-w-40"
+                />
+              </label>
               <BookingDateField
+                v-else
                 v-model="editEndsOn"
                 label="Return date"
                 :product-slug="productSlug || undefined"
@@ -493,7 +632,12 @@ async function extend() {
               >
                 <div class="flex justify-between gap-4">
                   <dt class="text-stone-500">
-                    Extension · {{ editPreview.extensionDays }} day{{ editPreview.extensionDays === 1 ? '' : 's' }}
+                    <template v-if="editPreview.billingUnit === 'hour'">
+                      Extension · {{ editPreview.extensionHours }} hour{{ editPreview.extensionHours === 1 ? '' : 's' }}
+                    </template>
+                    <template v-else>
+                      Extension · {{ editPreview.extensionDays }} day{{ editPreview.extensionDays === 1 ? '' : 's' }}
+                    </template>
                   </dt>
                   <dd>{{ formatMoney(editPreview.extensionRentAmount) }}</dd>
                 </div>
@@ -502,7 +646,7 @@ async function extend() {
                   class="flex justify-between gap-4"
                 >
                   <dt class="text-stone-500">
-                    Long-stay less
+                    {{ editPreview.billingUnit === 'hour' ? 'Hourly less' : 'Long-stay less' }}
                   </dt>
                   <dd>−{{ formatMoney(editPreview.extensionLessAmount) }}</dd>
                 </div>

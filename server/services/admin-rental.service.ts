@@ -12,8 +12,10 @@ import type { MarkAdminPaidInput } from '../../utils/payment-validation'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, collectedPaymentFields, isRentalCode, paymentAmountAfterDepositReturn, paymentBalanceMoved, paymentChangeNote, paymentCollectedDeposit, toPublicRentalHistoryEntry, toShopRental } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { canModifyAdminRental } from '../../utils/waiver-invite'
-import { rentalPeriodDays, rentalScheduleChange, resolveRentalWindow } from '../../utils/rental-window'
-import { addMoney, quoteExtensionLine } from '../../utils/pricing'
+import { advanceReturnByHours, rentalPeriodDays, rentalScheduleChange, resolveRentalWindow } from '../../utils/rental-window'
+import { addMoney, quoteExtensionLine, quoteHourlyExtensionLine } from '../../utils/pricing'
+import { evaluateAvailability } from '../../utils/availability'
+import { getBookedQuantity, listBlockedRanges } from '../repositories/availability.repository'
 import { adminRentalGroupOf } from '../../utils/analytics'
 import { rentalActualSale, extensionPaymentStatus } from '../../utils/rental-extension'
 import { mainPaidPayment, paymentHeldDeposit, rentalPaymentBalance } from '../../utils/rental-balance'
@@ -189,6 +191,7 @@ export async function listAdminRentals(client: Client, query: {
     status: query.status,
     group: query.group,
     search: sanitizeSearch(query.search),
+    sort: 'admin',
     from,
     to: from + query.pageSize - 1,
   })
@@ -702,8 +705,14 @@ async function extensionPaymentContext(client: Client, rentalId: number) {
 async function quoteAdminExtension(
   client: Client,
   rental: Awaited<ReturnType<typeof loadAdminRental>>,
-  endsOn: string,
-  baseOverride?: { endsOn: string, totalAmount: number, subtotal: number, lineTotal: number },
+  input: { endsOn?: string, hours?: number },
+  baseOverride?: {
+    endsOn: string
+    returnAt: string
+    totalAmount: number
+    subtotal: number
+    lineTotal: number
+  },
 ) {
   if (!canModifyAdminRental(rental)) {
     throw new AppError('That booking can no longer be extended.', 409, ERROR_CODES.CONFLICT)
@@ -716,11 +725,79 @@ async function quoteAdminExtension(
 
   const base = baseOverride ?? {
     endsOn: rental.endsOn,
+    returnAt: rental.returnAt,
     totalAmount: rental.totalAmount,
     subtotal: rental.subtotal,
     lineTotal: item.lineTotal,
   }
 
+  const product = await findProductByUuid(client, item.product.uuid)
+  if (!product) {
+    throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const hourlyMode = typeof input.hours === 'number'
+  if (hourlyMode) {
+    if (!product.hourly_enabled || !(Number(product.hourly_price) > 0)) {
+      throw new AppError('Hourly rental is not available for this equipment.', 422, ERROR_CODES.VALIDATION_ERROR)
+    }
+
+    const advanced = advanceReturnByHours(base.returnAt, input.hours!)
+    if (advanced.returnAt <= base.returnAt) {
+      throw new AppError('Choose more hours so the return moves later.', 422, ERROR_CODES.VALIDATION_ERROR)
+    }
+
+    const booked = await getBookedQuantity(client, product.id, rental.startsOn, advanced.endsOn, {
+      pickupAt: rental.pickupAt,
+      returnAt: advanced.returnAt,
+      exceptRentalUuid: rental.uuid,
+      confirmedOnly: true,
+    })
+    const blockedRanges = await listBlockedRanges(client, product.id, rental.startsOn, advanced.endsOn)
+    const hasBlockedDates = blockedRanges.length > 0
+    const availability = evaluateAvailability({
+      quantity: product.quantity,
+      damagedQuantity: product.damaged_quantity,
+      maintenanceQuantity: product.maintenance_quantity,
+      lostQuantity: product.lost_quantity,
+      bookedQuantity: booked,
+      requestedQuantity: item.quantity,
+      hasBlockedDates,
+    })
+
+    const extension = quoteHourlyExtensionLine({
+      hourlyPrice: Number(product.hourly_price),
+      quantity: item.quantity,
+      extensionHours: advanced.hours,
+      hourlyDiscount: product.hourly_discount,
+      hourlyLess: Number(product.hourly_less ?? 0),
+      hourlyLessHours: Number(product.hourly_less_hours ?? 0),
+      hourlyLessMinHours: Number(product.hourly_less_min_hours ?? 1),
+    })
+
+    return {
+      item,
+      product,
+      billingUnit: 'hour' as const,
+      quote: {
+        startsOn: rental.startsOn,
+        endsOn: advanced.endsOn,
+        pickupAt: rental.pickupAt,
+        returnAt: advanced.returnAt,
+        days: rentalPeriodDays(rental.startsOn, advanced.endsOn),
+        canFulfill: availability.canFulfill,
+        hasBlockedDates,
+      },
+      extension,
+      base,
+      subtotal: addMoney(base.subtotal, extension.lineTotal),
+      lineTotal: addMoney(base.lineTotal, extension.lineTotal),
+      totalAmount: addMoney(base.totalAmount, extension.lineTotal),
+      addedAmount: extension.lineTotal,
+    }
+  }
+
+  const endsOn = input.endsOn!
   if (endsOn <= base.endsOn) {
     throw new AppError('Choose a return date after the return date before this extension.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
@@ -731,17 +808,11 @@ async function quoteAdminExtension(
     endsOn,
     pickupTime: rental.pickupTime,
     quantity: item.quantity,
-    hours: 'billedHours' in rental ? rental.billedHours ?? undefined : undefined,
   }, {
     exceptRentalUuid: rental.uuid,
     allowPastStart: true,
     confirmedOnly: true,
   })
-
-  const product = await findProductByUuid(client, item.product.uuid)
-  if (!product) {
-    throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
-  }
 
   const extension = quoteExtensionLine({
     dailyPrice: Number(product.daily_price),
@@ -755,13 +826,46 @@ async function quoteAdminExtension(
 
   return {
     item,
-    quote,
+    product,
+    billingUnit: 'day' as const,
+    quote: {
+      startsOn: quote.startsOn,
+      endsOn: quote.endsOn,
+      pickupAt: quote.pickupAt,
+      returnAt: quote.returnAt,
+      days: quote.days,
+      canFulfill: quote.canFulfill,
+      hasBlockedDates: quote.hasBlockedDates,
+    },
     extension,
     base,
     subtotal: addMoney(base.subtotal, extension.lineTotal),
     lineTotal: addMoney(base.lineTotal, extension.lineTotal),
     totalAmount: addMoney(base.totalAmount, extension.lineTotal),
     addedAmount: extension.lineTotal,
+  }
+}
+
+function extensionPreviewFromQuote(
+  rental: Awaited<ReturnType<typeof loadAdminRental>>,
+  quoted: Awaited<ReturnType<typeof quoteAdminExtension>>,
+): RentalExtensionPreview {
+  return {
+    previousEndsOn: quoted.base.endsOn,
+    endsOn: quoted.quote.endsOn,
+    previousReturnAt: quoted.base.returnAt,
+    returnAt: quoted.quote.returnAt,
+    days: quoted.quote.days,
+    extensionDays: quoted.extension.days,
+    billingUnit: quoted.billingUnit,
+    extensionHours: quoted.extension.hours,
+    hourlyPrice: quoted.extension.hourlyPrice,
+    extensionRentAmount: quoted.extension.rentAmount,
+    extensionLessAmount: quoted.extension.lessAmount,
+    previousTotalAmount: quoted.base.totalAmount,
+    totalAmount: quoted.totalAmount,
+    addedAmount: quoted.addedAmount,
+    canFulfill: quoted.quote.canFulfill,
   }
 }
 
@@ -773,21 +877,12 @@ export async function extendAdminRental(
   input: ExtendAdminRentalInput,
 ): Promise<RentalExtensionPreview | ReturnType<typeof toShopRental>> {
   const rental = await loadAdminRental(client, identifier)
-  const { item, quote, extension, subtotal, lineTotal, totalAmount, addedAmount } = await quoteAdminExtension(client, rental, input.endsOn)
-  const preview: RentalExtensionPreview = {
-    previousEndsOn: rental.endsOn,
-    endsOn: quote.endsOn,
-    previousReturnAt: rental.returnAt,
-    returnAt: quote.returnAt,
-    days: quote.days,
-    extensionDays: extension.days,
-    extensionRentAmount: extension.rentAmount,
-    extensionLessAmount: extension.lessAmount,
-    previousTotalAmount: rental.totalAmount,
-    totalAmount,
-    addedAmount,
-    canFulfill: quote.canFulfill,
-  }
+  const quoted = await quoteAdminExtension(client, rental, {
+    endsOn: input.endsOn,
+    hours: input.hours,
+  })
+  const { item, quote, billingUnit, extension, subtotal, lineTotal, totalAmount, addedAmount } = quoted
+  const preview = extensionPreviewFromQuote(rental, quoted)
 
   if (input.preview) {
     return preview
@@ -817,9 +912,15 @@ export async function extendAdminRental(
     previous_total_amount: rental.totalAmount,
     total_amount: totalAmount,
     added_amount: addedAmount,
+    billing_unit: billingUnit,
+    billed_hours: billingUnit === 'hour' ? extension.hours : null,
     note: input.note || null,
     extended_by: profileId,
   })
+
+  const nextBilledHours = rental.billingUnit === 'hour' && billingUnit === 'hour'
+    ? (rental.billedHours || 0) + (extension.hours || 0)
+    : rental.billedHours ?? null
 
   const schedule = {
     startsOn: quote.startsOn,
@@ -830,12 +931,22 @@ export async function extendAdminRental(
     subtotal,
     depositAmount: rental.depositAmount,
     totalAmount,
+    ...(rental.billingUnit === 'hour' && billingUnit === 'hour'
+      ? { billingUnit: 'hour' as const, billedHours: nextBilledHours }
+      : {}),
   }
   await updateRentalSchedule(client, rental.uuid, schedule)
   await updateRentalItemByRentalId(client, identity.id, {
     quantity: item.quantity,
     dailyPrice: item.dailyPrice,
     lineTotal,
+    ...(rental.billingUnit === 'hour' && billingUnit === 'hour'
+      ? {
+          billingUnit: 'hour' as const,
+          billedHours: nextBilledHours,
+          hourlyPrice: item.hourlyPrice ?? extension.hourlyPrice,
+        }
+      : {}),
   })
   const updated = await updateRentalSchedule(client, rental.uuid, schedule)
 
@@ -849,12 +960,16 @@ export async function extendAdminRental(
     depositAmount: Number(updated.deposit_amount),
   })
 
+  const historyNote = billingUnit === 'hour'
+    ? `Admin extended the return by ${extension.hours} hour${extension.hours === 1 ? '' : 's'} (${rental.returnAt} → ${quote.returnAt}). Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
+    : `Admin extended the return date from ${rental.endsOn} to ${quote.endsOn}. Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
+
   await insertRentalStatusHistory(client, {
     rentalId: identity.id,
     fromStatus: rental.status,
     toStatus: rental.status,
     changedBy: profileId,
-    note: `Admin extended the return date from ${rental.endsOn} to ${quote.endsOn}. Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`,
+    note: historyNote,
   })
 
   await recordAudit(event, client, {
@@ -869,6 +984,8 @@ export async function extendAdminRental(
     next: {
       endsOn: quote.endsOn,
       returnAt: quote.returnAt,
+      billingUnit,
+      extensionHours: extension.hours,
       totalAmount,
       addedAmount,
       commissionAmount: commission?.commissionAmount ?? null,
@@ -897,6 +1014,7 @@ export async function listAdminRentalExtensions(client: Client, identifier: stri
     const name = person ? `${person.first_name} ${person.last_name}`.trim() : ''
     const paymentStatus = payments.statusOf(row)
     const changeable = canCancelRentalExtension(rental, row, latestActive?.uuid) && paymentStatus !== 'paid'
+    const billingUnit = row.billing_unit === 'hour' ? 'hour' as const : 'day' as const
     return {
       paymentStatus,
       paidAt: payments.paidAtByExtension.get(row.uuid) ?? null,
@@ -909,6 +1027,8 @@ export async function listAdminRentalExtensions(client: Client, identifier: stri
       previousTotalAmount: Number(row.previous_total_amount),
       totalAmount: Number(row.total_amount),
       addedAmount: Number(row.added_amount),
+      billingUnit,
+      billedHours: billingUnit === 'hour' && row.billed_hours ? Number(row.billed_hours) : null,
       note: row.note,
       extendedBy: name || null,
       createdAt: row.created_at,
@@ -1194,11 +1314,22 @@ export async function editAdminRentalExtension(
   const extensionPaid = (await extensionPaymentContext(client, identity.id)).statusOf(extension) === 'paid'
   const isLatestEditable = !extensionPaid
     && canCancelRentalExtension(rental, extension, activeRows.find(row => !row.cancelled_at)?.uuid)
-  const changesDates = Boolean(input.endsOn) && (input.endsOn !== extension.ends_on || isLatestEditable)
+  const extensionWasHourly = extension.billing_unit === 'hour'
+  const wantsHourEdit = typeof input.hours === 'number'
+  const wantsDayEdit = Boolean(input.endsOn)
+  const changesSchedule = (wantsHourEdit || wantsDayEdit)
+    && (
+      (wantsHourEdit && (input.hours !== Number(extension.billed_hours || 0) || isLatestEditable))
+      || (wantsDayEdit && (input.endsOn !== extension.ends_on || isLatestEditable))
+    )
 
-  if (!changesDates) {
+  if (!changesSchedule) {
     if (input.preview) {
-      throw new AppError('Choose a different return date to preview.', 422, ERROR_CODES.VALIDATION_ERROR)
+      throw new AppError(
+        extensionWasHourly ? 'Choose different hours to preview.' : 'Choose a different return date to preview.',
+        422,
+        ERROR_CODES.VALIDATION_ERROR,
+      )
     }
     await updateRentalExtension(client, extension.uuid, { note, edited_at: new Date().toISOString(), edited_by: profileId })
     await recordAudit(event, client, {
@@ -1213,6 +1344,13 @@ export async function editAdminRentalExtension(
 
   if (extensionPaid) {
     throw new AppError('This extension is already paid. Its return date cannot change.', 409, ERROR_CODES.CONFLICT)
+  }
+
+  if (extensionWasHourly && wantsDayEdit) {
+    throw new AppError('This extension was priced by the hour. Edit the hours instead.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
+  if (!extensionWasHourly && wantsHourEdit) {
+    throw new AppError('This extension was priced by the day. Edit the return date instead.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
 
   const rows = await listRentalExtensions(client, identity.id)
@@ -1233,32 +1371,27 @@ export async function editAdminRentalExtension(
   }
 
   const oldAdded = Number(extension.added_amount)
-  const { quote, extension: line, base, subtotal, lineTotal, totalAmount, addedAmount } = await quoteAdminExtension(
+  const quoted = await quoteAdminExtension(
     client,
     rental,
-    input.endsOn!,
+    wantsHourEdit ? { hours: input.hours } : { endsOn: input.endsOn },
     {
       endsOn: extension.previous_ends_on,
+      returnAt: extension.previous_return_at || rental.returnAt,
       totalAmount: Math.max(0, addMoney(rental.totalAmount, -oldAdded)),
       subtotal: Math.max(0, addMoney(rental.subtotal, -oldAdded)),
       lineTotal: Math.max(0, addMoney(item.lineTotal, -oldAdded)),
     },
   )
-
-  const preview: RentalExtensionPreview = {
-    previousEndsOn: extension.previous_ends_on,
-    endsOn: quote.endsOn,
-    previousReturnAt: extension.previous_return_at || rental.returnAt,
-    returnAt: quote.returnAt,
-    days: quote.days,
-    extensionDays: line.days,
-    extensionRentAmount: line.rentAmount,
-    extensionLessAmount: line.lessAmount,
-    previousTotalAmount: base.totalAmount,
-    totalAmount,
-    addedAmount,
-    canFulfill: quote.canFulfill,
-  }
+  const { quote, extension: line, billingUnit, base, subtotal, lineTotal, totalAmount, addedAmount } = quoted
+  const preview = extensionPreviewFromQuote(rental, {
+    ...quoted,
+    base: {
+      ...base,
+      endsOn: extension.previous_ends_on,
+      returnAt: extension.previous_return_at || base.returnAt,
+    },
+  })
 
   if (input.preview) {
     return preview
@@ -1279,10 +1412,17 @@ export async function editAdminRentalExtension(
     return_at: quote.returnAt,
     total_amount: totalAmount,
     added_amount: addedAmount,
+    billing_unit: billingUnit,
+    billed_hours: billingUnit === 'hour' ? line.hours : null,
     note,
     edited_at: new Date().toISOString(),
     edited_by: profileId,
   })
+
+  const previousHours = extension.billed_hours ? Number(extension.billed_hours) : 0
+  const nextBilledHours = rental.billingUnit === 'hour' && billingUnit === 'hour'
+    ? Math.max(0, (rental.billedHours || 0) - previousHours + (line.hours || 0))
+    : rental.billedHours ?? null
 
   const schedule = {
     startsOn: rental.startsOn,
@@ -1293,12 +1433,22 @@ export async function editAdminRentalExtension(
     subtotal,
     depositAmount: rental.depositAmount,
     totalAmount,
+    ...(rental.billingUnit === 'hour' && billingUnit === 'hour'
+      ? { billingUnit: 'hour' as const, billedHours: nextBilledHours }
+      : {}),
   }
   await updateRentalSchedule(client, rental.uuid, schedule)
   await updateRentalItemByRentalId(client, identity.id, {
     quantity: item.quantity,
     dailyPrice: item.dailyPrice,
     lineTotal,
+    ...(rental.billingUnit === 'hour' && billingUnit === 'hour'
+      ? {
+          billingUnit: 'hour' as const,
+          billedHours: nextBilledHours,
+          hourlyPrice: item.hourlyPrice ?? line.hourlyPrice,
+        }
+      : {}),
   })
   const updated = await updateRentalSchedule(client, rental.uuid, schedule)
 
@@ -1317,7 +1467,9 @@ export async function editAdminRentalExtension(
     fromStatus: rental.status,
     toStatus: rental.status,
     changedBy: profileId,
-    note: `Admin edited the extension: return ${extension.ends_on} → ${quote.endsOn}. Extension ${oldAdded.toFixed(2)} → ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`,
+    note: billingUnit === 'hour'
+      ? `Admin edited the hourly extension: ${previousHours} → ${line.hours} hour${line.hours === 1 ? '' : 's'}. Extension ${oldAdded.toFixed(2)} → ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
+      : `Admin edited the extension: return ${extension.ends_on} → ${quote.endsOn}. Extension ${oldAdded.toFixed(2)} → ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`,
   })
 
   await recordAudit(event, client, {
@@ -1327,6 +1479,7 @@ export async function editAdminRentalExtension(
     previous: {
       rentalCode: rental.code,
       endsOn: extension.ends_on,
+      billedHours: extension.billed_hours ?? null,
       addedAmount: oldAdded,
       totalAmount: rental.totalAmount,
       note: extension.note,
@@ -1334,6 +1487,7 @@ export async function editAdminRentalExtension(
     next: {
       rentalCode: rental.code,
       endsOn: quote.endsOn,
+      billedHours: line.hours,
       addedAmount,
       totalAmount,
       note,
@@ -1345,14 +1499,15 @@ export async function editAdminRentalExtension(
 }
 
 function canCancelRentalExtension(
-  rental: { status: RentalStatus, endsOn: string },
-  extension: { uuid: string, ends_on: string, cancelled_at?: string | null },
+  rental: { status: RentalStatus, endsOn: string, returnAt?: string },
+  extension: { uuid: string, ends_on: string, return_at?: string, cancelled_at?: string | null },
   latestActiveUuid?: string,
 ) {
   return canModifyAdminRental(rental)
     && !extension.cancelled_at
     && extension.uuid === latestActiveUuid
     && rental.endsOn === extension.ends_on
+    && (!rental.returnAt || !extension.return_at || rental.returnAt === extension.return_at)
 }
 
 export async function cancelAdminRentalExtension(
@@ -1399,6 +1554,12 @@ export async function cancelAdminRentalExtension(
 
   const added = Number(extension.added_amount)
   const totalAmount = Math.max(0, addMoney(rental.totalAmount, -added))
+  const extensionHours = extension.billing_unit === 'hour' && extension.billed_hours
+    ? Number(extension.billed_hours)
+    : 0
+  const nextBilledHours = rental.billingUnit === 'hour' && extensionHours
+    ? Math.max(0, (rental.billedHours || 0) - extensionHours)
+    : rental.billedHours ?? null
   const schedule = {
     startsOn: rental.startsOn,
     endsOn: extension.previous_ends_on,
@@ -1412,6 +1573,9 @@ export async function cancelAdminRentalExtension(
     subtotal: Math.max(0, addMoney(rental.subtotal, -added)),
     depositAmount: rental.depositAmount,
     totalAmount,
+    ...(rental.billingUnit === 'hour' && extensionHours
+      ? { billingUnit: 'hour' as const, billedHours: nextBilledHours }
+      : {}),
   }
 
   const reason = input.reason?.trim() || null
@@ -1421,6 +1585,13 @@ export async function cancelAdminRentalExtension(
     quantity: item.quantity,
     dailyPrice: item.dailyPrice,
     lineTotal: Math.max(0, addMoney(item.lineTotal, -added)),
+    ...(rental.billingUnit === 'hour' && extensionHours
+      ? {
+          billingUnit: 'hour' as const,
+          billedHours: nextBilledHours,
+          hourlyPrice: item.hourlyPrice,
+        }
+      : {}),
   })
   const updated = await updateRentalSchedule(client, rental.uuid, schedule)
 

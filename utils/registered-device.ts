@@ -68,6 +68,15 @@ export function devicePagePath(code: string) {
   return `/devices/${normalizeDevicePublicCode(code)}`
 }
 
+/** Shared public page for the admin Settings “main device” QR — enter booking code to open assigned unit details. */
+export function deviceLookupPath() {
+  return '/devices/lookup'
+}
+
+export function deviceLookupPageUrl(siteUrl: string) {
+  return `${siteUrl.replace(/\/$/, '')}${deviceLookupPath()}`
+}
+
 export function parseBagContents(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return []

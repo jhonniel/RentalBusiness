@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addCalendarDays } from '../../utils/expense'
 import {
+  advanceReturnByHours,
   businessDateTimeToUtc,
   calendarDayOverlapsWindow,
   defaultRentalReturnOn,
@@ -51,6 +52,19 @@ describe('hourly rental window', () => {
       endsOn: '2026-11-21',
       hours: 5,
       returnAt: '2026-11-20T17:00:00.000Z',
+    })
+  })
+
+  it('advances an existing return by hours for extensions, including overnight', () => {
+    expect(advanceReturnByHours('2026-11-20T04:00:00.000Z', 2)).toMatchObject({
+      hours: 2,
+      returnAt: '2026-11-20T06:00:00.000Z',
+      endsOn: '2026-11-20',
+    })
+    expect(advanceReturnByHours('2026-11-20T15:00:00.000Z', 4)).toMatchObject({
+      hours: 4,
+      returnAt: '2026-11-20T19:00:00.000Z',
+      endsOn: '2026-11-21',
     })
   })
 })

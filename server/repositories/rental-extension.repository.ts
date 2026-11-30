@@ -20,6 +20,7 @@ const BASE_SELECT = `
 `
 const CANCEL_COLUMNS = 'cancelled_at, cancel_reason'
 const EDIT_COLUMNS = 'edited_at'
+const HOURLY_COLUMNS = 'billing_unit, billed_hours'
 
 type ExtensionRow = {
   uuid: string
@@ -31,6 +32,8 @@ type ExtensionRow = {
   previous_total_amount: number
   total_amount: number
   added_amount: number
+  billing_unit?: 'day' | 'hour' | null
+  billed_hours?: number | null
   note: string | null
   created_at: string
   cancelled_at?: string | null
@@ -58,7 +61,10 @@ export async function listRentalExtensions(client: Client, rentalId: number): Pr
     .eq('rental_id', rentalId)
     .order('created_at', { ascending: false })
 
-  let { data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}, ${EDIT_COLUMNS}`)
+  let { data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}, ${EDIT_COLUMNS}, ${HOURLY_COLUMNS}`)
+  if (isMissingColumn(error)) {
+    ({ data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}, ${EDIT_COLUMNS}`))
+  }
   if (isMissingColumn(error)) {
     ({ data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}`))
   }
@@ -137,11 +143,16 @@ export async function listExtensionStartsByRentalIds(client: Client, rentalIds: 
 }
 
 export async function findRentalExtension(client: Client, uuid: string): Promise<ExtensionRow | null> {
-  const { data, error } = await client
+  const query = (select: string) => client
     .from('rental_extensions')
-    .select(`${BASE_SELECT}, ${CANCEL_COLUMNS}`)
+    .select(select)
     .eq('uuid', uuid)
     .maybeSingle()
+
+  let { data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}, ${HOURLY_COLUMNS}`)
+  if (isMissingColumn(error)) {
+    ({ data, error } = await query(`${BASE_SELECT}, ${CANCEL_COLUMNS}`))
+  }
 
   if (error) {
     if (isMissingTable(error) || isMissingColumn(error)) {
@@ -157,9 +168,17 @@ export async function insertRentalExtension(
   client: Client,
   values: Database['public']['Tables']['rental_extensions']['Insert'],
 ) {
-  const { error } = await client
+  let { error } = await client
     .from('rental_extensions')
     .insert(values)
+
+  if (isMissingColumn(error) && (values.billing_unit === 'hour' || values.billed_hours != null)) {
+    throw missingTableError(error, 'Paste supabase/migrations/20261130120000_rental_extension_hourly.sql before extending by the hour.')
+  }
+  if (isMissingColumn(error)) {
+    const { billing_unit: _billingUnit, billed_hours: _billedHours, ...legacy } = values
+    ;({ error } = await client.from('rental_extensions').insert(legacy))
+  }
 
   if (error) {
     if (isMissingTable(error)) {

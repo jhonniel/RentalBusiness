@@ -4,6 +4,7 @@ import type { Database } from '../../types/database.types'
 import type {
   AdminRegisteredDeviceListResponse,
   PublicDeviceLockedPreview,
+  PublicDeviceLookupResponse,
   PublicDevicePage,
   PublicRegisteredDevice,
 } from '../../types/registered-device'
@@ -35,6 +36,7 @@ import {
   insertAssignment,
   insertRegisteredDevice,
   listActiveAssignmentsForAssets,
+  listActiveAssignmentsForRental,
   listAssignmentsForRental,
   listBlockingAssignmentsWithRentals,
   listRegisteredDevices,
@@ -456,4 +458,57 @@ export async function unlockPublicRegisteredDevice(
   }
 
   return buildUnlockedDevicePage(admin, row, assignment)
+}
+
+const LOOKUP_DENIED_MESSAGE = 'No active device found for that booking code.'
+
+/**
+ * Settings main QR flow: resolve bag / Wi‑Fi details from an active (holding) booking code
+ * and the registered devices currently assigned to that rental.
+ */
+export async function lookupDevicesByBookingCode(
+  input: UnlockDeviceInput,
+): Promise<PublicDeviceLookupResponse> {
+  const admin = getSupabaseAdminClient()
+  await releaseExpiredHoldingAssignments(admin)
+
+  const entered = input.rentalCode.trim().toUpperCase()
+  const rental = await findRentalByCode(admin, entered).catch(() => null)
+  if (!rental || !isDeviceAssignmentHolding(rental) || !rentalCodeMatchesAssignment(entered, rental.code)) {
+    throw new AppError(LOOKUP_DENIED_MESSAGE, 403, ERROR_CODES.FORBIDDEN)
+  }
+
+  let assignmentRows
+  try {
+    const listed = await listActiveAssignmentsForRental(admin, rental.id)
+    if (!listed.ready) {
+      throw new AppError(LOOKUP_DENIED_MESSAGE, 403, ERROR_CODES.FORBIDDEN)
+    }
+    assignmentRows = listed.rows
+  }
+  catch (error) {
+    if (error instanceof AppError && error.statusCode === 409) {
+      throw new AppError(LOOKUP_DENIED_MESSAGE, 403, ERROR_CODES.FORBIDDEN)
+    }
+    throw error
+  }
+
+  const devices: PublicDevicePage[] = []
+  for (const assignment of assignmentRows) {
+    if (assignment.released_at) {
+      continue
+    }
+    const assetRaw = assignment.equipment_assets
+    const asset = Array.isArray(assetRaw) ? assetRaw[0] : assetRaw
+    if (!asset) {
+      continue
+    }
+    devices.push(await buildUnlockedDevicePage(admin, asset, assignment))
+  }
+
+  if (!devices.length) {
+    throw new AppError(LOOKUP_DENIED_MESSAGE, 403, ERROR_CODES.FORBIDDEN)
+  }
+
+  return { devices }
 }

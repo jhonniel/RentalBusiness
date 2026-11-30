@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { PublicRental, RentalListResponse } from '~/types/rental'
-import type { SentFeedbackLink } from '~/types/feedback'
+import type { AdminRentalFeedback, SentFeedbackLink } from '~/types/feedback'
 import type { AdminAnalytics } from '~/types/analytics'
 import { ADMIN_RENTAL_GROUPS, RENTAL_STATUSES } from '~/utils/constants'
-import { formatBookingDateRange } from '~/utils/datetime'
+import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
 import { formatPickupClock } from '~/utils/rental-window'
 import { canModifyAdminRental, canOpenAdminContinue } from '~/utils/waiver-invite'
@@ -109,12 +109,53 @@ const feedbackLink = ref<SentFeedbackLink | null>(null)
 const feedbackTarget = ref<PublicRental | null>(null)
 const feedbackEarns = ref(true)
 const feedbackOpen = ref(false)
+const feedbackStep = ref<'view' | 'create'>('create')
+const feedbackLoadingExisting = ref(false)
+const existingFeedbackUrl = ref('')
+const existingFeedbackExpiresAt = ref<string | null>(null)
+const existingFeedbackEarns = ref(true)
 
-function openFeedback(rental: PublicRental) {
+async function loadExistingFeedbackLink(rental: PublicRental) {
+  feedbackLoadingExisting.value = true
+  existingFeedbackUrl.value = ''
+  existingFeedbackExpiresAt.value = null
+  existingFeedbackEarns.value = true
+  try {
+    const detail = await $fetch<AdminRentalFeedback>(`/api/admin/rentals/${rental.uuid}/feedback`)
+    if (detail.feedbackUrl && (detail.status === 'sent' || detail.status === 'expired')) {
+      existingFeedbackUrl.value = detail.feedbackUrl
+      existingFeedbackExpiresAt.value = detail.expiresAt
+      existingFeedbackEarns.value = detail.rewardEligible
+      feedbackStep.value = 'view'
+      return
+    }
+  }
+  catch {
+    // Fall through to create if the open link cannot be loaded.
+  }
+  finally {
+    feedbackLoadingExisting.value = false
+  }
+  feedbackStep.value = 'create'
+}
+
+async function openFeedback(rental: PublicRental) {
   feedbackTarget.value = rental
   feedbackLink.value = null
   feedbackEarns.value = true
   feedbackOpen.value = true
+  if (rental.feedback?.status === 'sent' || rental.feedback?.status === 'expired') {
+    feedbackStep.value = 'view'
+    await loadExistingFeedbackLink(rental)
+  }
+  else {
+    feedbackStep.value = 'create'
+  }
+}
+
+function startCreateFeedbackLink() {
+  feedbackLink.value = null
+  feedbackStep.value = 'create'
 }
 
 async function createFeedbackLink() {
@@ -128,6 +169,10 @@ async function createFeedbackLink() {
       method: 'POST',
       body: { earnsReward: feedbackEarns.value },
     })
+    existingFeedbackUrl.value = feedbackLink.value.feedbackUrl
+    existingFeedbackExpiresAt.value = feedbackLink.value.expiresAt
+    existingFeedbackEarns.value = feedbackLink.value.earnsReward
+    feedbackStep.value = 'view'
     await refresh()
   }
   catch (caught) {
@@ -141,12 +186,12 @@ async function createFeedbackLink() {
   }
 }
 
-async function copyFeedbackLink() {
-  if (!feedbackLink.value) {
+async function copyFeedbackLink(url = feedbackLink.value?.feedbackUrl || existingFeedbackUrl.value) {
+  if (!url) {
     return
   }
   try {
-    await navigator.clipboard.writeText(feedbackLink.value.feedbackUrl)
+    await navigator.clipboard.writeText(url)
     toast.add({ title: 'Feedback link copied', color: 'success' })
   }
   catch {
@@ -376,10 +421,14 @@ async function removeRental(uuid: string) {
             class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
             :loading="feedbackBusy === rental.uuid"
             :disabled="Boolean(feedbackBusy) && feedbackBusy !== rental.uuid"
-            :title="rental.feedback.status === 'sent' ? 'A link was sent. Create a new one (the old link stops working).' : 'Create a feedback link for this customer'"
+            :title="rental.feedback.status === 'sent'
+              ? 'View or copy the open link, or create a new one (the old link stops working).'
+              : rental.feedback.status === 'expired'
+                ? 'The last link expired. View it if still stored, or create a new one.'
+                : 'Create a feedback link for this customer'"
             @click="openFeedback(rental)"
           >
-            {{ rental.feedback.status === 'sent' ? 'New feedback link' : 'Feedback link' }}
+            {{ rental.feedback.status === 'sent' ? 'Feedback link' : rental.feedback.status === 'expired' ? 'New feedback link' : 'Feedback link' }}
           </UButton>
           <UButton
             v-if="canOpenAdminContinue(rental)"
@@ -429,14 +478,61 @@ async function removeRental(uuid: string) {
     <UModal
       v-model:open="feedbackOpen"
       :title="feedbackTarget ? `Feedback link for ${feedbackTarget.code}` : 'Feedback link'"
-      :description="!feedbackLink
-        ? 'Choose if this feedback earns the thank-you voucher, then create the link.'
-        : feedbackLink.sent ? 'We emailed this link to the customer. You can also copy it and send it on Messenger.' : 'No email was sent. Copy this link and send it to the customer.'"
-      :ui="{ content: 'sm:max-w-lg' }"
+      :description="feedbackStep === 'view'
+        ? (feedbackLink
+          ? (feedbackLink.sent ? 'We emailed this link to the customer. You can also copy it and send it on Messenger.' : 'No email was sent. Copy this link and send it to the customer.')
+          : 'Copy the open link, or create a new one (the old link stops working).')
+        : 'Choose if this feedback earns the thank-you voucher, then create the link.'"
+      :ui="{
+        content: 'w-[calc(100%-1.5rem)] max-w-lg max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)]',
+        body: 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+      }"
     >
       <template #body>
         <div
-          v-if="!feedbackLink"
+          v-if="feedbackStep === 'view'"
+          class="space-y-3"
+        >
+          <p
+            v-if="feedbackLoadingExisting"
+            class="text-sm text-stone-500"
+          >
+            Loading the open link…
+          </p>
+          <template v-else-if="existingFeedbackUrl || feedbackLink">
+            <div class="flex flex-col gap-2 sm:flex-row">
+              <UInput
+                :model-value="feedbackLink?.feedbackUrl || existingFeedbackUrl"
+                readonly
+                class="min-w-0 flex-1"
+                @focus="($event.target as HTMLInputElement).select()"
+              />
+              <UButton
+                icon="i-lucide-copy"
+                class="w-full justify-center sm:w-auto"
+                @click="copyFeedbackLink()"
+              >
+                Copy
+              </UButton>
+            </div>
+            <p class="text-xs text-stone-500">
+              <template v-if="existingFeedbackExpiresAt || feedbackLink?.expiresAt">
+                Works until {{ formatBusinessDateTime(feedbackLink?.expiresAt || existingFeedbackExpiresAt!) }}.
+              </template>
+              Only the customer with this link can answer, once.
+              {{ (feedbackLink?.earnsReward ?? existingFeedbackEarns) ? 'This feedback earns the thank-you voucher.' : 'This feedback does not earn a voucher.' }}
+            </p>
+            <SentLinkPreview kind="feedback" />
+          </template>
+          <p
+            v-else
+            class="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+          >
+            This open link was sent before copy-again was available. Create a new link to get a URL you can copy.
+          </p>
+        </div>
+        <div
+          v-else
           class="space-y-4"
         >
           <label class="flex items-start gap-3 rounded-lg border border-stone-200 p-3 text-sm">
@@ -445,57 +541,69 @@ async function removeRental(uuid: string) {
               :disabled="Boolean(feedbackBusy)"
               class="mt-0.5"
             />
-            <span>
+            <span class="min-w-0">
               <span class="block font-medium text-stone-900">Earns the thank-you voucher</span>
-              <span class="block text-stone-600">If the customer rates every question and leaves a comment, they get the voucher set in Vouchers (while codes last). Turn off to only collect feedback.</span>
+              <span class="mt-1 block text-stone-600">If the customer rates every question and leaves a comment, they get the voucher set in Vouchers (while codes last). Turn off to only collect feedback.</span>
             </span>
           </label>
           <p
-            v-if="feedbackTarget?.feedback?.status === 'sent'"
+            v-if="feedbackTarget?.feedback?.status === 'sent' || feedbackTarget?.feedback?.status === 'expired'"
             class="text-xs text-amber-700"
           >
             A link was already sent. Creating a new one turns off the old link.
           </p>
-          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <UButton
-              color="neutral"
-              variant="ghost"
-              :disabled="Boolean(feedbackBusy)"
-              @click="feedbackOpen = false"
-            >
-              Cancel
-            </UButton>
-            <UButton
-              icon="i-lucide-send"
-              :loading="Boolean(feedbackBusy)"
-              @click="createFeedbackLink"
-            >
-              Create link
-            </UButton>
-          </div>
         </div>
-        <div
-          v-else
-          class="space-y-3"
-        >
-          <div class="flex flex-col gap-2 sm:flex-row">
-            <UInput
-              :model-value="feedbackLink.feedbackUrl"
-              readonly
-              class="min-w-0 flex-1"
-              @focus="($event.target as HTMLInputElement).select()"
-            />
-            <UButton
-              icon="i-lucide-copy"
-              @click="copyFeedbackLink"
-            >
-              Copy
-            </UButton>
-          </div>
-          <p class="text-xs text-stone-500">
-            The link works for 30 days. Only the customer with this link can answer, once. {{ feedbackLink.earnsReward ? 'This feedback earns the thank-you voucher.' : 'This feedback does not earn a voucher.' }}
-          </p>
-          <SentLinkPreview kind="feedback" />
+      </template>
+      <template
+        v-if="feedbackStep === 'create'"
+        #footer
+      >
+        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            class="w-full justify-center sm:w-auto"
+            :disabled="Boolean(feedbackBusy)"
+            @click="existingFeedbackUrl || feedbackTarget?.feedback?.status === 'sent' || feedbackTarget?.feedback?.status === 'expired'
+              ? (feedbackStep = 'view')
+              : (feedbackOpen = false)"
+          >
+            {{ existingFeedbackUrl || feedbackTarget?.feedback?.status === 'sent' || feedbackTarget?.feedback?.status === 'expired' ? 'Back' : 'Cancel' }}
+          </UButton>
+          <UButton
+            icon="i-lucide-send"
+            class="w-full justify-center sm:w-auto"
+            :loading="Boolean(feedbackBusy)"
+            @click="createFeedbackLink"
+          >
+            Create link
+          </UButton>
+        </div>
+      </template>
+      <template
+        v-else
+        #footer
+      >
+        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            class="w-full justify-center sm:w-auto"
+            @click="feedbackOpen = false"
+          >
+            Done
+          </UButton>
+          <UButton
+            v-if="feedbackTarget?.feedback?.status !== 'submitted'"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-refresh-cw"
+            class="w-full justify-center sm:w-auto"
+            :disabled="feedbackLoadingExisting || Boolean(feedbackBusy)"
+            @click="startCreateFeedbackLink"
+          >
+            Create new link
+          </UButton>
         </div>
       </template>
     </UModal>

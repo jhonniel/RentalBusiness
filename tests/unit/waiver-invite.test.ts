@@ -178,8 +178,11 @@ describe('waiver invite validation', () => {
     }).commissionerUuid).toBe('22222222-2222-4222-8222-222222222222')
     expect(assignAdminCommissionerSchema.parse({ commissionerUuid: '' }).commissionerUuid).toBe('')
     expect(extendAdminRentalSchema.parse({ endsOn: endsOn, note: 'Paid in cash', preview: true })).toMatchObject({ preview: true })
+    expect(extendAdminRentalSchema.parse({ hours: 3, preview: true })).toMatchObject({ hours: 3, preview: true })
     expect(extendAdminRentalSchema.safeParse({ endsOn: 'soon' }).success).toBe(false)
     expect(extendAdminRentalSchema.safeParse({ endsOn, totalAmount: 1 }).success).toBe(false)
+    expect(extendAdminRentalSchema.safeParse({ endsOn, hours: 2 }).success).toBe(false)
+    expect(extendAdminRentalSchema.safeParse({}).success).toBe(false)
     expect(continueAdminRentalSchema.safeParse({
       startsOn: addCalendarDays(calendarDateInZone(), -3),
       endsOn: addCalendarDays(calendarDateInZone(), 2),

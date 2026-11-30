@@ -153,6 +153,20 @@ export function resolveHourlyRentalWindow(input: {
   }
 }
 
+/** Advance an existing return instant by whole hours (1–24). Used for hourly booking extensions. */
+export function advanceReturnByHours(returnAt: string, hours: number) {
+  const added = Math.min(MAX_RENTAL_HOURS, Math.max(MIN_RENTAL_HOURS, Math.trunc(hours) || MIN_RENTAL_HOURS))
+  const next = new Date(Date.parse(returnAt) + added * 3_600_000)
+  if (Number.isNaN(next.getTime())) {
+    throw new TypeError('Choose a valid return time.')
+  }
+  return {
+    hours: added,
+    returnAt: next.toISOString(),
+    endsOn: calendarDateInZone(next),
+  }
+}
+
 export function defaultRentalReturnOn(startsOn: string, days = 1): string {
   return addCalendarDays(startsOn, Math.max(1, days))
 }
