@@ -20,7 +20,7 @@ function assertSmtpReady() {
 
   if (!isSmtpConfigured(smtp)) {
     throw new AppError(
-      'Email sending is not configured yet. Add Resend SMTP settings to continue.',
+      'Email sending is not configured yet. Add Resend or Gmail SMTP settings to continue.',
       503,
       ERROR_CODES.INTERNAL_ERROR,
     )

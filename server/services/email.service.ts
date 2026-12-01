@@ -3,7 +3,12 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { EmailTemplate } from '../../utils/email'
 import { emailPayloadHash } from '../utils/email-hash'
-import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
+import {
+  isSmtpConfigured,
+  listSmtpDeliveryConfigsFromRuntime,
+  smtpProviderLabel,
+  type SmtpConfig,
+} from '../../utils/smtp'
 import { logger } from '../utils/logger'
 import {
   findEmailLogByHash,
@@ -21,16 +26,10 @@ interface SendEmailInput {
   html: string
 }
 
-function smtpSettings() {
-  return resolveSmtpConfigFromRuntime(useRuntimeConfig())
-}
-
-async function deliverSmtp(input: { to: string, subject: string, html: string }) {
-  const smtp = smtpSettings()
-  if (!isSmtpConfigured(smtp)) {
-    throw new Error('Resend SMTP is not configured.')
-  }
-
+async function deliverWithSmtp(
+  smtp: SmtpConfig,
+  input: { to: string, subject: string, html: string },
+) {
   const transporter = nodemailer.createTransport({
     host: smtp.host,
     port: smtp.port,
@@ -50,10 +49,45 @@ async function deliverSmtp(input: { to: string, subject: string, html: string })
 
   const providerId = String(info.messageId || '').trim()
   if (!providerId) {
-    throw new Error('SMTP accepted the message without a provider id.')
+    throw new Error(`${smtpProviderLabel(smtp.provider)} accepted the message without a provider id.`)
   }
 
   return providerId
+}
+
+/** Try Resend first when configured, then Gmail if Resend fails. */
+async function deliverSmtp(input: { to: string, subject: string, html: string }) {
+  const chain = listSmtpDeliveryConfigsFromRuntime(useRuntimeConfig()).filter(isSmtpConfigured)
+  if (!chain.length) {
+    throw new Error('Email SMTP is not configured (Resend or Gmail).')
+  }
+
+  let lastError: unknown
+  for (const [index, smtp] of chain.entries()) {
+    try {
+      const providerId = await deliverWithSmtp(smtp, input)
+      if (index > 0) {
+        logger.warn('Email sent after SMTP failover', {
+          provider: smtp.provider,
+          attempted: chain.map(item => item.provider),
+        })
+      }
+      return { providerId, provider: smtp.provider }
+    }
+    catch (error) {
+      lastError = error
+      const hasFallback = index < chain.length - 1
+      logger.warn(hasFallback ? 'SMTP provider failed; trying fallback' : 'SMTP provider failed', {
+        provider: smtp.provider,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : undefined,
+      })
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error('Email SMTP delivery failed.')
 }
 
 export async function sendTemplatedEmail(client: Client, input: SendEmailInput) {
@@ -75,7 +109,7 @@ export async function sendTemplatedEmail(client: Client, input: SendEmailInput) 
   }
 
   try {
-    const providerId = await deliverSmtp({
+    const { providerId, provider } = await deliverSmtp({
       to: input.to,
       subject: input.subject,
       html: input.html,
@@ -84,6 +118,10 @@ export async function sendTemplatedEmail(client: Client, input: SendEmailInput) 
       status: 'sent',
       provider_id: providerId,
       sent_at: new Date().toISOString(),
+    })
+    logger.info('Email sent', {
+      template: input.template,
+      provider,
     })
     return { uuid: log.uuid, status: 'sent' as const }
   }

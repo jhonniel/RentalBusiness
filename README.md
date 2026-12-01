@@ -10,7 +10,7 @@ JRY Rentals is the online booking and operations platform for a Davao City renta
 
 Currency is **PHP**. Business timezone is **Asia/Manila**. Public pages and APIs use `uuid` or `slug` only — never database primary keys.
 
-**Stack:** Nuxt 3 · Vue 3 · TypeScript · Nuxt UI · Tailwind CSS · Supabase · Vercel · Resend SMTP
+**Stack:** Nuxt 3 · Vue 3 · TypeScript · Nuxt UI · Tailwind CSS · Supabase · Vercel · Resend / Gmail SMTP
 
 ## What the system does
 
@@ -53,7 +53,7 @@ Booking rules (pricing, availability, payment status) live on the server. Pages 
 | Supabase project | PostgreSQL, Auth, Storage, and SQL editor or `psql`. |
 | Git | To clone the repository. |
 
-For a useful local run you also need the public Supabase URL, anon key, and service-role key. Production adds Resend (`RESEND_API_KEY`, verified `SMTP_FROM`), `CRON_SECRET`, and `PAYMENT_WEBHOOK_SECRET`. Do not put service-role keys, SMTP passwords, payment secrets, or cron secrets in the browser.
+For a useful local run you also need the public Supabase URL, anon key, and service-role key. Production adds email SMTP (Resend and/or Gmail via `EMAIL_PROVIDER`), `CRON_SECRET`, and `PAYMENT_WEBHOOK_SECRET`. Do not put service-role keys, SMTP passwords, payment secrets, or cron secrets in the browser.
 
 ## Setup
 

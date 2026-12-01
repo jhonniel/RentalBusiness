@@ -3,7 +3,12 @@ import type { Database } from '../../types/database.types'
 import type { SystemHealthCheck, SystemHealthResponse, SystemHealthStatus } from '../../types/system-health'
 import { BUSINESS_CURRENCY, BUSINESS_TIMEZONE, CURRENT_PHASE } from '../../utils/constants'
 import { isUsableSecret, productionReadiness } from '../../utils/env'
-import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
+import {
+  isSmtpConfigured,
+  listSmtpDeliveryConfigsFromRuntime,
+  resolveSmtpConfigFromRuntime,
+  smtpProviderLabel,
+} from '../../utils/smtp'
 import { formatBytes, supabaseProjectRef, worstStatus } from '../../utils/system-health'
 import { getSupabaseAdminClient, isSupabaseConfigured } from '../utils/supabase'
 import { getAdminMaintenance } from './maintenance.service'
@@ -158,6 +163,7 @@ async function probeStorage(admin: Client) {
 export async function getAdminSystemHealth(client: Client): Promise<SystemHealthResponse> {
   const config = useRuntimeConfig()
   const smtp = resolveSmtpConfigFromRuntime(config)
+  const smtpChain = listSmtpDeliveryConfigsFromRuntime(config).filter(isSmtpConfigured)
   const smtpConfigured = isSmtpConfigured(smtp)
   const readiness = productionReadiness({
     supabaseConfigured: isSupabaseConfigured(),
@@ -225,8 +231,10 @@ export async function getAdminSystemHealth(client: Client): Promise<SystemHealth
     configured: smtpConfigured,
     fromConfigured: Boolean(smtp.from?.trim()),
     detail: smtpConfigured
-      ? 'Resend SMTP is configured.'
-      : 'Resend API key (or SMTP password) or from-address is missing.',
+      ? (smtpChain.length > 1
+          ? `${smtpProviderLabel(smtp.provider)} is primary; failover: ${smtpChain.slice(1).map(item => smtpProviderLabel(item.provider)).join(', ')}.`
+          : `${smtpProviderLabel(smtp.provider)} is active.`)
+      : 'Set Resend (`RESEND_API_KEY` + `SMTP_FROM`) and/or Gmail (`SMTP_USER` + `SMTP_PASS` + `SMTP_FROM`).',
   }
 
   const memory = process.memoryUsage()

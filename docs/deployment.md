@@ -1,6 +1,6 @@
 # Deployment
 
-The application deploys to **Vercel** as a Nuxt 3 / Nitro app. Data, auth, and storage run on **Supabase**. Email uses **Resend SMTP**.
+The application deploys to **Vercel** as a Nuxt 3 / Nitro app. Data, auth, and storage run on **Supabase**. Email uses **Resend SMTP and/or Gmail SMTP** (`EMAIL_PROVIDER=auto|resend|gmail`).
 
 Server functions run in Vercel region `icn1` (Seoul), set in `vercel.json`, because the Supabase project is in AWS `ap-northeast-2` (Seoul). Keep the two regions together: every page makes several database calls, and a far-away function region (such as the default `iad1`, US East) adds about 200 ms to each one.
 
@@ -28,11 +28,11 @@ Copy `.env.example`. Set these in the Vercel project settings:
 **Server only**
 
 - `SUPABASE_SERVICE_ROLE_KEY` / `NUXT_SUPABASE_SERVICE_ROLE_KEY`
-- `RESEND_API_KEY` / `NUXT_RESEND_API_KEY` (Resend API key; used as the SMTP password)
-- `SMTP_HOST` / `SMTP_PORT` (defaults: `smtp.resend.com`, `465`)
-- `SMTP_USER` / `NUXT_SMTP_USER` (default: `resend`)
-- `SMTP_PASS` / `NUXT_SMTP_PASS` (optional if `RESEND_API_KEY` is set)
-- `SMTP_FROM` / `NUXT_SMTP_FROM` (must use a domain verified in Resend)
+- `EMAIL_PROVIDER` / `NUXT_EMAIL_PROVIDER` (`auto` preferred; or force `resend` / `gmail`)
+- `RESEND_API_KEY` / `NUXT_RESEND_API_KEY` (Resend API key; used as the Resend SMTP password)
+- `SMTP_USER` / `SMTP_PASS` (Gmail address + App Password when using Gmail)
+- `SMTP_FROM` / `NUXT_SMTP_FROM` (default `JRY Rentals <noreply@jryrentals.online>`; domain must be verified in Resend)
+- `SMTP_HOST` / `SMTP_PORT` (optional overrides; defaults depend on the active provider)
 - `PAYMENT_PROVIDER_KEY` / `NUXT_PAYMENT_PROVIDER_KEY`
 - `PAYMENT_WEBHOOK_SECRET` / `NUXT_PAYMENT_WEBHOOK_SECRET`
 - `CRON_SECRET` / `NUXT_CRON_SECRET`
@@ -98,15 +98,23 @@ Google sign-in also needs these dashboard values or the button will fail even wh
 
 Apply migrations with the Supabase CLI or SQL editor against the matching project. Do not edit production schemas by hand. Do not seed production.
 
-## Resend SMTP
+## Email SMTP (Resend and Gmail)
 
-Create an API key in the [Resend dashboard](https://resend.com/api-keys). Set `RESEND_API_KEY` (or `SMTP_PASS`) and a verified `SMTP_FROM` address. Defaults are `smtp.resend.com:465` with username `resend`.
+You can configure **both** providers. When both are ready, the app **tries Resend first and fails over to Gmail** if Resend errors:
 
-Receipt confirmations, signup confirmation, reminders, and waiver invites go through this SMTP path. Failed sends are stored on `email_logs` and do not undo a paid payment or issued receipt.
+| `EMAIL_PROVIDER` | Behavior |
+| --- | --- |
+| `auto` (default) | Resend first when configured, then Gmail failover; Gmail-only if Resend is missing |
+| `resend` | Resend first; still fails over to Gmail when Gmail is also configured |
+| `gmail` | Gmail only (no Resend attempt) |
 
-Signup confirmation mail is sent by the Nuxt API (not by Supabase Auth). The server creates the Auth user with `generateLink` and sends a JRY-branded “Confirm my account” message.
+**Resend:** create an API key in the [Resend dashboard](https://resend.com/api-keys). Set `RESEND_API_KEY` and a verified `SMTP_FROM`. Defaults are `smtp.resend.com:465` with username `resend`.
 
-Password-reset mail is still sent by Supabase Auth. In the Supabase dashboard you can point Custom SMTP at Resend (`smtp.resend.com`, user `resend`, password = API key) if you want those messages on Resend too. Keep `http://localhost:3000/confirm` and `{NUXT_PUBLIC_SITE_URL}/confirm` in the Auth redirect allow list.
+**Gmail:** set `SMTP_USER`, `SMTP_PASS` (App Password), and `SMTP_FROM`. Defaults are `smtp.gmail.com:587`.
+
+Receipt confirmations, signup confirmation, reminders, and waiver invites go through the active SMTP path. Failed sends are stored on `email_logs` and do not undo a paid payment or issued receipt.
+
+Signup confirmation mail is sent by the Nuxt API (not by Supabase Auth). Password-reset mail is still sent by Supabase Auth — point Custom SMTP at Resend or Gmail in the Supabase dashboard if you want those on the same provider. Keep `http://localhost:3000/confirm` and `{NUXT_PUBLIC_SITE_URL}/confirm` in the Auth redirect allow list.
 
 ## Payments
 
@@ -127,7 +135,7 @@ Vercel sends `Authorization: Bearer $CRON_SECRET`. Local or manual runs may use 
 
 ## Health
 
-`GET /api/health` should return `status: ok` after each deploy. Treat `ready: true` as the production readiness check: Supabase, service-role, cron, webhook, and Resend SMTP secrets must be set and must not contain `placeholder`. The `resendConfigured` flag is true when the Resend API key (or SMTP password) and from-address are set.
+`GET /api/health` should return `status: ok` after each deploy. Treat `ready: true` as the production readiness check: Supabase, service-role, cron, webhook, and email SMTP secrets must be set and must not contain `placeholder`. The `resendConfigured` flag is true when the active provider (Resend and/or Gmail) is fully configured.
 
 Vercel also sends HSTS and the shared security headers. The Nitro app adds CSP, `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`, and `Permissions-Policy` on every response.
 

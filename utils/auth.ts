@@ -313,7 +313,7 @@ export function mapAuthError(message: string): string {
   }
 
   if (normalized.includes('smtp') || normalized.includes('email sending is not configured')) {
-    return 'We could not send the confirmation email. Check Resend SMTP settings and try again.'
+    return 'We could not send the confirmation email. Check Resend or Gmail SMTP settings and try again.'
   }
 
   if (normalized.includes('password should') || normalized.includes('password must')) {
