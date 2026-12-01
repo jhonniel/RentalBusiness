@@ -1115,7 +1115,13 @@ export async function markAdminRentalExtensionPaid(
     if (error instanceof AppError && error.statusCode === 422) {
       throw error
     }
-    // Receipt email can fail without rolling back the sale.
+    // Receipt / email can fail without rolling back the sale.
+    logger.warn('Receipt issue after extension payment failed', {
+      rentalCode: rental.code,
+      paymentUuid: payment.uuid,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof AppError ? error.message : undefined,
+    })
   }
 
   await recordAudit(event, client, {
@@ -1227,7 +1233,13 @@ export async function markAdminRentalBalancePaid(
     if (error instanceof AppError && error.statusCode === 422) {
       throw error
     }
-    // Receipt email can fail without rolling back the sale.
+    // Receipt / email can fail without rolling back the sale.
+    logger.warn('Receipt issue after balance payment failed', {
+      rentalCode: rental.code,
+      paymentUuid: payment.uuid,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof AppError ? error.message : undefined,
+    })
   }
 
   await recordAudit(event, client, {
@@ -2216,7 +2228,13 @@ export async function markAdminRentalPaid(
     if (error instanceof AppError && error.statusCode === 422) {
       throw error
     }
-    // Receipt email can fail without rolling back the sale.
+    // Receipt / email can fail without rolling back the sale.
+    logger.warn('Receipt issue after payment failed', {
+      rentalCode: rental.code,
+      paymentUuid: payment.uuid,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof AppError ? error.message : undefined,
+    })
   }
 
   await recordAudit(event, client, {

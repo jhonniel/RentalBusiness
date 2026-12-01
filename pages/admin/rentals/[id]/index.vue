@@ -616,11 +616,16 @@ async function markPaid() {
       },
     })
     const balanceLeft = updated.paymentBalance?.balanceDue ?? 0
+    const customerEmail = updated.customer?.email?.trim() || ''
+    const walkInEmail = !customerEmail
+      || (customerEmail.toLowerCase().startsWith('booking.') && customerEmail.toLowerCase().endsWith('@guests.jryrentals.online'))
     toast.add({
       title: balanceLeft > 0 ? 'Partial payment recorded' : 'Payment recorded as a sale',
       description: balanceLeft > 0
         ? `${formatMoney(balanceLeft)} stays as Balance unpaid.`
-        : undefined,
+        : walkInEmail
+          ? 'Receipt was issued. No customer email on file, so nothing was emailed.'
+          : undefined,
       color: 'success',
     })
     paymentType.value = 'full'

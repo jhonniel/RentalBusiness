@@ -20,7 +20,9 @@ import { findProfileById } from '../repositories/profile.repository'
 import { findRentalByCode, findRentalByUuid, findRentalIdentity, findRentalIdentityById } from '../repositories/rental.repository'
 import { findReceiptByNumber, findReceiptByPaymentId, findReceiptByUuid, insertReceipt, listReceiptsByRentalId } from '../repositories/receipt.repository'
 import { findRentalExtension, listRentalExtensions } from '../repositories/rental-extension.repository'
+import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
 import { signatureHasInk } from '../utils/waiver-pdf'
+import { logger } from '../utils/logger'
 import { sendTemplatedEmail } from './email.service'
 
 type Client = SupabaseClient<Database>
@@ -208,14 +210,28 @@ export async function issueReceiptForPayment(
     next: { receiptNumber: receipt.receiptNumber, rentalCode: rental.code },
   })
 
-  if (email) {
+  const deliverTo = email && !isPlaceholderBookingEmail(email) ? email : null
+  if (deliverTo) {
     const message = receiptIssuedEmail(receipt.snapshot, `${siteOrigin()}/receipts/${receipt.receiptNumber}`)
-    await sendTemplatedEmail(admin, {
-      to: email,
+    const result = await sendTemplatedEmail(admin, {
+      to: deliverTo,
       template: EMAIL_TEMPLATES.RECEIPT_ISSUED,
       entityKey: receipt.uuid,
       subject: message.subject,
       html: message.html,
+    })
+    if (result?.status !== 'sent') {
+      logger.warn('Receipt email was not delivered', {
+        receiptNumber: receipt.receiptNumber,
+        rentalCode: rental.code,
+        status: result?.status ?? 'missing',
+      })
+    }
+  }
+  else if (email) {
+    logger.info('Receipt email skipped for walk-in placeholder address', {
+      receiptNumber: receipt.receiptNumber,
+      rentalCode: rental.code,
     })
   }
 
