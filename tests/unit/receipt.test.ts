@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emailPayloadHash } from '../../server/utils/email-hash'
 import { escapeHtml } from '../../utils/email'
 import { feedbackRequestEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
-import { buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptKitDays, receiptKitItems, snapshotHasInternalId, toPublicReceipt } from '../../utils/receipt'
+import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptKitDays, receiptKitItems, snapshotHasInternalId, toPublicReceipt } from '../../utils/receipt'
 import { receiptEmailSchema, receiptIdentifierSchema, rentalReminderSchema } from '../../utils/receipt-validation'
 
 const snapshot = {
@@ -290,5 +290,21 @@ describe('email templates', () => {
     expect(feedback.html).toContain('How was your rental')
     expect(feedback.html).toContain('&lt;script&gt;')
     expect(feedback.html).not.toContain('<script>alert(1)</script>')
+  })
+})
+
+describe('receipt print CSS', () => {
+  it('keeps the slip visible for 58 mm and A4 even if other print rules hide body content', () => {
+    for (const css of [RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS]) {
+      expect(css).toContain('body:has(.receipt-paper) * { visibility: hidden !important; }')
+      expect(css).toContain('body:has(.receipt-paper) .receipt-paper')
+      expect(css).toContain('visibility: visible !important')
+    }
+  })
+
+  it('prints the Received by signature on A4 and hides it on 58 mm', () => {
+    expect(RECEIPT_58MM_PRINT_CSS).toContain('.receipt-paper .receipt-signature { display: none !important; }')
+    expect(RECEIPT_A4_PRINT_CSS).toContain('.receipt-paper .receipt-signature')
+    expect(RECEIPT_A4_PRINT_CSS).toContain('display: block !important')
   })
 })

@@ -737,6 +737,8 @@ export async function sendAdminRentalWaiverPdf(
     body: renderWaiverBody(rental.waiver.version.body, rental.items),
     filename,
     rentalCode: rental.code,
+    pickupAt: rental.pickupAt,
+    returnAt: rental.returnAt,
     startsOn: rental.startsOn,
     endsOn: rental.endsOn,
     signerName: rental.waiver.signerName,

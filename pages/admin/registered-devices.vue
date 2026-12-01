@@ -848,8 +848,9 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
 </template>
 
 <style scoped>
+/* Only when this page’s QR card is present — never blank other pages (e.g. receipts). */
 @media print {
-  :global(body *) {
+  :global(body:has(.device-qr-card) *) {
     visibility: hidden;
   }
 

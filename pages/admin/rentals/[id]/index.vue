@@ -3,6 +3,7 @@ import type { PublicRental } from '~/types/rental'
 import type { AdminSystemUser } from '~/types/notification'
 import type { PublicRegisteredDevice } from '~/types/registered-device'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
+import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
 import { canSendFeedback } from '~/utils/feedback'
 import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
@@ -26,6 +27,9 @@ const completing = ref(false)
 const paymentMethod = ref<(typeof SHOP_PAYMENT_METHODS)[number]>('cash')
 const paymentType = ref<'full' | 'partial'>('full')
 const partialAmount = ref('')
+const receiptSignOpen = ref(false)
+const receiptSignError = ref('')
+const receiptSignPad = ref<{ toDataUrl: () => string, hasSignature: () => boolean, clear: () => void } | null>(null)
 const deleteOpen = ref(false)
 const deletePending = ref(false)
 const cancelOpen = ref(false)
@@ -114,9 +118,43 @@ const assignableDevices = computed(() => {
   )
 })
 
+const devicesSectionEl = ref<HTMLElement | null>(null)
+const devicesSectionInView = ref(false)
+
 watch(assignableDevices, (list) => {
   const allowed = new Set(list.map(device => device.uuid))
   selectedToAssign.value = selectedToAssign.value.filter(uuid => allowed.has(uuid))
+})
+
+const showFixedAssignBar = computed(() =>
+  assignableDevices.value.length > 0 && devicesSectionInView.value,
+)
+
+let devicesSectionObserver: IntersectionObserver | null = null
+
+watch(devicesSectionEl, (el) => {
+  devicesSectionObserver?.disconnect()
+  devicesSectionObserver = null
+  if (!import.meta.client || !el) {
+    devicesSectionInView.value = false
+    return
+  }
+  if (typeof IntersectionObserver === 'undefined') {
+    devicesSectionInView.value = true
+    return
+  }
+  devicesSectionObserver = new IntersectionObserver(
+    ([entry]) => {
+      devicesSectionInView.value = Boolean(entry?.isIntersecting)
+    },
+    { root: null, threshold: 0.05 },
+  )
+  devicesSectionObserver.observe(el)
+}, { flush: 'post' })
+
+onBeforeUnmount(() => {
+  devicesSectionObserver?.disconnect()
+  devicesSectionObserver = null
 })
 
 watch(() => rentalDevices.value?.items, (list) => {
@@ -528,7 +566,7 @@ const partialAmountValue = computed(() => {
   return Number.isFinite(value) ? value : null
 })
 
-async function markPaid() {
+function openReceiptSign() {
   if (!rental.value || paying.value) {
     return
   }
@@ -546,13 +584,34 @@ async function markPaid() {
     }
   }
 
+  receiptSignError.value = ''
+  receiptSignPad.value?.clear()
+  receiptSignOpen.value = true
+}
+
+async function markPaid() {
+  if (!rental.value || paying.value) {
+    return
+  }
+
+  if (!receiptSignPad.value?.hasSignature()) {
+    receiptSignError.value = 'Sign above Received by before recording payment.'
+    return
+  }
+
+  const partial = paymentType.value === 'partial'
+  const amount = partialAmountValue.value
+  const receivedBySignature = receiptSignPad.value.toDataUrl()
+
   paying.value = true
+  receiptSignError.value = ''
   try {
     const updated = await $fetch<PublicRental>(`/api/admin/rentals/${rental.value.uuid}/paid`, {
       method: 'POST',
       body: {
         paymentMethod: paymentMethod.value,
         paymentType: paymentType.value,
+        receivedBySignature,
         ...(partial && amount !== null ? { amount } : {}),
       },
     })
@@ -566,12 +625,14 @@ async function markPaid() {
     })
     paymentType.value = 'full'
     partialAmount.value = ''
+    receiptSignOpen.value = false
     await refresh()
   }
   catch (error) {
     const payload = typeof error === 'object' && error && 'data' in error
       ? (error as { data?: { message?: string } }).data
       : null
+    receiptSignError.value = payload?.message || 'We could not record that payment.'
     toast.add({
       title: payload?.message || 'We could not record that payment.',
       color: 'error',
@@ -790,7 +851,7 @@ async function removeRental() {
                 icon="i-lucide-wallet"
                 :loading="paying"
                 :disabled="paying"
-                @click="markPaid"
+                @click="openReceiptSign"
               >
                 Payment Receive
               </UButton>
@@ -882,7 +943,7 @@ async function removeRental() {
             icon="i-lucide-wallet"
             :loading="paying"
             :disabled="paying"
-            @click="markPaid"
+            @click="openReceiptSign"
           >
             Payment Receive
           </UButton>
@@ -1093,10 +1154,12 @@ async function removeRental() {
           <section
             v-if="rentalDevices?.ready !== false"
             id="assigned-devices"
+            ref="devicesSectionEl"
             class="rounded-2xl border border-stone-200 bg-white p-4 text-sm sm:p-5"
+            :class="showFixedAssignBar ? 'pb-[calc(5.75rem+env(safe-area-inset-bottom))] sm:pb-5' : ''"
           >
             <div class="flex items-center justify-between gap-2">
-              <h3 class="flex min-w-0 items-center gap-2 font-medium text-stone-900">
+              <h3 class="flex min-w-0 items-center gap-2 text-base font-semibold text-stone-900 sm:text-sm sm:font-medium">
                 <UIcon
                   name="i-lucide-qr-code"
                   class="size-4 shrink-0 text-stone-500"
@@ -1148,13 +1211,13 @@ async function removeRental() {
                   Remove ({{ selectedToRemove.length }})
                 </UButton>
               </div>
-              <ul class="overflow-hidden rounded-xl border border-stone-100 divide-y divide-stone-100">
+              <ul class="space-y-2 sm:space-y-0 sm:overflow-hidden sm:rounded-xl sm:border sm:border-stone-100 sm:divide-y sm:divide-stone-100">
                 <li
                   v-for="device in rentalDevices.items"
                   :key="device.uuid"
-                  class="px-3 py-2.5"
+                  class="rounded-xl border border-stone-100 px-3 py-3 sm:rounded-none sm:border-0 sm:px-3 sm:py-2.5"
                 >
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-2.5">
                     <label class="flex min-w-0 flex-1 items-center gap-2.5">
                       <input
                         type="checkbox"
@@ -1164,35 +1227,41 @@ async function removeRental() {
                         @change="toggleRemoveSelection(device.uuid, ($event.target as HTMLInputElement).checked)"
                       >
                       <span class="min-w-0">
-                        <span class="block truncate text-sm font-medium text-stone-900">
+                        <span class="block truncate text-sm font-semibold text-stone-900 sm:font-medium">
                           {{ device.label || device.assetCode }}
                         </span>
                         <span class="mt-0.5 block truncate text-xs text-stone-500">
-                          {{ device.product.name }} · {{ device.assetCode }}
+                          {{ device.product.name }}
+                        </span>
+                        <span class="mt-0.5 block truncate font-mono text-[11px] tracking-wide text-stone-500 sm:mt-0 sm:inline sm:font-sans sm:text-xs sm:tracking-normal">
+                          <span class="hidden sm:inline"> · </span>{{ device.assetCode }}
                         </span>
                       </span>
                     </label>
                     <div class="flex shrink-0 items-center gap-1.5">
-                      <UButton
+                      <NuxtLink
                         :to="`/admin/registered-devices?device=${device.uuid}`"
-                        color="neutral"
-                        variant="soft"
-                        size="sm"
-                        icon="i-lucide-pencil"
-                        square
+                        class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-stone-100 text-stone-700 hover:bg-stone-200"
                         aria-label="Edit device"
-                      />
-                      <UButton
-                        color="error"
-                        variant="soft"
-                        size="sm"
-                        icon="i-lucide-trash-2"
-                        square
+                      >
+                        <UIcon
+                          name="i-lucide-pencil"
+                          class="size-4"
+                        />
+                      </NuxtLink>
+                      <button
+                        type="button"
+                        class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label="Remove device"
-                        :loading="deviceReleasingUuid === device.uuid"
-                        :disabled="deviceReleasing"
+                        :disabled="deviceReleasing || deviceReleasingUuid === device.uuid"
                         @click="askReleaseRentalDevice(device.uuid)"
-                      />
+                      >
+                        <UIcon
+                          :name="deviceReleasingUuid === device.uuid ? 'i-lucide-loader-circle' : 'i-lucide-trash-2'"
+                          class="size-4"
+                          :class="deviceReleasingUuid === device.uuid ? 'animate-spin' : ''"
+                        />
+                      </button>
                     </div>
                   </div>
                 </li>
@@ -1213,8 +1282,8 @@ async function removeRental() {
                 v-if="assignableDevices.length"
                 class="space-y-3"
               >
-                <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                  <p class="text-sm font-medium text-stone-800">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-base font-semibold text-stone-900 sm:text-sm sm:font-medium sm:text-stone-800">
                     Add devices
                   </p>
                   <label class="inline-flex items-center gap-2 text-xs text-stone-600">
@@ -1228,12 +1297,12 @@ async function removeRental() {
                     Select all free
                   </label>
                 </div>
-                <ul class="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-stone-100 p-2">
+                <ul class="max-h-[min(50vh,20rem)] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-stone-100 p-1.5 sm:max-h-56 sm:p-2">
                   <li
                     v-for="device in assignableDevices"
                     :key="device.uuid"
                   >
-                    <label class="flex cursor-pointer items-start gap-3 rounded-lg px-2 py-2 hover:bg-stone-50">
+                    <label class="flex cursor-pointer items-start gap-3 rounded-xl px-2.5 py-2.5 hover:bg-stone-50 sm:rounded-lg sm:px-2 sm:py-2">
                       <input
                         type="checkbox"
                         class="mt-1 size-4 shrink-0 rounded border-stone-300"
@@ -1242,25 +1311,30 @@ async function removeRental() {
                         @change="toggleAssignSelection(device.uuid, ($event.target as HTMLInputElement).checked)"
                       >
                       <span class="min-w-0 flex-1">
-                        <span class="block break-words text-sm font-medium text-stone-900">
+                        <span class="block break-words text-sm font-semibold text-stone-900 sm:font-medium">
                           {{ device.label || device.assetCode }}
                         </span>
-                        <span class="block break-words text-xs text-stone-500">
-                          {{ device.product.name }} · {{ device.assetCode }}
+                        <span class="mt-0.5 block break-words text-xs text-stone-500">
+                          {{ device.product.name }}
+                        </span>
+                        <span class="mt-0.5 block break-words font-mono text-[11px] tracking-wide text-stone-500 sm:mt-0 sm:inline sm:font-sans sm:text-xs sm:tracking-normal">
+                          <span class="hidden sm:inline"> · </span>{{ device.assetCode }}
                         </span>
                       </span>
                     </label>
                   </li>
                 </ul>
-                <UButton
-                  icon="i-lucide-plus"
-                  class="w-full justify-center sm:w-auto"
-                  :loading="deviceAssigning"
-                  :disabled="!selectedToAssign.length"
-                  @click="assignRentalDevices"
-                >
-                  Assign selected ({{ selectedToAssign.length }})
-                </UButton>
+                <div class="hidden sm:block">
+                  <UButton
+                    icon="i-lucide-plus"
+                    class="w-auto justify-center"
+                    :loading="deviceAssigning"
+                    :disabled="!selectedToAssign.length"
+                    @click="assignRentalDevices"
+                  >
+                    Assign selected ({{ selectedToAssign.length }})
+                  </UButton>
+                </div>
               </div>
 
               <div
@@ -1389,6 +1463,22 @@ async function removeRental() {
                       </UButton>
                     </template>
                   </div>
+                </div>
+                <div>
+                  <dt class="text-stone-500">
+                    From
+                  </dt>
+                  <dd class="mt-0.5 text-stone-800">
+                    {{ formatBusinessDateTime(rental.pickupAt) }}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="text-stone-500">
+                    To
+                  </dt>
+                  <dd class="mt-0.5 text-stone-800">
+                    {{ formatBusinessDateTime(rental.returnAt) }}
+                  </dd>
                 </div>
                 <div>
                   <dt class="text-stone-500">
@@ -1875,6 +1965,50 @@ async function removeRental() {
       </div>
     </template>
 
+    <UModal
+      v-model:open="receiptSignOpen"
+      title="Sign the receipt"
+      description="This signature is printed next to Received by on the A4 receipt."
+      :ui="{
+        content: 'w-[calc(100%-1.5rem)] max-w-lg',
+        body: 'space-y-4',
+      }"
+    >
+      <template #body>
+        <p class="text-sm text-stone-600">
+          Sign as <span class="font-medium text-stone-900">{{ RECEIPT_RECEIVED_BY }}</span>, then record the payment.
+        </p>
+        <div class="rounded-xl border border-stone-200 bg-stone-50 p-3">
+          <SignaturePad ref="receiptSignPad" />
+        </div>
+        <p
+          v-if="receiptSignError"
+          class="text-sm text-red-700"
+        >
+          {{ receiptSignError }}
+        </p>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            class="justify-center"
+            :disabled="paying"
+            @click="receiptSignOpen = false"
+          >
+            Cancel
+          </UButton>
+          <UButton
+            icon="i-lucide-pen-line"
+            class="justify-center"
+            :loading="paying"
+            @click="markPaid"
+          >
+            Sign and record payment
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+
     <AdminConfirmModal
       v-model:open="deviceRemoveConfirmOpen"
       :title="deviceRemoveConfirmTitle"
@@ -1893,5 +2027,23 @@ async function removeRental() {
       :loading="deletePending"
       @confirm="removeRental"
     />
+
+    <Teleport to="body">
+      <div
+        v-if="showFixedAssignBar"
+        class="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:hidden"
+      >
+        <UButton
+          icon="i-lucide-plus"
+          size="lg"
+          class="w-full justify-center rounded-xl"
+          :loading="deviceAssigning"
+          :disabled="!selectedToAssign.length"
+          @click="assignRentalDevices"
+        >
+          Assign selected ({{ selectedToAssign.length }})
+        </UButton>
+      </div>
+    </Teleport>
   </div>
 </template>

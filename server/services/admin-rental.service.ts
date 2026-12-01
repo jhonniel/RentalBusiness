@@ -1107,9 +1107,14 @@ export async function markAdminRentalExtensionPaid(
   })
 
   try {
-    await issueReceiptForPayment(event, payment)
+    await issueReceiptForPayment(event, payment, {
+      receivedBySignature: input.receivedBySignature || null,
+    })
   }
-  catch {
+  catch (error) {
+    if (error instanceof AppError && error.statusCode === 422) {
+      throw error
+    }
     // Receipt email can fail without rolling back the sale.
   }
 
@@ -1214,9 +1219,14 @@ export async function markAdminRentalBalancePaid(
   })
 
   try {
-    await issueReceiptForPayment(event, payment)
+    await issueReceiptForPayment(event, payment, {
+      receivedBySignature: input.receivedBySignature || null,
+    })
   }
-  catch {
+  catch (error) {
+    if (error instanceof AppError && error.statusCode === 422) {
+      throw error
+    }
     // Receipt email can fail without rolling back the sale.
   }
 
@@ -2198,9 +2208,14 @@ export async function markAdminRentalPaid(
   })
 
   try {
-    await issueReceiptForPayment(event, payment)
+    await issueReceiptForPayment(event, payment, {
+      receivedBySignature: input.receivedBySignature || null,
+    })
   }
-  catch {
+  catch (error) {
+    if (error instanceof AppError && error.statusCode === 422) {
+      throw error
+    }
     // Receipt email can fail without rolling back the sale.
   }
 
@@ -2216,6 +2231,7 @@ export async function markAdminRentalPaid(
       amount: payment.amount,
       amountDue: due,
       balanceDue: remaining,
+      signedReceipt: Boolean(input.receivedBySignature),
     },
   })
 

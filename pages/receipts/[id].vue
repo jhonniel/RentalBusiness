@@ -282,12 +282,20 @@ async function sendInvoice() {
             {{ snapshot.payment.provider }} · {{ snapshot.payment.paidAt ? formatBusinessDate(snapshot.payment.paidAt) : 'Paid' }}
           </dd>
         </div>
-        <div>
+        <div class="receipt-received">
           <dt class="text-stone-500">
             Received by
           </dt>
-          <dd class="receipt-received-by">
-            {{ RECEIPT_RECEIVED_BY }}
+          <dd class="receipt-received-by mt-1">
+            <img
+              v-if="snapshot.receivedBySignature"
+              :src="snapshot.receivedBySignature"
+              alt="Received by signature"
+              class="receipt-signature mb-1 h-14 w-auto max-w-[12rem] object-contain object-left"
+            >
+            <span class="block font-medium text-stone-900">
+              {{ snapshot.receivedBy || RECEIPT_RECEIVED_BY }}
+            </span>
           </dd>
         </div>
       </dl>

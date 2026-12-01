@@ -1305,15 +1305,16 @@ function printQr() {
 </template>
 
 <style>
+/* Only when this page’s QR card is present — never blank other pages (e.g. receipts). */
 @media print {
-  body * {
+  body:has(.social-qr-card) * {
     visibility: hidden !important;
   }
-  .social-qr-card,
-  .social-qr-card * {
+  body:has(.social-qr-card) .social-qr-card,
+  body:has(.social-qr-card) .social-qr-card * {
     visibility: visible !important;
   }
-  .social-qr-card {
+  body:has(.social-qr-card) .social-qr-card {
     position: absolute;
     left: 50%;
     top: 20%;

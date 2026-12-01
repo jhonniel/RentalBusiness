@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { PAYMENT_STATUSES } from './constants'
 import { isRentalCode } from './rental'
+import { isSignatureDataUrl } from './waiver'
 
 export const createPaymentSchema = z.object({
   rentalUuid: z.string().uuid().optional(),
@@ -37,12 +38,21 @@ export const markAdminPaidSchema = z.object({
     .positive('Enter how much was paid.')
     .max(1_000_000, 'That amount is too large.')
     .optional(),
+  /** Admin signature for the issued receipt (PNG data-URL). Shown by Received by on A4. */
+  receivedBySignature: z.string().trim().min(1).max(250_000).optional(),
 }).strict().superRefine((data, ctx) => {
   if (data.paymentType === 'partial' && data.amount === undefined) {
     ctx.addIssue({
       code: 'custom',
       message: 'Enter how much the customer paid.',
       path: ['amount'],
+    })
+  }
+  if (data.receivedBySignature && !isSignatureDataUrl(data.receivedBySignature)) {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Sign the receipt again.',
+      path: ['receivedBySignature'],
     })
   }
 })

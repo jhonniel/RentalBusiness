@@ -313,15 +313,16 @@ async function onSubmit() {
 </template>
 
 <style>
+/* Only when this page’s QR card is present — never blank other pages (e.g. receipts). */
 @media print {
-  body * {
+  body:has(.device-lookup-qr-card) * {
     visibility: hidden !important;
   }
-  .device-lookup-qr-card,
-  .device-lookup-qr-card * {
+  body:has(.device-lookup-qr-card) .device-lookup-qr-card,
+  body:has(.device-lookup-qr-card) .device-lookup-qr-card * {
     visibility: visible !important;
   }
-  .device-lookup-qr-card {
+  body:has(.device-lookup-qr-card) .device-lookup-qr-card {
     position: absolute;
     left: 50%;
     top: 20%;

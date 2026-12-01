@@ -266,7 +266,7 @@ export function receiptCopyEmail(receipt: Pick<PublicReceipt, 'receiptNumber' | 
                 ${slipRow('Pickup', pickup)}
                 ${slipRow('Return', returned)}
                 ${slipRow('Payment', `${snapshot.payment.provider} · ${paid}`)}
-                ${slipRow('Received by', RECEIPT_RECEIVED_BY)}
+                ${slipRow('Received by', snapshot.receivedBy || RECEIPT_RECEIVED_BY)}
               </table>
             </td>
           </tr>

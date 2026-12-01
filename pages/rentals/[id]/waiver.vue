@@ -2,7 +2,7 @@
 import type { PublicRental } from '~/types/rental'
 import type { PublicWaiverAcceptance, PublicWaiverVersion } from '~/types/waiver'
 import { fieldErrors } from '~/utils/auth-validation'
-import { formatBusinessDate } from '~/utils/datetime'
+import { formatBusinessDateTime } from '~/utils/datetime'
 import { renderWaiverBody } from '~/utils/waiver'
 import { acceptWaiverSchema } from '~/utils/waiver-validation'
 
@@ -286,18 +286,18 @@ async function onSubmit() {
           </div>
           <div class="min-w-0">
             <dt class="text-xs text-[#5b6b64]">
-              Rental start
+              From
             </dt>
             <dd class="mt-0.5 font-medium text-[#12201a]">
-              {{ formatBusinessDate(rental.startsOn) }}
+              {{ formatBusinessDateTime(rental.pickupAt) }}
             </dd>
           </div>
           <div class="min-w-0">
             <dt class="text-xs text-[#5b6b64]">
-              Rental return
+              To
             </dt>
             <dd class="mt-0.5 font-medium text-[#12201a]">
-              {{ formatBusinessDate(rental.endsOn) }}
+              {{ formatBusinessDateTime(rental.returnAt) }}
             </dd>
           </div>
         </dl>

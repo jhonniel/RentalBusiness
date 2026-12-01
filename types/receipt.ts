@@ -63,6 +63,10 @@ export interface ReceiptSnapshot {
     provider: string
     paidAt: string | null
   }
+  /** Shop staff who signed when the receipt was issued (A4 Received by). */
+  receivedBy?: string | null
+  /** PNG data-URL of the admin signature at issue time. */
+  receivedBySignature?: string | null
 }
 
 export interface PublicReceipt {

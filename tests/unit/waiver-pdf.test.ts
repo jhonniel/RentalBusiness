@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import sharp from 'sharp'
-import { buildWaiverPdf, sanitizeWaiverPdfText, signatureHasInk, waiverPdfFilename, wrapWaiverPdfLines } from '../../server/utils/waiver-pdf'
+import { buildWaiverPdf, sanitizeWaiverPdfText, signatureHasInk, waiverBookingFromToLabel, waiverPdfFilename, wrapWaiverPdfLines } from '../../server/utils/waiver-pdf'
 
 const securityHeaders = readFileSync(
   resolve(process.cwd(), 'server/middleware/security-headers.ts'),
@@ -84,6 +84,28 @@ describe('waiver PDF', () => {
     const header = Buffer.from(bytes.slice(0, 5)).toString('utf8')
     expect(header).toBe('%PDF-')
     expect(bytes.byteLength).toBeGreaterThan(500)
+  })
+
+  it('uses the live booking window so an extension moves the To date', () => {
+    expect(waiverBookingFromToLabel({
+      startsOn: '2026-09-20',
+      endsOn: '2026-09-22',
+    })).toContain('From')
+    expect(waiverBookingFromToLabel({
+      startsOn: '2026-09-20',
+      endsOn: '2026-09-22',
+    })).toContain('To')
+    const before = waiverBookingFromToLabel({
+      pickupAt: '2026-09-20T01:00:00.000Z',
+      returnAt: '2026-09-22T01:00:00.000Z',
+    })
+    const after = waiverBookingFromToLabel({
+      pickupAt: '2026-09-20T01:00:00.000Z',
+      returnAt: '2026-09-24T01:00:00.000Z',
+    })
+    expect(before).not.toBe(after)
+    expect(after).toContain('From')
+    expect(after).toContain('To')
   })
 
   it('allows the admin PDF preview to render a same-origin blob', () => {

@@ -34,6 +34,9 @@ describe('payment validation', () => {
     })
     expect(markAdminPaidSchema.safeParse({ paymentType: 'partial' }).success).toBe(false)
     expect(markAdminPaidSchema.safeParse({ paymentType: 'partial', amount: 0 }).success).toBe(false)
+    const signature = `data:image/png;base64,${'A'.repeat(2600)}==`
+    expect(markAdminPaidSchema.parse({ receivedBySignature: signature }).receivedBySignature).toBe(signature)
+    expect(markAdminPaidSchema.safeParse({ receivedBySignature: 'not-a-png' }).success).toBe(false)
   })
 
   it('requires a provider transaction id on webhook events', () => {

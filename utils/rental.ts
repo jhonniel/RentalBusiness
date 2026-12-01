@@ -565,6 +565,20 @@ export function canCompleteAdminRental(
   return Number.isFinite(returnAt) && returnAt <= now.getTime()
 }
 
+/** Still out and past the agreed return time (or already marked overdue). */
+export function isAdminRentalLate(
+  rental: { status: RentalStatus, returnAt?: string | null, endsOn: string },
+  now = new Date(),
+) {
+  if (rental.status === 'overdue') {
+    return true
+  }
+  if (rental.status !== 'active') {
+    return false
+  }
+  return canCompleteAdminRental(rental, now)
+}
+
 export function canMarkAdminRentalPaid(rental: Pick<PublicRental, 'status' | 'waiver' | 'identity' | 'totalAmount' | 'depositAmount'>) {
   return ['draft', 'pending', 'awaiting_payment'].includes(rental.status)
     && Boolean(rental.waiver)

@@ -16,6 +16,9 @@ export interface WaiverPdfInput {
   body: string
   filename: string
   rentalCode?: string | null
+  /** Prefer pickupAt/returnAt so extensions move the To date on the PDF. */
+  pickupAt?: string | null
+  returnAt?: string | null
   startsOn?: string | null
   endsOn?: string | null
   signerName?: string | null
@@ -25,6 +28,22 @@ export interface WaiverPdfInput {
   privacyPolicyVersion?: string | null
   termsVersion?: string | null
   signatureDataUrl?: string | null
+}
+
+/** Live booking window for the waiver header (extends when the rental return moves). */
+export function waiverBookingFromToLabel(input: {
+  pickupAt?: string | null
+  returnAt?: string | null
+  startsOn?: string | null
+  endsOn?: string | null
+}) {
+  if (input.pickupAt && input.returnAt) {
+    return `From ${formatBusinessDateTime(input.pickupAt)} To ${formatBusinessDateTime(input.returnAt)}`
+  }
+  if (input.startsOn && input.endsOn) {
+    return `From ${formatBusinessDate(input.startsOn)} To ${formatBusinessDate(input.endsOn)}`
+  }
+  return ''
 }
 
 export function sanitizeWaiverPdfText(value: string) {
@@ -158,12 +177,11 @@ export async function buildWaiverPdf(input: WaiverPdfInput): Promise<Uint8Array>
   const contentWidth = PAGE_WIDTH - MARGIN * 2
   const widthOf = (value: string, size = FONT_SIZE) => font.widthOfTextAtSize(value, size)
 
+  const bookingWindow = waiverBookingFromToLabel(input)
   const meta: string[] = [
     `Version ${input.version}`,
     input.rentalCode ? `Rental ${input.rentalCode}` : '',
-    input.startsOn && input.endsOn
-      ? `Dates ${formatBusinessDate(input.startsOn)} - ${formatBusinessDate(input.endsOn)}`
-      : '',
+    bookingWindow,
     input.signerName ? `Signed by ${input.signerName}` : '',
     input.signerEmail ? `Email ${input.signerEmail}` : '',
     input.signerPhone ? `Mobile ${input.signerPhone}` : '',

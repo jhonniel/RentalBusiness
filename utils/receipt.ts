@@ -35,8 +35,12 @@ export interface ReceiptRow {
 export const RECEIPT_58MM_PRINT_CSS = `
 @page { size: 58mm auto; margin: 0; }
 @media print {
+  /* Isolate the slip so leftover QR print rules from other admin pages cannot blank it. */
+  body:has(.receipt-paper) * { visibility: hidden !important; }
+  body:has(.receipt-paper) .receipt-paper,
+  body:has(.receipt-paper) .receipt-paper * { visibility: visible !important; }
   html, body { width: 58mm; margin: 0 !important; padding: 0 !important; background: #fff !important; }
-  .receipt-paper { width: 58mm !important; max-width: 58mm !important; margin: 0 !important; padding: 3mm 2.5mm 6mm !important; font-size: 8.5pt !important; line-height: 1.35 !important; color: #000 !important; }
+  .receipt-paper { position: absolute; left: 0; top: 0; width: 58mm !important; max-width: 58mm !important; margin: 0 !important; padding: 3mm 2.5mm 6mm !important; font-size: 8.5pt !important; line-height: 1.35 !important; color: #000 !important; background: #fff !important; }
   .receipt-paper * { color: #000 !important; background: transparent !important; box-shadow: none !important; }
   .receipt-paper section { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; }
   .receipt-paper section + section, .receipt-paper section section { margin-top: 3mm !important; padding-top: 2mm !important; border-top: 1px dashed #000 !important; }
@@ -57,6 +61,8 @@ export const RECEIPT_58MM_PRINT_CSS = `
   .receipt-paper .receipt-footer a { text-decoration: none !important; }
   .receipt-paper .receipt-qr { margin-top: 3mm !important; }
   .receipt-paper .receipt-qr img { width: 28mm !important; height: 28mm !important; max-width: 28mm !important; }
+  /* Thermal slip stays short — signature is for A4. */
+  .receipt-paper .receipt-signature { display: none !important; }
 }
 `
 
@@ -64,8 +70,11 @@ export const RECEIPT_58MM_PRINT_CSS = `
 export const RECEIPT_A4_PRINT_CSS = `
 @page { size: A4; margin: 14mm 16mm; }
 @media print {
+  body:has(.receipt-paper) * { visibility: hidden !important; }
+  body:has(.receipt-paper) .receipt-paper,
+  body:has(.receipt-paper) .receipt-paper * { visibility: visible !important; }
   html, body { width: auto; margin: 0 !important; padding: 0 !important; background: #fff !important; }
-  .receipt-paper { width: 100% !important; max-width: 178mm !important; margin: 0 auto !important; padding: 0 !important; font-size: 10.5pt !important; line-height: 1.45 !important; color: #111 !important; }
+  .receipt-paper { position: absolute; left: 0; top: 0; width: 100% !important; max-width: 178mm !important; margin: 0 !important; padding: 0 !important; font-size: 10.5pt !important; line-height: 1.45 !important; color: #111 !important; background: #fff !important; }
   .receipt-paper * { color: #111 !important; box-shadow: none !important; }
   .receipt-paper > section { margin: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: transparent !important; }
   .receipt-paper h1 { font-size: 16pt !important; letter-spacing: 0.04em !important; margin-top: 4mm !important; }
@@ -87,7 +96,17 @@ export const RECEIPT_A4_PRINT_CSS = `
   .receipt-paper .receipt-footer a { text-decoration: none !important; }
   .receipt-paper .receipt-qr { margin-top: 6mm !important; }
   .receipt-paper .receipt-qr img { width: 32mm !important; height: 32mm !important; max-width: 32mm !important; }
+  .receipt-paper .receipt-received { break-inside: avoid; }
   .receipt-paper .receipt-received-by { font-weight: 600 !important; }
+  .receipt-paper .receipt-signature {
+    display: block !important;
+    height: 18mm !important;
+    width: auto !important;
+    max-width: 55mm !important;
+    margin: 0 0 2mm !important;
+    object-fit: contain !important;
+    object-position: left center !important;
+  }
 }
 `
 

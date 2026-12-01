@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
+import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isAdminRentalLate, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
 import { fieldErrorSummary, fieldErrors } from '../../utils/auth-validation'
@@ -429,6 +429,30 @@ describe('customer rental transitions', () => {
       endsOn: '2026-10-06',
       returnAt: '2026-10-06T06:00:00.000Z',
     }, new Date('2026-10-06T08:00:00.000Z'))).toBe(false)
+  })
+
+  it('flags late admin list bookings that are still out past return', () => {
+    const now = new Date('2026-10-06T08:00:00.000Z')
+    expect(isAdminRentalLate({
+      status: 'overdue',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, now)).toBe(true)
+    expect(isAdminRentalLate({
+      status: 'active',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, now)).toBe(true)
+    expect(isAdminRentalLate({
+      status: 'active',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T09:00:00.000Z',
+    }, now)).toBe(false)
+    expect(isAdminRentalLate({
+      status: 'returned',
+      endsOn: '2026-10-05',
+      returnAt: '2026-10-05T06:00:00.000Z',
+    }, now)).toBe(false)
   })
 
   it('maps a history row to a public entry without internal ids', () => {

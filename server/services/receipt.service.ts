@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
 import type { ReceiptSnapshot } from '../../types/receipt'
 import type { RentalReminderInput } from '../../utils/receipt-validation'
-import { APP_NAME, BUSINESS_CURRENCY } from '../../utils/constants'
+import { APP_NAME, BUSINESS_CURRENCY, RECEIPT_RECEIVED_BY } from '../../utils/constants'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { receiptCopyEmail, receiptIssuedEmail, rentalReminderEmail } from '../../utils/email-templates'
 import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, toPublicReceipt } from '../../utils/receipt'
@@ -20,6 +20,7 @@ import { findProfileById } from '../repositories/profile.repository'
 import { findRentalByCode, findRentalByUuid, findRentalIdentity, findRentalIdentityById } from '../repositories/rental.repository'
 import { findReceiptByNumber, findReceiptByPaymentId, findReceiptByUuid, insertReceipt, listReceiptsByRentalId } from '../repositories/receipt.repository'
 import { findRentalExtension, listRentalExtensions } from '../repositories/rental-extension.repository'
+import { signatureHasInk } from '../utils/waiver-pdf'
 import { sendTemplatedEmail } from './email.service'
 
 type Client = SupabaseClient<Database>
@@ -51,6 +52,7 @@ function buildSnapshot(input: {
   customerName: string
   customerEmail: string | null
   business: { name: string, email: string | null, phone: string | null, address: string | null, currency: string }
+  receivedBySignature?: string | null
 }): ReceiptSnapshot {
   return {
     receiptNumber: '',
@@ -101,6 +103,10 @@ function buildSnapshot(input: {
       provider: input.payment.provider,
       paidAt: input.payment.paid_at,
     },
+    receivedBy: RECEIPT_RECEIVED_BY,
+    ...(input.receivedBySignature
+      ? { receivedBySignature: input.receivedBySignature }
+      : {}),
   }
 }
 
@@ -132,6 +138,9 @@ export async function issueReceiptForPayment(
     status: string
     metadata?: unknown
   },
+  options?: {
+    receivedBySignature?: string | null
+  },
 ) {
   if (payment.status !== 'paid') {
     return null
@@ -150,6 +159,16 @@ export async function issueReceiptForPayment(
     throw new AppError('We could not issue that receipt.', 404, ERROR_CODES.NOT_FOUND)
   }
 
+  let receivedBySignature = options?.receivedBySignature?.trim() || null
+  if (receivedBySignature) {
+    if (!(await signatureHasInk(receivedBySignature))) {
+      throw new AppError('Sign the receipt before recording payment.', 422, ERROR_CODES.VALIDATION_ERROR)
+    }
+  }
+  else {
+    receivedBySignature = null
+  }
+
   const email = await customerEmail(admin, profile.user_id)
   const business = await findBusinessProfile(admin)
   const rental = toPublicRental(rentalRow)
@@ -162,6 +181,7 @@ export async function issueReceiptForPayment(
     customerName: [profile.first_name, profile.last_name].filter(Boolean).join(' ') || 'Customer',
     customerEmail: email,
     business,
+    receivedBySignature,
   })
 
   let row

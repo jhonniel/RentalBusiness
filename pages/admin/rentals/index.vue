@@ -5,6 +5,7 @@ import type { AdminAnalytics } from '~/types/analytics'
 import { ADMIN_RENTAL_GROUPS, RENTAL_STATUSES } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
+import { isAdminRentalLate } from '~/utils/rental'
 import { formatPickupClock } from '~/utils/rental-window'
 import { canModifyAdminRental, canOpenAdminContinue } from '~/utils/waiver-invite'
 
@@ -338,139 +339,174 @@ async function removeRental(uuid: string) {
 
     <ul
       v-else
-      class="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white"
+      class="space-y-3 lg:space-y-0 lg:divide-y lg:divide-stone-100 lg:overflow-hidden lg:rounded-xl lg:border lg:border-stone-200 lg:bg-white"
     >
       <li
         v-for="rental in data.items"
         :key="rental.uuid"
-        class="flex flex-col gap-3 px-4 py-4 lg:flex-row lg:items-center"
+        class="overflow-hidden rounded-2xl border border-stone-200 bg-white shadow-sm lg:rounded-none lg:border-0 lg:shadow-none"
       >
-        <NuxtLink
-          :to="`/admin/rentals/${rental.code}`"
-          class="grid min-w-0 flex-1 gap-2 hover:opacity-80 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_auto_auto] lg:items-center lg:gap-3"
-        >
-          <div class="min-w-0">
-            <div class="flex items-start justify-between gap-3">
-              <p class="font-medium text-stone-900">
-                {{ rental.items[0]?.product.name || rental.code }}
-              </p>
-              <span class="flex shrink-0 flex-wrap justify-end gap-1.5 lg:hidden">
-                <StatusBadge
-                  v-if="groupTag(rental)"
-                  :status="groupTag(rental)"
-                />
-                <StatusBadge :status="rental.status" />
-              </span>
-            </div>
-            <p class="mt-1 text-sm break-words text-stone-500">
-              {{ rental.code }}
-              · {{ rental.customer ? `${rental.customer.firstName} ${rental.customer.lastName}` : 'Customer' }}
-              <template v-if="rental.commissioner">
-                · Commissioner {{ personDisplayName(rental.commissioner) }}
-              </template>
-            </p>
-            <p
-              v-if="rental.paymentBalance && rental.paymentBalance.balanceDue > 0"
-              class="mt-1 text-xs font-medium text-amber-800"
-            >
-              Balance unpaid · {{ formatMoney(rental.paymentBalance.balanceDue) }}
-            </p>
-            <p
-              v-else-if="rental.paymentBalance && rental.paymentBalance.refundDue > 0"
-              class="mt-1 text-xs font-medium text-sky-800"
-            >
-              To refund · {{ formatMoney(rental.paymentBalance.refundDue) }}
-            </p>
-          </div>
-          <p class="text-sm leading-5 text-stone-600">
-            <span>{{ formatBookingDateRange(rental.startsOn, rental.endsOn) }}</span>
-            <span> · {{ formatPickupClock(rental.pickupTime) }}</span>
-          </p>
-          <span
-            class="text-sm font-medium tabular-nums text-stone-900"
-            title="Actual sale: rent after discounts, minus commissions, unpaid extensions and unpaid balances. Deposit not included."
-          >{{ formatMoney(rental.actualSale ?? rental.totalAmount) }}</span>
-          <span class="hidden shrink-0 items-center gap-1.5 lg:flex">
-            <StatusBadge
-              v-if="groupTag(rental)"
-              :status="groupTag(rental)"
-            />
-            <StatusBadge :status="rental.status" />
-          </span>
-        </NuxtLink>
-        <div class="flex flex-wrap gap-2 lg:shrink-0 lg:justify-end">
+        <div class="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:gap-3 lg:px-4 lg:py-4">
           <NuxtLink
-            v-if="rental.feedback?.status === 'submitted'"
-            :to="`/admin/rentals/${rental.code}#feedback`"
-            class="inline-flex min-w-0 flex-1 basis-36 items-center justify-center gap-1.5 rounded-md bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-800 hover:bg-amber-100 lg:flex-none"
-            :title="`Customer rated this booking ${rental.feedback.averageRating?.toFixed(1)} of 5`"
+            :to="`/admin/rentals/${rental.code}`"
+            class="grid min-w-0 flex-1 gap-3 hover:opacity-80 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1.2fr)_auto_auto] lg:items-center lg:gap-3"
           >
-            <svg
-              viewBox="0 0 24 24"
-              class="size-4 fill-amber-400"
-              aria-hidden="true"
-            ><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.53L12 17.5l-5.87 3.07 1.12-6.53L2.5 9.41l6.56-.95L12 2.5z" /></svg>
-            {{ rental.feedback.averageRating?.toFixed(1) }} feedback
+            <div class="min-w-0 space-y-2">
+              <div class="flex items-start justify-between gap-3">
+                <p class="flex min-w-0 items-center gap-2 text-base font-semibold text-stone-900 lg:text-sm lg:font-medium">
+                  <span
+                    v-if="isAdminRentalLate(rental)"
+                    class="relative mt-0.5 inline-flex size-2.5 shrink-0"
+                    title="Past return time"
+                    aria-label="Late booking"
+                  >
+                    <span class="absolute inline-flex size-full animate-ping rounded-full bg-red-400 opacity-75" />
+                    <span class="relative inline-flex size-2.5 rounded-full bg-red-500" />
+                  </span>
+                  <span class="min-w-0 truncate">{{ rental.items[0]?.product.name || rental.code }}</span>
+                </p>
+                <span class="flex shrink-0 flex-wrap justify-end gap-1.5 lg:hidden">
+                  <StatusBadge
+                    v-if="groupTag(rental)"
+                    :status="groupTag(rental)"
+                  />
+                  <StatusBadge :status="rental.status" />
+                </span>
+              </div>
+
+              <div class="space-y-1 text-sm lg:space-y-0">
+                <p class="font-mono text-[13px] tracking-wide text-stone-700 lg:inline lg:font-sans lg:text-sm lg:tracking-normal lg:text-stone-500">
+                  {{ rental.code }}
+                </p>
+                <p class="text-stone-600 lg:mt-1 lg:inline lg:text-stone-500">
+                  <span class="hidden lg:inline"> · </span>
+                  {{ rental.customer ? `${rental.customer.firstName} ${rental.customer.lastName}` : 'Customer' }}
+                </p>
+                <p
+                  v-if="rental.commissioner"
+                  class="text-stone-500 lg:inline"
+                >
+                  <span class="hidden lg:inline"> · </span>
+                  <span class="lg:hidden">Commissioner · </span>
+                  <span class="hidden lg:inline">Commissioner </span>
+                  {{ personDisplayName(rental.commissioner) }}
+                </p>
+              </div>
+
+              <p
+                v-if="rental.paymentBalance && rental.paymentBalance.balanceDue > 0"
+                class="text-xs font-medium text-amber-800"
+              >
+                Balance unpaid · {{ formatMoney(rental.paymentBalance.balanceDue) }}
+              </p>
+              <p
+                v-else-if="rental.paymentBalance && rental.paymentBalance.refundDue > 0"
+                class="text-xs font-medium text-sky-800"
+              >
+                To refund · {{ formatMoney(rental.paymentBalance.refundDue) }}
+              </p>
+            </div>
+
+            <div class="flex items-end justify-between gap-3 border-t border-stone-100 pt-3 lg:block lg:border-0 lg:pt-0">
+              <p class="text-sm leading-5 text-stone-600">
+                <span class="block lg:inline">{{ formatBookingDateRange(rental.startsOn, rental.endsOn) }}</span>
+                <span class="mt-0.5 block text-stone-500 lg:mt-0 lg:inline lg:text-stone-600">
+                  <span class="hidden lg:inline"> · </span>{{ formatPickupClock(rental.pickupTime) }}
+                </span>
+              </p>
+              <span
+                class="text-base font-semibold tabular-nums text-stone-900 lg:hidden"
+                title="Actual sale: rent after discounts, minus commissions, unpaid extensions and unpaid balances. Deposit not included."
+              >{{ formatMoney(rental.actualSale ?? rental.totalAmount) }}</span>
+            </div>
+
+            <span
+              class="hidden text-sm font-medium tabular-nums text-stone-900 lg:inline"
+              title="Actual sale: rent after discounts, minus commissions, unpaid extensions and unpaid balances. Deposit not included."
+            >{{ formatMoney(rental.actualSale ?? rental.totalAmount) }}</span>
+            <span class="hidden shrink-0 items-center gap-1.5 lg:flex">
+              <StatusBadge
+                v-if="groupTag(rental)"
+                :status="groupTag(rental)"
+              />
+              <StatusBadge :status="rental.status" />
+            </span>
           </NuxtLink>
-          <UButton
-            v-else-if="rental.feedback"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            icon="i-lucide-star"
-            class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
-            :loading="feedbackBusy === rental.uuid"
-            :disabled="Boolean(feedbackBusy) && feedbackBusy !== rental.uuid"
-            :title="rental.feedback.status === 'sent'
-              ? 'View or copy the open link, or create a new one (the old link stops working).'
-              : rental.feedback.status === 'expired'
-                ? 'The last link expired. View it if still stored, or create a new one.'
-                : 'Create a feedback link for this customer'"
-            @click="openFeedback(rental)"
-          >
-            {{ rental.feedback.status === 'sent' ? 'Feedback link' : rental.feedback.status === 'expired' ? 'New feedback link' : 'Feedback link' }}
-          </UButton>
-          <UButton
-            v-if="canOpenAdminContinue(rental)"
-            :to="`/admin/rentals/${rental.uuid}/continue`"
-            color="neutral"
-            variant="outline"
-            size="sm"
-            class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
-          >
-            {{ canModifyAdminRental(rental) && rental.status !== 'draft' ? 'Edit' : 'Continue' }}
-          </UButton>
-          <template v-if="deleteCode === rental.code">
-            <UButton
-              color="error"
-              size="sm"
-              class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
-              :loading="deletePending"
-              @click="removeRental(rental.uuid)"
+
+          <div class="flex flex-wrap gap-2 border-t border-stone-100 pt-3 lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
+            <NuxtLink
+              v-if="rental.feedback?.status === 'submitted'"
+              :to="`/admin/rentals/${rental.code}#feedback`"
+              class="inline-flex min-w-[calc(50%-0.25rem)] flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-50 px-3 py-2.5 text-sm font-medium text-amber-800 hover:bg-amber-100 lg:min-w-0 lg:flex-none lg:rounded-md lg:px-3 lg:py-1.5"
+              :title="`Customer rated this booking ${rental.feedback.averageRating?.toFixed(1)} of 5`"
             >
-              Confirm
+              <svg
+                viewBox="0 0 24 24"
+                class="size-4 fill-amber-400"
+                aria-hidden="true"
+              ><path d="M12 2.5l2.94 5.96 6.56.95-4.75 4.63 1.12 6.53L12 17.5l-5.87 3.07 1.12-6.53L2.5 9.41l6.56-.95L12 2.5z" /></svg>
+              {{ rental.feedback.averageRating?.toFixed(1) }} feedback
+            </NuxtLink>
+            <UButton
+              v-else-if="rental.feedback"
+              color="neutral"
+              variant="outline"
+              size="sm"
+              icon="i-lucide-star"
+              class="min-w-[calc(50%-0.25rem)] flex-1 justify-center rounded-xl py-2.5 lg:min-w-0 lg:flex-none lg:rounded-md lg:py-1.5"
+              :loading="feedbackBusy === rental.uuid"
+              :disabled="Boolean(feedbackBusy) && feedbackBusy !== rental.uuid"
+              :title="rental.feedback.status === 'sent'
+                ? 'View or copy the open link, or create a new one (the old link stops working).'
+                : rental.feedback.status === 'expired'
+                  ? 'The last link expired. View it if still stored, or create a new one.'
+                  : 'Create a feedback link for this customer'"
+              @click="openFeedback(rental)"
+            >
+              {{ rental.feedback.status === 'sent' ? 'Feedback link' : rental.feedback.status === 'expired' ? 'New feedback link' : 'Feedback link' }}
             </UButton>
             <UButton
+              v-if="canOpenAdminContinue(rental)"
+              :to="`/admin/rentals/${rental.uuid}/continue`"
               color="neutral"
+              variant="outline"
+              size="sm"
+              class="min-w-[calc(50%-0.25rem)] flex-1 justify-center rounded-xl py-2.5 lg:min-w-0 lg:flex-none lg:rounded-md lg:py-1.5"
+            >
+              {{ canModifyAdminRental(rental) && rental.status !== 'draft' ? 'Edit' : 'Continue' }}
+            </UButton>
+            <template v-if="deleteCode === rental.code">
+              <UButton
+                color="error"
+                size="sm"
+                class="min-w-[calc(50%-0.25rem)] flex-1 justify-center rounded-xl py-2.5 lg:min-w-0 lg:flex-none lg:rounded-md lg:py-1.5"
+                :loading="deletePending"
+                @click="removeRental(rental.uuid)"
+              >
+                Confirm
+              </UButton>
+              <UButton
+                color="neutral"
+                variant="ghost"
+                size="sm"
+                class="min-w-[calc(50%-0.25rem)] flex-1 justify-center rounded-xl py-2.5 lg:min-w-0 lg:flex-none lg:rounded-md lg:py-1.5"
+                :disabled="deletePending"
+                @click="deleteCode = ''"
+              >
+                Cancel
+              </UButton>
+            </template>
+            <UButton
+              v-else
+              color="error"
               variant="ghost"
               size="sm"
-              class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
-              :disabled="deletePending"
-              @click="deleteCode = ''"
+              class="min-w-[calc(50%-0.25rem)] flex-1 justify-center rounded-xl py-2.5 lg:min-w-0 lg:flex-none lg:rounded-md lg:py-1.5"
+              @click="deleteCode = rental.code"
             >
-              Cancel
+              Delete
             </UButton>
-          </template>
-          <UButton
-            v-else
-            color="error"
-            variant="ghost"
-            size="sm"
-            class="min-w-0 flex-1 basis-36 justify-center lg:flex-none"
-            @click="deleteCode = rental.code"
-          >
-            Delete
-          </UButton>
+          </div>
         </div>
       </li>
     </ul>

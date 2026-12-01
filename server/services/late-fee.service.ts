@@ -181,9 +181,14 @@ export async function markAdminLateFeePaid(event: H3Event, client: Client, profi
   })
 
   try {
-    await issueReceiptForPayment(event, payment)
+    await issueReceiptForPayment(event, payment, {
+      receivedBySignature: input.receivedBySignature || null,
+    })
   }
-  catch {
+  catch (error) {
+    if (error instanceof AppError && error.statusCode === 422) {
+      throw error
+    }
     // Receipt email can fail without rolling back the sale.
   }
 
