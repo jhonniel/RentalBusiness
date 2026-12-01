@@ -1,9 +1,19 @@
 <script setup lang="ts">
+import type { PublicDeviceLookupAd, PublicDeviceLookupAdsResponse } from '~/types/device-lookup-ad'
 import type { PublicDeviceLookupResponse, PublicDevicePage } from '~/types/registered-device'
 import type { PublicSocialLink } from '~/types/social-link'
 import { APP_NAME } from '~/utils/constants'
 import { formatBookingDate, formatBusinessDateTime } from '~/utils/datetime'
-import { formatRentalBookingCodeInput } from '~/utils/rental'
+import {
+  RENTAL_BOOKING_CODE_BODY_DIGITS,
+  RENTAL_BOOKING_CODE_BODY_MAX_LENGTH,
+  RENTAL_BOOKING_CODE_PREFIX,
+  formatLockedJryBookingCodeBodyInput,
+  formatLockedJryBookingCodeInput,
+  isRentalBookingCodeBodyKeyAllowed,
+  rentalBookingCodeBody,
+  rentalBookingCodeDateStamp,
+} from '~/utils/rental'
 import {
   deviceCustomerGreetingParts,
   deviceLookupPath,
@@ -24,32 +34,108 @@ const { data: socialPage } = await useFetch<{ links: PublicSocialLink[] }>('/api
 })
 const socialLinks = computed(() => (socialPage.value?.links || []).filter(link => link.isActive && link.url))
 
-const devices = ref<PublicDevicePage[]>([])
-const selectedIndex = ref(0)
-const rentalCode = ref('JRY-')
-const unlockError = ref('')
-const unlocking = ref(false)
+const { data: promoPage } = await useFetch<PublicDeviceLookupAdsResponse>('/api/devices/lookup/promos', {
+  lazy: true,
+  server: false,
+  default: () => ({ ads: [] }),
+})
+const activeAds = computed(() => (promoPage.value?.ads || []).filter(ad => ad.isActive && (ad.imageUrl || ad.title)))
+const slideIndex = ref(0)
+const slideDirection = ref<'left' | 'right'>('left')
+const currentAd = computed(() => activeAds.value[slideIndex.value] || null)
 
-const data = computed(() => devices.value[selectedIndex.value] || null)
+watch(activeAds, (ads) => {
+  if (slideIndex.value >= ads.length) {
+    slideIndex.value = 0
+  }
+})
 
-function onRentalCodeInput(value: string) {
-  rentalCode.value = formatRentalBookingCodeInput(value)
-  if (unlockError.value) {
-    unlockError.value = ''
+let carouselTimer: ReturnType<typeof setInterval> | null = null
+
+function startCarousel() {
+  stopCarousel()
+  if (activeAds.value.length < 2) {
+    return
+  }
+  carouselTimer = setInterval(() => {
+    slideDirection.value = 'left'
+    slideIndex.value = (slideIndex.value + 1) % activeAds.value.length
+  }, 5000)
+}
+
+function stopCarousel() {
+  if (carouselTimer) {
+    clearInterval(carouselTimer)
+    carouselTimer = null
   }
 }
 
-function onRentalCodeFocus(event: FocusEvent) {
+function goToSlide(index: number) {
+  if (index === slideIndex.value) {
+    return
+  }
+  slideDirection.value = index > slideIndex.value ? 'left' : 'right'
+  slideIndex.value = index
+  startCarousel()
+}
+
+function adHref(ad: PublicDeviceLookupAd) {
+  return ad.linkUrl || ''
+}
+
+onMounted(startCarousel)
+onBeforeUnmount(stopCarousel)
+watch(activeAds, startCarousel)
+
+const devices = ref<PublicDevicePage[]>([])
+const selectedIndex = ref(0)
+const rentalCode = ref(RENTAL_BOOKING_CODE_PREFIX)
+const unlockError = ref('')
+const unlocking = ref(false)
+const lastAutoChecked = ref('')
+
+const data = computed(() => devices.value[selectedIndex.value] || null)
+const rentalCodeBody = computed(() => rentalBookingCodeBody(rentalCode.value))
+const bookingCodePlaceholder = computed(() => `${rentalBookingCodeDateStamp()}-12345`)
+
+function onRentalCodeKeydown(event: KeyboardEvent) {
+  if (!isRentalBookingCodeBodyKeyAllowed(event)) {
+    event.preventDefault()
+  }
+}
+
+function onRentalCodeBeforeInput(event: Event) {
+  const inputEvent = event as InputEvent
+  if (inputEvent.inputType === 'insertText' && inputEvent.data && /\D/.test(inputEvent.data)) {
+    event.preventDefault()
+  }
+}
+
+function onRentalCodeInput(event: Event) {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) {
     return
   }
-  if (rentalCode.value === 'JRY-' || rentalCode.value === 'LUM-') {
-    requestAnimationFrame(() => {
-      const offset = rentalCode.value.length
-      input.setSelectionRange(offset, offset)
-    })
+  // Numbers only; auto `-` after 8 date digits; backspace hides the dash with the 8th digit.
+  rentalCode.value = formatLockedJryBookingCodeBodyInput(input.value, rentalCodeBody.value)
+  // If letters were pasted/typed, force the DOM back to the digits-only body.
+  if (input.value !== rentalCodeBody.value) {
+    input.value = rentalCodeBody.value
   }
+  if (unlockError.value) {
+    unlockError.value = ''
+  }
+
+  const bodyDigits = rentalCodeBody.value.replace(/\D/g, '')
+  if (bodyDigits.length < RENTAL_BOOKING_CODE_BODY_DIGITS) {
+    lastAutoChecked.value = ''
+    return
+  }
+  if (unlocking.value || lastAutoChecked.value === rentalCode.value) {
+    return
+  }
+  lastAutoChecked.value = rentalCode.value
+  void unlockWithCode(rentalCode.value)
 }
 
 useSiteMeta({
@@ -59,12 +145,12 @@ useSiteMeta({
 })
 
 async function unlockWithCode(entered: string) {
-  const trimmed = formatRentalBookingCodeInput(entered).replace(/-$/, '')
+  const trimmed = formatLockedJryBookingCodeInput(entered).replace(/-$/, '')
   if (!trimmed || trimmed === 'JRY' || trimmed === 'LUM') {
     unlockError.value = 'Enter your rental booking code.'
     return
   }
-  rentalCode.value = formatRentalBookingCodeInput(entered)
+  rentalCode.value = formatLockedJryBookingCodeInput(entered)
 
   unlocking.value = true
   unlockError.value = ''
@@ -105,6 +191,7 @@ function clearLookup() {
   devices.value = []
   selectedIndex.value = 0
   unlockError.value = ''
+  rentalCode.value = RENTAL_BOOKING_CODE_PREFIX
   if (import.meta.client) {
     sessionStorage.removeItem(unlockStorageKey)
   }
@@ -201,11 +288,8 @@ async function joinWifi() {
         <section class="mt-8 w-full overflow-hidden rounded-2xl border border-emerald-400/15 bg-gradient-to-b from-white/[0.06] to-white/[0.02] shadow-[0_20px_50px_-28px_rgba(0,0,0,0.65)]">
           <div class="border-b border-white/10 px-5 py-5 sm:px-6">
             <h2 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              Unlock with booking
+              Unlock with booking code
             </h2>
-            <p class="mt-2 max-w-md text-sm leading-6 text-stone-400 sm:text-base">
-              Only ongoing bookings with an assigned registered device can unlock details.
-            </p>
           </div>
 
           <form
@@ -217,27 +301,34 @@ async function joinWifi() {
                 for="lookup-rental-code"
                 class="block text-sm font-medium text-stone-200"
               >
-                Rental booking code
+                Enter rental booking code
               </label>
               <div
-                class="rounded-xl border bg-[#0b1410]/80 transition-colors"
+                class="flex items-center rounded-xl border bg-[#0b1410]/80 transition-colors"
                 :class="unlockError
                   ? 'border-red-400/50 ring-1 ring-red-400/30'
                   : 'border-white/12 focus-within:border-emerald-400/45 focus-within:ring-1 focus-within:ring-emerald-400/25'"
               >
+                <span
+                  class="shrink-0 select-none pl-4 font-mono text-base tracking-[0.08em] text-white sm:text-lg"
+                  aria-hidden="true"
+                >{{ RENTAL_BOOKING_CODE_PREFIX }}</span>
                 <input
                   id="lookup-rental-code"
-                  :value="rentalCode"
+                  :value="rentalCodeBody"
                   type="text"
-                  inputmode="text"
+                  inputmode="numeric"
                   autocomplete="off"
-                  autocapitalize="characters"
+                  autocapitalize="off"
                   spellcheck="false"
-                  placeholder="JRY-20261120-00001"
+                  :placeholder="bookingCodePlaceholder"
+                  :maxlength="RENTAL_BOOKING_CODE_BODY_MAX_LENGTH"
                   :disabled="unlocking"
-                  class="block w-full rounded-xl border-0 bg-transparent px-4 py-3.5 font-mono text-base tracking-[0.08em] text-white outline-none placeholder:text-stone-600 disabled:opacity-60 sm:text-lg"
-                  @input="onRentalCodeInput(($event.target as HTMLInputElement).value)"
-                  @focus="onRentalCodeFocus"
+                  :aria-label="`Rental booking code starting with ${RENTAL_BOOKING_CODE_PREFIX}`"
+                  class="min-w-0 flex-1 rounded-xl border-0 bg-transparent py-3.5 pr-4 font-mono text-base tracking-[0.08em] text-white outline-none placeholder:text-stone-600 disabled:opacity-60 sm:text-lg"
+                  @keydown="onRentalCodeKeydown"
+                  @beforeinput="onRentalCodeBeforeInput"
+                  @input="onRentalCodeInput"
                 >
               </div>
               <p
@@ -246,12 +337,6 @@ async function joinWifi() {
                 role="alert"
               >
                 {{ unlockError }}
-              </p>
-              <p
-                v-else
-                class="text-xs leading-5 text-stone-500 sm:text-sm"
-              >
-                Example: JRY-20261120-00001
               </p>
             </div>
 
@@ -265,9 +350,86 @@ async function joinWifi() {
                 class="mr-2 size-4 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950"
                 aria-hidden="true"
               />
-              {{ unlocking ? 'Checking booking…' : 'Show device details' }}
+              {{ unlocking ? 'Getting details' : 'Show device details' }}
             </button>
           </form>
+        </section>
+
+        <section
+          v-if="currentAd"
+          class="mt-6 w-full"
+          aria-label="Promotions"
+        >
+          <div class="relative overflow-hidden">
+            <Transition :name="slideDirection === 'left' ? 'promo-swipe-left' : 'promo-swipe-right'">
+              <article
+                :key="`promo-${currentAd.uuid}`"
+                class="relative w-full overflow-hidden rounded-[1.25rem] bg-white"
+              >
+                <component
+                  :is="adHref(currentAd) ? 'a' : 'div'"
+                  :href="adHref(currentAd) || undefined"
+                  :target="adHref(currentAd) ? '_blank' : undefined"
+                  :rel="adHref(currentAd) ? 'noopener noreferrer' : undefined"
+                  class="block"
+                >
+                  <img
+                    v-if="currentAd.imageUrl"
+                    :src="currentAd.imageUrl"
+                    :alt="currentAd.title || 'Promotion'"
+                    class="block h-auto w-full bg-[#f3f1ec] object-contain"
+                  >
+                  <div
+                    v-else
+                    class="flex min-h-[9rem] w-full flex-col items-center justify-center bg-[#12201a] px-6 py-8 text-center text-white"
+                  >
+                    <p class="text-lg font-semibold tracking-tight">
+                      {{ currentAd.title || 'Announcement' }}
+                    </p>
+                    <p
+                      v-if="currentAd.subtitle"
+                      class="mt-2 text-sm text-white/80"
+                    >
+                      {{ currentAd.subtitle }}
+                    </p>
+                  </div>
+                </component>
+                <div
+                  v-if="currentAd.imageUrl && (currentAd.title || currentAd.subtitle)"
+                  class="px-5 py-4"
+                >
+                  <p
+                    v-if="currentAd.title"
+                    class="text-sm font-semibold text-[#12201a]"
+                  >
+                    {{ currentAd.title }}
+                  </p>
+                  <p
+                    v-if="currentAd.subtitle"
+                    class="mt-1 text-sm text-stone-600"
+                  >
+                    {{ currentAd.subtitle }}
+                  </p>
+                </div>
+              </article>
+            </Transition>
+          </div>
+
+          <div
+            v-if="activeAds.length > 1"
+            class="mt-4 flex items-center justify-center gap-2"
+          >
+            <button
+              v-for="(ad, index) in activeAds"
+              :key="ad.uuid"
+              type="button"
+              class="h-2 rounded-full transition-all duration-300"
+              :class="index === slideIndex ? 'w-5 bg-emerald-400' : 'w-2 bg-white/25 hover:bg-white/40'"
+              :aria-label="`Show promotion ${index + 1}`"
+              :aria-current="index === slideIndex ? 'true' : undefined"
+              @click="goToSlide(index)"
+            />
+          </div>
         </section>
 
         <nav
@@ -478,5 +640,47 @@ async function joinWifi() {
   background:
     radial-gradient(ellipse 80% 50% at 50% -10%, rgba(52, 211, 153, 0.28), transparent 70%),
     radial-gradient(ellipse 60% 40% at 100% 20%, rgba(16, 185, 129, 0.12), transparent 60%);
+}
+
+.promo-swipe-left-enter-active,
+.promo-swipe-left-leave-active,
+.promo-swipe-right-enter-active,
+.promo-swipe-right-leave-active {
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.promo-swipe-left-leave-active,
+.promo-swipe-right-leave-active {
+  position: absolute;
+  inset-inline: 0;
+  top: 0;
+  width: 100%;
+}
+
+.promo-swipe-left-enter-from {
+  transform: translate3d(100%, 0, 0);
+}
+
+.promo-swipe-left-enter-to,
+.promo-swipe-left-leave-from {
+  transform: translate3d(0, 0, 0);
+}
+
+.promo-swipe-left-leave-to {
+  transform: translate3d(-100%, 0, 0);
+}
+
+.promo-swipe-right-enter-from {
+  transform: translate3d(-100%, 0, 0);
+}
+
+.promo-swipe-right-enter-to,
+.promo-swipe-right-leave-from {
+  transform: translate3d(0, 0, 0);
+}
+
+.promo-swipe-right-leave-to {
+  transform: translate3d(100%, 0, 0);
 }
 </style>

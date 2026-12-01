@@ -7,6 +7,7 @@ import { firstReceipts, type ReceiptRow } from './receipt'
 import { toPublicRentalVoucher, type VoucherRedemptionRow } from './voucher'
 import { firstWaiverAcceptance, type WaiverAcceptanceRow } from './waiver'
 import { fromMinorUnits, toMinorUnits } from './currency'
+import { calendarDateInZone } from './datetime'
 import { DEFAULT_PICKUP_TIME, pickupTimeFromInstant, rentalPeriodDays, resolveRentalWindow } from './rental-window'
 
 interface ProductRef {
@@ -217,9 +218,30 @@ export function isRentalCode(value: string): boolean {
   return /^(JRY|LUM)-\d{8}-\d+$/.test(value)
 }
 
+/** Fixed brand prefix on public booking-code fields — not editable by the customer. */
+export const RENTAL_BOOKING_CODE_PREFIX = 'JRY-'
+/** Public codes are `JRY-YYYYMMDD-#####` (8 date digits + 5 random digits). */
+export const RENTAL_BOOKING_CODE_DATE_DIGITS = 8
+export const RENTAL_BOOKING_CODE_SEQUENCE_DIGITS = 5
+export const RENTAL_BOOKING_CODE_BODY_DIGITS
+  = RENTAL_BOOKING_CODE_DATE_DIGITS + RENTAL_BOOKING_CODE_SEQUENCE_DIGITS
+/** Formatted body max length including the auto dash: `YYYYMMDD-#####`. */
+export const RENTAL_BOOKING_CODE_BODY_MAX_LENGTH
+  = RENTAL_BOOKING_CODE_DATE_DIGITS + 1 + RENTAL_BOOKING_CODE_SEQUENCE_DIGITS
+
+/** Asia/Manila calendar day as YYYYMMDD for booking codes. */
+export function rentalBookingCodeDateStamp(now: Date = new Date()) {
+  return calendarDateInZone(now).replaceAll('-', '')
+}
+
+/** Locked public field seed: `JRY-YYYYMMDD-` for today’s Manila date. */
+export function rentalBookingCodeTodaySeed(now: Date = new Date()) {
+  return `${RENTAL_BOOKING_CODE_PREFIX}${rentalBookingCodeDateStamp(now)}-`
+}
+
 /**
- * Prefills JRY and inserts dashes while typing: JRY-YYYYMMDD-NNNNN.
- * Accepts pasted full codes and LUM aliases.
+ * Prefills JRY and inserts dashes while typing: JRY-YYYYMMDD-#####.
+ * Accepts pasted full codes and LUM aliases. Caps at 8 + 5 digits.
  */
 export function formatRentalBookingCodeInput(value: string) {
   const cleaned = String(value || '').toUpperCase().replace(/[^A-Z0-9]/g, '')
@@ -238,20 +260,78 @@ export function formatRentalBookingCodeInput(value: string) {
     body = cleaned.replace(/^[A-Z]+/, '')
   }
 
-  const digits = body.replace(/\D/g, '').slice(0, 18)
-  const date = digits.slice(0, 8)
-  const sequence = digits.slice(8)
+  const digits = body.replace(/\D/g, '').slice(0, RENTAL_BOOKING_CODE_BODY_DIGITS)
+  const date = digits.slice(0, RENTAL_BOOKING_CODE_DATE_DIGITS)
+  const sequence = digits.slice(RENTAL_BOOKING_CODE_DATE_DIGITS)
 
   if (!date) {
     return `${prefix}-`
   }
-  if (date.length < 8) {
+  if (date.length < RENTAL_BOOKING_CODE_DATE_DIGITS) {
     return `${prefix}-${date}`
   }
   if (!sequence) {
     return `${prefix}-${date}-`
   }
   return `${prefix}-${date}-${sequence}`
+}
+
+/** Digits/dashes after the locked `JRY-` / `LUM-` prefix for split prefix inputs. */
+export function rentalBookingCodeBody(value: string) {
+  const full = formatRentalBookingCodeInput(value)
+  if (full.startsWith('JRY-') || full.startsWith('LUM-')) {
+    return full.slice(4)
+  }
+  return full
+}
+
+/**
+ * Same as formatRentalBookingCodeInput, but always keeps the locked `JRY-` prefix
+ * (LUM pastes are rewritten to JRY; server still matches both via rentalCodeCandidates).
+ */
+export function formatLockedJryBookingCodeInput(value: string) {
+  const formatted = formatRentalBookingCodeInput(value)
+  if (formatted.startsWith('LUM-')) {
+    return `JRY-${formatted.slice(4)}`
+  }
+  if (formatted.startsWith('JRY-')) {
+    return formatted
+  }
+  return formatRentalBookingCodeInput(`${RENTAL_BOOKING_CODE_PREFIX}${value}`)
+}
+
+/** Allow digits and editing keys only on locked booking-code body fields. */
+export function isRentalBookingCodeBodyKeyAllowed(event: KeyboardEvent) {
+  if (event.ctrlKey || event.metaKey || event.altKey) {
+    return true
+  }
+  if (event.key.length !== 1) {
+    return true
+  }
+  return /^\d$/.test(event.key)
+}
+
+/**
+ * Digits-only body after locked `JRY-`. Auto-inserts `-` after 8 date digits.
+ * Backspacing the auto dash removes the 8th digit so the dash hides with it.
+ */
+export function formatLockedJryBookingCodeBodyInput(rawBody: string, previousBody = '') {
+  const previous = String(previousBody || '')
+  const raw = String(rawBody || '')
+  const prevDigits = previous.replace(/\D/g, '')
+  let nextDigits = raw.replace(/\D/g, '').slice(0, RENTAL_BOOKING_CODE_BODY_DIGITS)
+
+  // Input deleted the trailing auto-dash while still showing 8 digits → drop last digit.
+  if (
+    previous.endsWith('-')
+    && !raw.endsWith('-')
+    && nextDigits.length === prevDigits.length
+    && nextDigits.length >= RENTAL_BOOKING_CODE_DATE_DIGITS
+  ) {
+    nextDigits = nextDigits.slice(0, -1)
+  }
+
+  return formatLockedJryBookingCodeInput(`${RENTAL_BOOKING_CODE_PREFIX}${nextDigits}`)
 }
 
 export function rentalCodeCandidates(value: string) {

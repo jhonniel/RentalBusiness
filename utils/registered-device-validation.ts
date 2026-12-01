@@ -44,7 +44,7 @@ export const unlockDeviceSchema = z.object({
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['rentalCode'],
-      message: 'Enter a valid rental booking code (for example JRY-20261120-00001).',
+      message: 'Enter a valid rental booking code (for example JRY-20261120-12345).',
     })
   }
 })

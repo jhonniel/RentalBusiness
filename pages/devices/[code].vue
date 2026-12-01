@@ -3,7 +3,16 @@ import type { PublicDeviceLockedPreview, PublicDevicePage } from '~/types/regist
 import type { PublicSocialLink } from '~/types/social-link'
 import { APP_NAME } from '~/utils/constants'
 import { formatBookingDate, formatBusinessDateTime } from '~/utils/datetime'
-import { formatRentalBookingCodeInput } from '~/utils/rental'
+import {
+  RENTAL_BOOKING_CODE_BODY_DIGITS,
+  RENTAL_BOOKING_CODE_BODY_MAX_LENGTH,
+  RENTAL_BOOKING_CODE_PREFIX,
+  formatLockedJryBookingCodeBodyInput,
+  formatLockedJryBookingCodeInput,
+  isRentalBookingCodeBodyKeyAllowed,
+  rentalBookingCodeBody,
+  rentalBookingCodeDateStamp,
+} from '~/utils/rental'
 import {
   deviceCustomerGreetingParts,
   isDevicePublicCode,
@@ -41,29 +50,49 @@ const { data: socialPage } = await useFetch<{ links: PublicSocialLink[] }>('/api
 const socialLinks = computed(() => (socialPage.value?.links || []).filter(link => link.isActive && link.url))
 
 const unlocked = ref<PublicDevicePage | null>(null)
-const rentalCode = ref('JRY-')
+const rentalCode = ref(RENTAL_BOOKING_CODE_PREFIX)
 const unlockError = ref('')
 const unlocking = ref(false)
+const lastAutoChecked = ref('')
+const rentalCodeBody = computed(() => rentalBookingCodeBody(rentalCode.value))
+const bookingCodePlaceholder = computed(() => `${rentalBookingCodeDateStamp()}-12345`)
 
-function onRentalCodeInput(value: string) {
-  rentalCode.value = formatRentalBookingCodeInput(value)
-  if (unlockError.value) {
-    unlockError.value = ''
+function onRentalCodeKeydown(event: KeyboardEvent) {
+  if (!isRentalBookingCodeBodyKeyAllowed(event)) {
+    event.preventDefault()
   }
 }
 
-function onRentalCodeFocus(event: FocusEvent) {
+function onRentalCodeBeforeInput(event: Event) {
+  const inputEvent = event as InputEvent
+  if (inputEvent.inputType === 'insertText' && inputEvent.data && /\D/.test(inputEvent.data)) {
+    event.preventDefault()
+  }
+}
+
+function onRentalCodeInput(event: Event) {
   const input = event.target
   if (!(input instanceof HTMLInputElement)) {
     return
   }
-  // Keep JRY- and place the cursor after the prefix for quick entry.
-  if (rentalCode.value === 'JRY-' || rentalCode.value === 'LUM-') {
-    requestAnimationFrame(() => {
-      const offset = rentalCode.value.length
-      input.setSelectionRange(offset, offset)
-    })
+  rentalCode.value = formatLockedJryBookingCodeBodyInput(input.value, rentalCodeBody.value)
+  if (input.value !== rentalCodeBody.value) {
+    input.value = rentalCodeBody.value
   }
+  if (unlockError.value) {
+    unlockError.value = ''
+  }
+
+  const bodyDigits = rentalCodeBody.value.replace(/\D/g, '')
+  if (bodyDigits.length < RENTAL_BOOKING_CODE_BODY_DIGITS) {
+    lastAutoChecked.value = ''
+    return
+  }
+  if (unlocking.value || lastAutoChecked.value === rentalCode.value) {
+    return
+  }
+  lastAutoChecked.value = rentalCode.value
+  void unlockWithCode(rentalCode.value)
 }
 
 useSiteMeta({
@@ -75,12 +104,12 @@ useSiteMeta({
 })
 
 async function unlockWithCode(entered: string) {
-  const trimmed = formatRentalBookingCodeInput(entered).replace(/-$/, '')
+  const trimmed = formatLockedJryBookingCodeInput(entered).replace(/-$/, '')
   if (!trimmed || trimmed === 'JRY' || trimmed === 'LUM') {
     unlockError.value = 'Enter your rental booking code.'
     return
   }
-  rentalCode.value = formatRentalBookingCodeInput(entered)
+  rentalCode.value = formatLockedJryBookingCodeInput(entered)
 
   unlocking.value = true
   unlockError.value = ''
@@ -208,7 +237,7 @@ async function joinWifi() {
         <section class="mt-8 w-full overflow-hidden rounded-2xl border border-emerald-400/15 bg-gradient-to-b from-white/[0.06] to-white/[0.02] shadow-[0_20px_50px_-28px_rgba(0,0,0,0.65)]">
           <div class="border-b border-white/10 px-5 py-5 sm:px-6">
             <h2 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
-              Unlock with booking
+              Unlock with booking code
             </h2>
             <p class="mt-2 max-w-md text-sm leading-6 text-stone-400 sm:text-base">
               Enter the rental booking code linked to this device to view bag and Wi‑Fi details.
@@ -224,27 +253,34 @@ async function joinWifi() {
                 for="device-rental-code"
                 class="block text-sm font-medium text-stone-200"
               >
-                Rental booking code
+                Enter rental booking code
               </label>
               <div
-                class="rounded-xl border bg-[#0b1410]/80 transition-colors"
+                class="flex items-center rounded-xl border bg-[#0b1410]/80 transition-colors"
                 :class="unlockError
                   ? 'border-red-400/50 ring-1 ring-red-400/30'
                   : 'border-white/12 focus-within:border-emerald-400/45 focus-within:ring-1 focus-within:ring-emerald-400/25'"
               >
+                <span
+                  class="shrink-0 select-none pl-4 font-mono text-base tracking-[0.08em] text-white sm:text-lg"
+                  aria-hidden="true"
+                >{{ RENTAL_BOOKING_CODE_PREFIX }}</span>
                 <input
                   id="device-rental-code"
-                  :value="rentalCode"
+                  :value="rentalCodeBody"
                   type="text"
-                  inputmode="text"
+                  inputmode="numeric"
                   autocomplete="off"
-                  autocapitalize="characters"
+                  autocapitalize="off"
                   spellcheck="false"
-                  placeholder="JRY-20261120-00001"
+                  :placeholder="bookingCodePlaceholder"
+                  :maxlength="RENTAL_BOOKING_CODE_BODY_MAX_LENGTH"
                   :disabled="unlocking"
-                  class="block w-full rounded-xl border-0 bg-transparent px-4 py-3.5 font-mono text-base tracking-[0.08em] text-white outline-none placeholder:text-stone-600 disabled:opacity-60 sm:text-lg"
-                  @input="onRentalCodeInput(($event.target as HTMLInputElement).value)"
-                  @focus="onRentalCodeFocus"
+                  :aria-label="`Rental booking code starting with ${RENTAL_BOOKING_CODE_PREFIX}`"
+                  class="min-w-0 flex-1 rounded-xl border-0 bg-transparent py-3.5 pr-4 font-mono text-base tracking-[0.08em] text-white outline-none placeholder:text-stone-600 disabled:opacity-60 sm:text-lg"
+                  @keydown="onRentalCodeKeydown"
+                  @beforeinput="onRentalCodeBeforeInput"
+                  @input="onRentalCodeInput"
                 >
               </div>
               <p
@@ -253,12 +289,6 @@ async function joinWifi() {
                 role="alert"
               >
                 {{ unlockError }}
-              </p>
-              <p
-                v-else
-                class="text-xs leading-5 text-stone-500 sm:text-sm"
-              >
-                Example: JRY-20261120-00001
               </p>
             </div>
 
@@ -272,7 +302,7 @@ async function joinWifi() {
                 class="mr-2 size-4 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950"
                 aria-hidden="true"
               />
-              {{ unlocking ? 'Checking booking…' : 'Unlock details' }}
+              {{ unlocking ? 'Getting details' : 'Unlock details' }}
             </button>
           </form>
         </section>

@@ -4,6 +4,7 @@ export const STORAGE_BUCKETS = {
   maintenanceImages: 'maintenance-images',
   addonImages: 'addon-images',
   socialAdImages: 'social-ad-images',
+  deviceLookupAdImages: 'device-lookup-ad-images',
   privateDocuments: 'private-documents',
 } as const
 

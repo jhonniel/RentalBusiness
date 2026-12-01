@@ -119,13 +119,30 @@ export const createCommissionerRentalSchema = addWindowChecks(z.object({
 
 export const continueAdminRentalSchema = addEditWindowChecks(z.object({
   ...rentalWindow,
+  /** Admin-only: keep `hour` or switch an hourly booking to `day`. Day → hour is rejected in the service. */
+  billingUnit: z.enum(['day', 'hour']).optional(),
   addons: rentalAddonsField,
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   firstName: z.string().trim().min(1, 'First name is required.').max(80),
   lastName: z.string().trim().min(1, 'Last name is required.').max(80),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   commissionerUuid: z.string().uuid('Choose a commissioner.').optional().or(z.literal('')),
-}).strict())
+}).strict().superRefine((data, ctx) => {
+  if (data.billingUnit === 'day' && typeof data.hours === 'number') {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Daily billing does not use hours. Clear hours or keep hourly billing.',
+      path: ['hours'],
+    })
+  }
+  if (data.billingUnit === 'hour' && typeof data.hours !== 'number') {
+    ctx.addIssue({
+      code: 'custom',
+      message: 'Choose how many hours for this hourly booking.',
+      path: ['hours'],
+    })
+  }
+}))
 
 export const editAdminRentalExtensionSchema = z.object({
   endsOn: z.string().date('Choose the new return date.').optional(),

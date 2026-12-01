@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatRentalBookingCodeInput, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
+import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
 import { fieldErrorSummary, fieldErrors } from '../../utils/auth-validation'
@@ -199,6 +199,23 @@ describe('rental mapper', () => {
     expect(formatRentalBookingCodeInput('2026112000001')).toBe('JRY-20261120-00001')
     expect(formatRentalBookingCodeInput('jry2026112000001')).toBe('JRY-20261120-00001')
     expect(formatRentalBookingCodeInput('lum-20261120-9')).toBe('LUM-20261120-9')
+    expect(formatLockedJryBookingCodeInput('')).toBe('JRY-')
+    expect(formatLockedJryBookingCodeInput('lum-20261120-9')).toBe('JRY-20261120-9')
+    expect(rentalBookingCodeBody('JRY-20261120-00001')).toBe('20261120-00001')
+    expect(rentalBookingCodeBody('JRY-')).toBe('')
+    expect(rentalBookingCodeDateStamp(new Date('2026-12-01T08:00:00+08:00'))).toBe('20261201')
+    expect(rentalBookingCodeTodaySeed(new Date('2026-12-01T08:00:00+08:00'))).toBe('JRY-20261201-')
+    expect(formatLockedJryBookingCodeBodyInput('20261201')).toBe('JRY-20261201-')
+    expect(formatLockedJryBookingCodeBodyInput('2026120100001')).toBe('JRY-20261201-00001')
+    expect(formatLockedJryBookingCodeBodyInput('2026120100001999')).toBe('JRY-20261201-00001')
+    expect(formatLockedJryBookingCodeBodyInput('abc2026!1201')).toBe('JRY-20261201-')
+    expect(formatLockedJryBookingCodeBodyInput('20261201', '20261201-')).toBe('JRY-2026120')
+    expect(rentalBookingCodeBody(formatLockedJryBookingCodeBodyInput('20261201', '20261201-'))).toBe('2026120')
+    expect(rentalBookingCodeBody('JRY-20261201-00001').length).toBe(14)
+    expect(isRentalBookingCodeBodyKeyAllowed({ key: '5', ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent)).toBe(true)
+    expect(isRentalBookingCodeBodyKeyAllowed({ key: 'a', ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent)).toBe(false)
+    expect(isRentalBookingCodeBodyKeyAllowed({ key: 'a', ctrlKey: true, metaKey: false, altKey: false } as KeyboardEvent)).toBe(true)
+    expect(isRentalBookingCodeBodyKeyAllowed({ key: 'Backspace', ctrlKey: false, metaKey: false, altKey: false } as KeyboardEvent)).toBe(true)
   })
 })
 

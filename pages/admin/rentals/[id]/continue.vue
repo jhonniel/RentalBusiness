@@ -76,7 +76,12 @@ const quote = ref<AdminQuote | null>(null)
 const selectedAddons = ref<Record<string, number>>({})
 const seededAddonRental = ref<string | null>(null)
 
-const hourlyBooking = computed(() => rental.value?.billingUnit === 'hour')
+/** Admin arrange mode: hourly stays hourly unless switched to day (one-way). */
+const billingMode = ref<'day' | 'hour'>(rental.value?.billingUnit === 'hour' ? 'hour' : 'day')
+const wasHourlyBooking = computed(() => rental.value?.billingUnit === 'hour')
+const hourlyBooking = computed(() => billingMode.value === 'hour')
+const canModify = computed(() => rental.value ? canModifyAdminRental(rental.value) : false)
+const canConvertToDay = computed(() => wasHourlyBooking.value && canModify.value)
 const rentalWindow = computed(() => hourlyBooking.value
   ? resolveHourlyRentalWindow({
       startsOn: form.startsOn,
@@ -88,7 +93,6 @@ const rentalWindow = computed(() => hourlyBooking.value
       endsOn: form.endsOn,
       pickupTime: form.pickupTime,
     }))
-const canModify = computed(() => rental.value ? canModifyAdminRental(rental.value) : false)
 const linkedAddonOffers = computed(() => product.value?.addons ?? [])
 const orphanAddonOffers = computed(() => {
   const linked = new Set(linkedAddonOffers.value.map(offer => offer.uuid))
@@ -173,6 +177,7 @@ watch(rental, (value) => {
   if (!value) {
     return
   }
+  billingMode.value = value.billingUnit === 'hour' ? 'hour' : 'day'
   form.startsOn = value.startsOn
   form.endsOn = value.endsOn <= value.startsOn ? defaultRentalReturnOn(value.startsOn) : value.endsOn
   form.pickupTime = normalizePickupTime(value.pickupTime)
@@ -194,20 +199,43 @@ watch(() => form.startsOn, (value, previous) => {
   }
 })
 
+watch(billingMode, (mode, previous) => {
+  if (mode === previous) {
+    return
+  }
+  if (mode === 'day' && form.endsOn <= form.startsOn) {
+    form.endsOn = defaultRentalReturnOn(form.startsOn)
+  }
+})
+
+function setBillingMode(mode: 'day' | 'hour') {
+  if (!canModify.value) {
+    return
+  }
+  if (mode === 'hour' && !wasHourlyBooking.value) {
+    return
+  }
+  billingMode.value = mode
+}
+
 async function refreshQuote() {
-  if (!productSlug.value || !form.startsOn || !form.endsOn) {
+  if (!productSlug.value || !form.startsOn) {
+    return
+  }
+  if (!hourlyBooking.value && !form.endsOn) {
     return
   }
 
   quoting.value = true
   quoteError.value = ''
   try {
+    const window = rentalWindow.value
     quote.value = await $fetch<AdminQuote>('/api/admin/rentals/quote', {
       method: 'POST',
       body: {
         productSlug: productSlug.value,
         startsOn: form.startsOn,
-        endsOn: form.endsOn,
+        endsOn: window.endsOn,
         pickupTime: form.pickupTime,
         quantity: form.quantity,
         ...(hourlyBooking.value ? { hours: form.hours } : {}),
@@ -230,7 +258,7 @@ async function refreshQuote() {
 }
 
 watchDebounced(
-  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.commissionerUuid, productSlug.value, rental.value?.uuid, hourlyBooking.value, addonSelections.value],
+  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.commissionerUuid, productSlug.value, rental.value?.uuid, billingMode.value, addonSelections.value],
   () => {
     void refreshQuote()
   },
@@ -244,10 +272,12 @@ async function onSubmit() {
 
   formError.value = ''
   errors.value = {}
+  const convertingToDay = wasHourlyBooking.value && billingMode.value === 'day'
   const parsed = continueAdminRentalSchema.safeParse({
     ...form,
     endsOn: hourlyBooking.value ? rentalWindow.value.endsOn : form.endsOn,
     hours: hourlyBooking.value ? form.hours : undefined,
+    billingUnit: convertingToDay ? 'day' : (hourlyBooking.value ? 'hour' : undefined),
     addons: addonSelections.value,
   })
   if (!parsed.success) {
@@ -264,11 +294,13 @@ async function onSubmit() {
     })
     const payment = saved.paymentChange
     toast.add({
-      title: rental.value.waiver && rental.value.status === 'draft'
-        ? 'Rental booked'
-        : rental.value.status === 'draft'
-          ? 'Rental details saved'
-          : 'Booking updated',
+      title: convertingToDay
+        ? 'Switched to daily billing'
+        : rental.value.waiver && rental.value.status === 'draft'
+          ? 'Rental booked'
+          : rental.value.status === 'draft'
+            ? 'Rental details saved'
+            : 'Booking updated',
       description: payment?.balanceDue
         ? `Balance of ${formatMoney(payment.balanceDue)} stays unpaid until you mark it paid.`
         : payment?.refundDue
@@ -354,9 +386,87 @@ async function onSubmit() {
             Pickup and return
           </h3>
           <p class="mt-2 text-sm text-stone-600">
-            You can change the pickup date, return date, and pickup time, including past dates, for example to record a pickup that already happened or to extend the return date. Return stays at the same clock on the return date.
+            <template v-if="wasHourlyBooking">
+              Arrange this hourly booking’s pickup and hours, or switch it to daily billing if the customer asks. Daily bookings cannot be switched back to hourly — use an hourly extension instead.
+            </template>
+            <template v-else>
+              You can change the pickup date, return date, and pickup time, including past dates. Return stays at the same clock on the return date. Hourly extensions are available on the rental detail page.
+            </template>
           </p>
-          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+
+          <div
+            v-if="canConvertToDay"
+            class="mt-4 flex flex-wrap gap-2"
+          >
+            <UButton
+              size="sm"
+              :color="billingMode === 'hour' ? 'primary' : 'neutral'"
+              :variant="billingMode === 'hour' ? 'solid' : 'outline'"
+              :disabled="pending || !canModify"
+              @click="setBillingMode('hour')"
+            >
+              Hourly
+            </UButton>
+            <UButton
+              size="sm"
+              :color="billingMode === 'day' ? 'primary' : 'neutral'"
+              :variant="billingMode === 'day' ? 'solid' : 'outline'"
+              :disabled="pending || !canModify"
+              @click="setBillingMode('day')"
+            >
+              Switch to daily
+            </UButton>
+          </div>
+          <p
+            v-if="wasHourlyBooking && billingMode === 'day'"
+            class="mt-2 text-xs text-amber-800"
+          >
+            Saving reprices this booking at the daily rate and clears hourly billing. Cancel any active extensions first.
+          </p>
+
+          <div
+            v-if="hourlyBooking"
+            class="mt-4 grid gap-3 sm:grid-cols-2"
+          >
+            <BookingDateField
+              v-model="form.startsOn"
+              label="Pickup date"
+              :product-slug="productSlug || undefined"
+              :quantity="form.quantity"
+              :disabled="pending || !canModify"
+              flexible
+              allow-past
+            />
+            <BookingPickupTime
+              v-model="form.pickupTime"
+              :product-slug="productSlug || undefined"
+              :starts-on="form.startsOn"
+              :ends-on="rentalWindow.endsOn"
+              :hours="form.hours"
+              :own-pickup-at="rental.pickupAt"
+              :own-return-at="rental.returnAt"
+              :disabled="pending || !canModify"
+              flexible
+            />
+            <label class="block text-sm sm:col-span-2 sm:max-w-xs">
+              <span class="mb-1.5 block text-stone-700">Hours</span>
+              <UInput
+                v-model.number="form.hours"
+                type="number"
+                :min="MIN_RENTAL_HOURS"
+                :max="MAX_RENTAL_HOURS"
+                step="1"
+                :disabled="pending || !canModify"
+              />
+              <span class="mt-1 block text-xs text-stone-500">
+                From {{ MIN_RENTAL_HOURS }} to {{ MAX_RENTAL_HOURS }} hours. Return is pickup plus these hours.
+              </span>
+            </label>
+          </div>
+          <div
+            v-else
+            class="mt-4 grid gap-3 sm:grid-cols-2"
+          >
             <BookingDateRange
               v-model:starts-on="form.startsOn"
               v-model:ends-on="form.endsOn"
@@ -379,20 +489,6 @@ async function onSubmit() {
                 />
               </template>
             </BookingDateRange>
-            <label
-              v-if="hourlyBooking"
-              class="block text-sm"
-            >
-              <span class="mb-1.5 block text-stone-700">Hours</span>
-              <UInput
-                v-model.number="form.hours"
-                type="number"
-                :min="MIN_RENTAL_HOURS"
-                :max="MAX_RENTAL_HOURS"
-                step="1"
-                :disabled="pending || !canModify"
-              />
-            </label>
           </div>
           <p class="mt-3 text-sm text-stone-600">
             <template v-if="hourlyBooking">Return {{ formatBusinessDateTime(rentalWindow.returnAt) }}</template>

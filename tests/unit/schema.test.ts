@@ -123,6 +123,10 @@ const rentalCodePrefix = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20261005120000_rental_code_jry_prefix.sql'),
   'utf8',
 )
+const rentalCodeRandomSuffix = readFileSync(
+  resolve(process.cwd(), 'supabase/migrations/20261201140000_rental_code_random_suffix.sql'),
+  'utf8',
+)
 const occupyingWindows = readFileSync(
   resolve(process.cwd(), 'supabase/migrations/20261005130000_occupying_ranges_pickup_return.sql'),
   'utf8',
@@ -470,6 +474,15 @@ describe('rental code prefix', () => {
     expect(rentalCodePrefix).toContain("set lumen.sync_rental_totals = 'on'")
     expect(rentalCodePrefix).toContain("set code = 'JRY-' || substr(code, 5)")
     expect(rentalCodePrefix).toContain("where code like 'LUM-%'")
+  })
+
+  it('uses a random unique 5-digit suffix instead of the sequence', () => {
+    expect(rentalCodeRandomSuffix).toContain('create or replace function public.generate_rental_code()')
+    expect(rentalCodeRandomSuffix).toContain('floor(random() * 100000)')
+    expect(rentalCodeRandomSuffix).toContain("|| '-'")
+    expect(rentalCodeRandomSuffix).toContain('not exists')
+    expect(rentalCodeRandomSuffix).toContain('rental_requests')
+    expect(rentalCodeRandomSuffix).not.toContain('rental_code_seq')
   })
 })
 

@@ -170,6 +170,18 @@ Admin **Registered Devices** extends `equipment_assets` with permanent public QR
 
 Admin **Settings** shows a printable **Main device QR** for `/devices/lookup`. Scanning opens a public page where the visitor enters a rental booking code; the server checks the booking is still active/ongoing (`isDeviceAssignmentHolding`), finds assigned registered devices, and returns the same bag / Wi‑Fi / bag contents view as a per-unit unlock. `POST /api/devices/lookup` is rate-limited 10/min/IP and returns a generic 403 when the booking is missing, finished, or unassigned. No new migration.
 
+## Phase 31 — Admin hourly arrange + hour→day (completed)
+
+On `/admin/rentals/[id]/continue`, admins arrange hourly bookings (pickup + hours) and may switch an hourly booking to daily billing when the customer asks (`billingUnit: 'day'`). Day → hour is not allowed; use an hourly extension on a daily booking instead. Active extensions must be cancelled before hour→day. No new migration.
+
+## Phase 32 — Device lookup promotions (completed)
+
+Admin **Settings → Main device QR** manages promo slides for `/devices/lookup` (`device_lookup_ads` + public `device-lookup-ad-images`). Carousel style matches Social Media promotions (image and/or title/subtitle, optional link, show/hide, reorder). Public `GET /api/devices/lookup/promos`. Paste `supabase/migrations/20261201120000_device_lookup_ads.sql`.
+
+## Phase 33 — Random rental booking code suffix (completed)
+
+`generate_rental_code()` still issues `JRY-YYYYMMDD-#####`, but the last 5 digits are random (0–99999, zero-padded) instead of `rental_code_seq`, with retries until unique. Existing codes are unchanged. Paste `supabase/migrations/20261201140000_rental_code_random_suffix.sql`.
+
 ## Phase report template
 
 After each phase:

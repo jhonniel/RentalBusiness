@@ -105,7 +105,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 
 **rental_requests**
 
-- `id`, `uuid` (public rental number source), `code` (`JRY-YYYYMMDD-#####`)
+- `id`, `uuid` (public rental number source), `code` (`JRY-YYYYMMDD-#####`). The last 5 digits are random (not sequential) via `generate_rental_code()` after `20261201140000_rental_code_random_suffix.sql`, with a uniqueness retry so codes stay unique.
 - `customer_id` → profiles
 - `status` (see rental statuses below)
 - `starts_on`, `ends_on` (date, business calendar — pickup date and return date)
@@ -270,6 +270,13 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `sort_order`, `is_active`, `created_at`, `updated_at`
 - Active rows must have an image and/or voucher. Inactive drafts may be empty until content is added.
 - Public page shows active ads as a carousel under the buttons. Responses expose voucher `uuid`/`code`/`name`/discount label — never voucher `id`.
+
+**device_lookup_ads** (`20261201120000_device_lookup_ads.sql`)
+
+- `id`, `uuid` (unique), `title` (max 120), `subtitle` (max 240), `image_storage_path` (public `device-lookup-ad-images` bucket), `link_url` (optional http/https)
+- `sort_order`, `is_active`, `created_at`, `updated_at`
+- Active rows must have an image and/or a non-empty title. No voucher link.
+- Public `/devices/lookup` shows active ads as a carousel under the booking-code form. Managed from Admin Settings → Main device QR. Responses use `uuid` only — never database ids.
 
 ### Payments and receipts
 

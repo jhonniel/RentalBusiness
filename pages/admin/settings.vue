@@ -157,6 +157,18 @@ async function onSubmit() {
           Open page
         </UButton>
       </div>
+
+      <div class="mt-6 border-t border-stone-100 pt-5 print:hidden">
+        <h4 class="text-sm font-medium text-stone-900">
+          Device lookup promotions
+        </h4>
+        <p class="mt-1 text-sm text-stone-500">
+          Announce features or shop news under the booking code form — same carousel style as Social Media promotions.
+        </p>
+        <div class="mt-4">
+          <AdminDeviceLookupAds />
+        </div>
+      </div>
     </section>
 
     <AdminNotice

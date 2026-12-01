@@ -1657,6 +1657,34 @@ export async function continueAdminRental(
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
+  const requestedBilling = input.billingUnit
+  const convertingToDay = rental.billingUnit === 'hour' && requestedBilling === 'day'
+  const convertingToHour = rental.billingUnit === 'day' && (requestedBilling === 'hour' || typeof input.hours === 'number')
+  if (convertingToHour) {
+    throw new AppError(
+      'A daily booking cannot be changed to hourly. Extend by the hour instead.',
+      409,
+      ERROR_CODES.CONFLICT,
+    )
+  }
+
+  if (convertingToDay) {
+    const extensionRows = await listRentalExtensions(client, identity.id).catch(() => [])
+    const activeExtensions = extensionRows.filter(row => !row.cancelled_at)
+    if (activeExtensions.length) {
+      throw new AppError(
+        'Cancel active extensions before switching this booking to daily billing.',
+        409,
+        ERROR_CODES.CONFLICT,
+      )
+    }
+  }
+
+  const keepHourly = rental.billingUnit === 'hour' && !convertingToDay
+  const quoteHours = keepHourly
+    ? (input.hours ?? rental.billedHours ?? undefined)
+    : undefined
+
   await expireUnconfirmedRentals(event).catch(() => undefined)
   const quote = await buildQuote(client, {
     productUuid: item.product.uuid,
@@ -1664,7 +1692,7 @@ export async function continueAdminRental(
     endsOn: input.endsOn,
     pickupTime: input.pickupTime,
     quantity: input.quantity,
-    hours: input.hours ?? rental.billedHours ?? undefined,
+    hours: quoteHours,
     addons: input.addons ?? [],
   }, {
     exceptRentalUuid: rental.uuid,
@@ -1749,6 +1777,11 @@ export async function continueAdminRental(
   const previousAddons = (rental.addons ?? []).map(line => line.addon.name).sort().join(', ') || 'none'
   const nextAddons = (quote.addons ?? []).map(line => line.name).sort().join(', ') || 'none'
   const addonChange = previousAddons === nextAddons ? '' : `Add-ons changed: ${previousAddons} → ${nextAddons}.`
+  const billingChange = convertingToDay
+    ? 'Billing changed: hour → day.'
+    : keepHourly && rental.billedHours !== quote.hours
+      ? `Hourly window changed: ${rental.billedHours ?? '—'} → ${quote.hours ?? '—'} hour(s).`
+      : ''
   const historyNote = [
     book
       ? 'Admin booked the rental after the waiver was signed.'
@@ -1756,6 +1789,7 @@ export async function continueAdminRental(
         ? 'Admin continued the customer rental form.'
         : 'Admin updated the booking.',
     scheduleChange ? `Schedule changed: ${scheduleChange}.` : '',
+    billingChange,
     addonChange,
     paymentChange ? paymentChangeNote(paymentChange, BUSINESS_CURRENCY) : '',
     balanceAfter && addMoney(rental.depositAmount) !== addMoney(nextTotals.depositAmount)
@@ -1771,13 +1805,25 @@ export async function continueAdminRental(
     note: historyNote,
   })
 
-  if (scheduleChange) {
+  if (scheduleChange || convertingToDay || billingChange) {
     await recordAudit(event, client, {
       action: 'rental.schedule.admin',
       entity: 'rental_requests',
       entityId: rental.uuid,
-      previous: { ...previousSchedule, pickupAt: rental.pickupAt, returnAt: rental.returnAt },
-      next: { ...nextSchedule, pickupAt: quote.pickupAt, returnAt: quote.returnAt },
+      previous: {
+        ...previousSchedule,
+        pickupAt: rental.pickupAt,
+        returnAt: rental.returnAt,
+        billingUnit: rental.billingUnit,
+        billedHours: rental.billedHours,
+      },
+      next: {
+        ...nextSchedule,
+        pickupAt: quote.pickupAt,
+        returnAt: quote.returnAt,
+        billingUnit: quote.billingUnit,
+        billedHours: quote.hours,
+      },
     })
   }
 
@@ -1785,7 +1831,13 @@ export async function continueAdminRental(
     action: 'rental.continue',
     entity: 'rental_requests',
     entityId: rental.uuid,
-    previous: { ...previousSchedule, status: rental.status, totalAmount: rental.totalAmount },
+    previous: {
+      ...previousSchedule,
+      status: rental.status,
+      totalAmount: rental.totalAmount,
+      billingUnit: rental.billingUnit,
+      billedHours: rental.billedHours,
+    },
     next: {
       startsOn: updated.starts_on,
       endsOn: updated.ends_on,
@@ -1796,6 +1848,8 @@ export async function continueAdminRental(
       commissionAmount: commission.commissionAmount,
       totalAmount: nextTotals.totalAmount,
       paymentBalance: balanceAfter,
+      billingUnit: quote.billingUnit,
+      billedHours: quote.hours,
     },
   })
 
@@ -1979,6 +2033,7 @@ async function advanceAdminRentalStatus(
       endsOn: rental.endsOn,
       pickupTime: rental.pickupTime,
       quantity: item.quantity,
+      hours: rental.billingUnit === 'hour' ? (rental.billedHours ?? undefined) : undefined,
     }, {
       exceptRentalUuid: rental.uuid,
       allowPastStart: true,

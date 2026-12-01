@@ -202,6 +202,36 @@ describe('waiver invite validation', () => {
       lastName: 'Reyes',
       totalAmount: 1,
     }).success).toBe(false)
+    expect(continueAdminRentalSchema.parse({
+      startsOn,
+      endsOn,
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      hours: 4,
+      billingUnit: 'hour',
+    })).toMatchObject({ hours: 4, billingUnit: 'hour' })
+    expect(continueAdminRentalSchema.parse({
+      startsOn,
+      endsOn: addCalendarDays(startsOn, 2),
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      billingUnit: 'day',
+    })).toMatchObject({ billingUnit: 'day' })
+    expect(continueAdminRentalSchema.safeParse({
+      startsOn,
+      endsOn,
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      hours: 3,
+      billingUnit: 'day',
+    }).success).toBe(false)
+    expect(continueAdminRentalSchema.safeParse({
+      startsOn,
+      endsOn,
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      billingUnit: 'hour',
+    }).success).toBe(false)
     expect(updateWaiverInviteScheduleSchema.safeParse({
       token: 'a'.repeat(32),
       startsOn,
