@@ -3,10 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { AdminRentalQuoteQuery, CreateRentalInput, RentalQuoteQuery, RescheduleOwnRentalInput } from '../../utils/rental-validation'
 import type { PublicRental, RentalQuote, RentalReschedulePreview } from '../../types/rental'
-import { RENTAL_REQUEST_NOTIFY_EMAIL, isBookableProductStatus } from '../../utils/constants'
+import { isBookableProductStatus } from '../../utils/constants'
 import { evaluateAvailability } from '../../utils/availability'
-import { EMAIL_TEMPLATES } from '../../utils/email'
-import { rentalSubmittedStaffEmail } from '../../utils/email-templates'
 import { isPastBusinessDate } from '../../utils/datetime'
 import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
 import { resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
@@ -36,58 +34,9 @@ import {
 import { cancelOpenPaymentsByRentalId, findPaidPaymentByRentalId } from '../repositories/payment.repository'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { persistRentalAddonLines, quoteSelectedAddons, retainedAddonUuidsForRental } from './addon.service'
-import { sendTemplatedEmail } from './email.service'
+import { notifyNewBookingEmails } from './booking-email.service'
 
 type Client = SupabaseClient<Database>
-
-function siteOrigin() {
-  const config = useRuntimeConfig()
-  return String(config.public.siteUrl || process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
-}
-
-async function customerEmail(admin: Client, userId: string) {
-  const { data, error } = await admin.auth.admin.getUserById(userId)
-  if (error || !data.user?.email) {
-    return null
-  }
-  return data.user.email
-}
-
-async function notifyStaffOfSubmittedRental(rental: PublicRental) {
-  const admin = getSupabaseAdminClient()
-  const identity = await findRentalIdentity(admin, rental.uuid)
-  const profile = identity ? await findProfileById(admin, identity.customer_id) : null
-  const email = profile ? await customerEmail(admin, profile.user_id) : null
-  const customerName = [rental.customer?.firstName, rental.customer?.lastName].filter(Boolean).join(' ')
-    || [profile?.first_name, profile?.last_name].filter(Boolean).join(' ')
-    || 'Customer'
-
-  const message = rentalSubmittedStaffEmail({
-    rentalCode: rental.code,
-    customerName,
-    customerEmail: email || 'Not on file',
-    customerPhone: rental.customer?.phone || profile?.phone || '',
-    startsOn: rental.startsOn,
-    endsOn: rental.endsOn,
-    items: rental.items.map(item => ({
-      name: item.product.name,
-      quantity: item.quantity,
-      lineTotal: item.lineTotal,
-    })),
-    totalAmount: rental.totalAmount,
-    depositAmount: rental.depositAmount,
-    notes: rental.notes,
-    adminUrl: `${siteOrigin()}/admin/rentals/${rental.code}`,
-  })
-
-  await sendTemplatedEmail(admin, {
-    to: RENTAL_REQUEST_NOTIFY_EMAIL,
-    template: EMAIL_TEMPLATES.RENTAL_SUBMITTED,
-    entityKey: rental.uuid,
-    subject: message.subject,
-    html: message.html,
-  })
-}
 
 async function loadActiveProduct(client: Client, query: { productUuid?: string, productSlug?: string }) {
   const identifier = query.productUuid || query.productSlug || ''
@@ -449,15 +398,7 @@ export async function submitOwnRental(event: H3Event, client: Client, profileId:
     next: { code: next.code, status: next.status },
   })
 
-  try {
-    await notifyStaffOfSubmittedRental(next)
-  }
-  catch (error) {
-    logger.warn('Staff rental-request email was not sent', {
-      rentalCode: next.code,
-      errorName: error instanceof Error ? error.name : 'UnknownError',
-    })
-  }
+  await notifyNewBookingEmails(next)
 
   return next
 }

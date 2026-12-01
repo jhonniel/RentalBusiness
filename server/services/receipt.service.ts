@@ -21,6 +21,7 @@ import { findRentalByCode, findRentalByUuid, findRentalIdentity, findRentalIdent
 import { findReceiptByNumber, findReceiptByPaymentId, findReceiptByUuid, insertReceipt, listReceiptsByRentalId } from '../repositories/receipt.repository'
 import { findRentalExtension, listRentalExtensions } from '../repositories/rental-extension.repository'
 import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
+import { buildReceiptPdf } from '../utils/receipt-pdf'
 import { signatureHasInk } from '../utils/waiver-pdf'
 import { logger } from '../utils/logger'
 import { sendTemplatedEmail } from './email.service'
@@ -212,13 +213,36 @@ export async function issueReceiptForPayment(
 
   const deliverTo = email && !isPlaceholderBookingEmail(email) ? email : null
   if (deliverTo) {
-    const message = receiptIssuedEmail(receipt.snapshot, `${siteOrigin()}/receipts/${receipt.receiptNumber}`)
+    const origin = siteOrigin()
+    const message = receiptIssuedEmail(
+      receipt.snapshot,
+      `${origin}/receipts/${receipt.receiptNumber}`,
+      origin,
+    )
+    let attachments: Awaited<ReturnType<typeof buildReceiptPdf>>[] = []
+    try {
+      const pdf = await buildReceiptPdf(receipt.snapshot, origin)
+      attachments = [pdf]
+    }
+    catch (error) {
+      logger.warn('Receipt PDF attachment was not built', {
+        receiptNumber: receipt.receiptNumber,
+        errorName: error instanceof Error ? error.name : 'UnknownError',
+        message: error instanceof Error ? error.message : undefined,
+      })
+    }
+
     const result = await sendTemplatedEmail(admin, {
       to: deliverTo,
       template: EMAIL_TEMPLATES.RECEIPT_ISSUED,
       entityKey: receipt.uuid,
       subject: message.subject,
       html: message.html,
+      attachments: attachments.map(file => ({
+        filename: file.filename,
+        content: file.bytes,
+        contentType: file.contentType,
+      })),
     })
     if (result?.status !== 'sent') {
       logger.warn('Receipt email was not delivered', {
@@ -334,12 +358,29 @@ export async function sendOwnReceiptCopy(event: H3Event, client: Client, identif
   const receipt = await getOwnReceipt(client, identifier)
   const message = receiptCopyEmail(receipt)
   const admin = getSupabaseAdminClient()
+  const origin = siteOrigin()
+  let attachments: { filename: string, content: Buffer, contentType: string }[] = []
+  try {
+    const pdf = await buildReceiptPdf(receipt.snapshot, origin)
+    attachments = [{
+      filename: pdf.filename,
+      content: pdf.bytes,
+      contentType: pdf.contentType,
+    }]
+  }
+  catch (error) {
+    logger.warn('Receipt copy PDF attachment was not built', {
+      receiptNumber: receipt.receiptNumber,
+      errorName: error instanceof Error ? error.name : 'UnknownError',
+    })
+  }
   const result = await sendTemplatedEmail(admin, {
     to: email,
     template: EMAIL_TEMPLATES.RECEIPT_COPY,
     entityKey: `${receipt.uuid}:${email.toLowerCase()}`,
     subject: message.subject,
     html: message.html,
+    attachments,
   })
 
   await recordAudit(event, admin, {

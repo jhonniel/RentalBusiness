@@ -5,6 +5,7 @@ export const EMAIL_TEMPLATES = {
   RENTAL_REMINDER_RETURN: 'rental.reminder.return',
   AUTH_SIGNUP_CONFIRM: 'auth.signup.confirm',
   RENTAL_SUBMITTED: 'rental.submitted',
+  RENTAL_RECEIVED: 'rental.received',
   RENTAL_CONFIRMED: 'rental.confirmed',
   RENTAL_WAIVER_INVITE: 'rental.waiver.invite',
   RENTAL_FEEDBACK_REQUEST: 'rental.feedback.request',

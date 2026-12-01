@@ -74,6 +74,7 @@ import { findOpenCommissionExpenseByRentalId, voidCommissionExpenses } from '../
 import { listAdminBlockedDatesOverlapping } from './blocked-date.service'
 import { attachAdminIdentityUrls } from './identity.service'
 import { issueReceiptForPayment } from './receipt.service'
+import { notifyNewBookingEmails } from './booking-email.service'
 import { releaseDevicesForRental } from './registered-device.service'
 import { countActiveAssignmentsByRentalIds } from '../repositories/registered-device.repository'
 
@@ -1875,7 +1876,12 @@ export async function continueAdminRental(
     },
   })
 
-  return { ...await loadAdminRental(client, rental.uuid), paymentChange }
+  const nextRental = await loadAdminRental(client, rental.uuid)
+  if (book) {
+    await notifyNewBookingEmails(nextRental)
+  }
+
+  return { ...nextRental, paymentChange }
 }
 
 export async function assignAdminRentalCommissioner(

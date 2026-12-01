@@ -29,6 +29,7 @@ import {
   updateRentalStatus,
 } from '../repositories/rental.repository'
 import { ensureBookingCustomer } from './booking-customer'
+import { notifyNewBookingEmails } from './booking-email.service'
 import { buildQuote } from './rental.service'
 
 type Client = SupabaseClient<Database>
@@ -319,6 +320,8 @@ export async function createCommissionerRental(
       commissionAmount: quote.commissionAmount,
     },
   })
+
+  await notifyNewBookingEmails(rental)
 
   return rental
 }

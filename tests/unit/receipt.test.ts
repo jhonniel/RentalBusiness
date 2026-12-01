@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emailPayloadHash } from '../../server/utils/email-hash'
 import { escapeHtml } from '../../utils/email'
-import { feedbackRequestEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
+import { feedbackRequestEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalReceivedCustomerEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
 import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptKitDays, receiptKitItems, snapshotHasInternalId, toPublicReceipt } from '../../utils/receipt'
 import { receiptEmailSchema, receiptIdentifierSchema, rentalReminderSchema } from '../../utils/receipt-validation'
 
@@ -171,8 +171,12 @@ describe('email templates', () => {
     const html = receiptIssuedEmail({
       ...snapshot,
       customer: { name: '<script>alert(1)</script>', email: 'ana@example.com' },
-    }, 'http://localhost:3000/receipts/RCP-20260913-00001').html
+    }, 'http://localhost:3000/receipts/RCP-20260913-00001', 'https://jryrentals.online').html
 
+    expect(html).toContain('Thank you for renting')
+    expect(html).toContain('A4 PDF copy')
+    expect(html).toContain('facebook.com/jryrentals')
+    expect(html).toContain('instagram.com/jryrentals')
     expect(html).toContain('&lt;script&gt;')
     expect(html).not.toContain('<script>alert(1)</script>')
     expect(escapeHtml('Ana & Co')).toBe('Ana &amp; Co')
@@ -196,8 +200,13 @@ describe('email templates', () => {
       customerName: '<script>alert(1)</script>',
       customerEmail: 'guest@example.com',
       customerPhone: '09171234567',
+      billingUnit: 'day',
+      days: 2,
+      hours: null,
       startsOn: '2026-09-13',
       endsOn: '2026-09-14',
+      pickupAt: '2026-09-13T01:00:00.000Z',
+      returnAt: '2026-09-15T01:00:00.000Z',
       items: [{ name: 'DJI Air 3', quantity: 1, lineTotal: 2800 }],
       totalAmount: 2800,
       depositAmount: 15000,
@@ -206,6 +215,8 @@ describe('email templates', () => {
     })
     expect(staff.subject).toContain('LUM-20260913-00001')
     expect(staff.html).toContain('guest@example.com')
+    expect(staff.html).toContain('2 day')
+    expect(staff.html).toContain('Total amount')
     expect(staff.html).toContain('&lt;script&gt;')
     expect(staff.html).not.toContain('<script>alert(1)</script>')
     expect(staff.html).toContain('/admin/rentals/LUM-20260913-00001')
@@ -223,6 +234,25 @@ describe('email templates', () => {
     expect(invite.html).toContain('&lt;script&gt;')
     expect(invite.html).not.toContain('<script>alert(1)</script>')
 
+    const received = rentalReceivedCustomerEmail({
+      customerName: '<script>alert(1)</script>',
+      rentalCode: 'LUM-20260913-00001',
+      equipmentName: 'Sony A7 IV',
+      quantity: 1,
+      billingUnit: 'day',
+      days: 2,
+      hours: null,
+      pickupAt: '2026-09-13T00:00:00.000Z',
+      returnAt: '2026-09-15T00:00:00.000Z',
+      rentalUrl: 'https://jryrentals.online/rentals/LUM-20260913-00001',
+      siteUrl: 'https://jryrentals.online',
+    })
+    expect(received.subject).toContain('booking received')
+    expect(received.html).toContain('Booking number')
+    expect(received.html).toContain('facebook.com/jryrentals')
+    expect(received.html).toContain('instagram.com/jryrentals')
+    expect(received.html).not.toContain('₱')
+
     const confirmed = rentalConfirmedEmail({
       customerName: '<script>alert(1)</script>',
       rentalCode: 'LUM-20260913-00001',
@@ -239,6 +269,7 @@ describe('email templates', () => {
     })
     expect(confirmed.subject).toContain('LUM-20260913-00001')
     expect(confirmed.html).toContain('Sony A7 IV')
+    expect(confirmed.html).toContain('Booking number')
     expect(confirmed.html).toContain('2 day')
     expect(confirmed.html).toContain('facebook.com/jryrentals')
     expect(confirmed.html).toContain('instagram.com/jryrentals')

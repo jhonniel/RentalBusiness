@@ -136,7 +136,9 @@ Administrators upload an optional reference image per add-on on `/admin/addons`.
 
 ## Phase 22 — Customer booking confirmation email (completed)
 
-When an administrator confirms a `pending` booking (`POST /api/admin/rentals/[id]/confirm`), the customer receives a booking confirmation email. It lists equipment, quantity, duration (days or hours), pickup date/time, and return date/time — no prices. It also includes Facebook, Instagram, the public website, and a link to the booking. Placeholder guest emails are not mailed. Failed sends are logged and do not undo the confirm.
+When an administrator confirms a `pending` booking (`POST /api/admin/rentals/[id]/confirm`), the customer receives a booking confirmation email. It lists booking number, equipment, quantity, duration (days or hours), from/to, plus Facebook, Instagram, the public website, and a link to the booking — no prices. Placeholder guest emails are not mailed. Failed sends are logged and do not undo the confirm.
+
+When a booking first becomes `pending` (customer submit, admin continue after waiver, or commissioner create), the shop receives an email at `jryrentals@gmail.com` with booking number, customer name, days, from/to, and total amount. The customer also receives a “booking received” email with booking number, rental dates, and social links when a real email is on file.
 
 ## Phase 23 — Return thank-you + feedback email (completed)
 

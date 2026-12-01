@@ -78,7 +78,22 @@ export function signupConfirmationEmail(input: {
   }
 }
 
-export function receiptIssuedEmail(snapshot: ReceiptSnapshot, receiptUrl: string) {
+function bookingSocialFooter(siteUrl: string) {
+  const website = siteUrl.replace(/\/$/, '') || publicOrigin()
+  const websiteLabel = website.replace(/^https?:\/\//, '')
+  const facebookLabel = FACEBOOK_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
+  const instagramLabel = INSTAGRAM_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
+  return `<p style="margin:24px 0 0;color:#57534e;font-size:14px;line-height:1.7;">
+      Website:
+      <a href="${escapeHtml(website)}" style="color:#325348;text-decoration:none;">${escapeHtml(websiteLabel)}</a><br>
+      Facebook:
+      <a href="${escapeHtml(FACEBOOK_URL)}" style="color:#325348;text-decoration:none;">${escapeHtml(facebookLabel)}</a><br>
+      Instagram:
+      <a href="${escapeHtml(INSTAGRAM_URL)}" style="color:#325348;text-decoration:none;">${escapeHtml(instagramLabel)}</a>
+    </p>`
+}
+
+export function receiptIssuedEmail(snapshot: ReceiptSnapshot, receiptUrl: string, siteUrl?: string) {
   const kitRows = receiptKitItems(snapshot).map(item => `
     <tr>
       <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(item.name)} × ${item.quantity}</td>
@@ -97,11 +112,19 @@ export function receiptIssuedEmail(snapshot: ReceiptSnapshot, receiptUrl: string
 
   const html = layout(`Receipt ${snapshot.receiptNumber}`, `
     <p style="margin:0 0 16px;font-size:16px;">Hi ${escapeHtml(snapshot.customer.name)},</p>
-    <p style="margin:0 0 16px;color:#57534e;">Payment for rental ${escapeHtml(snapshot.rental.code)} is confirmed. Your receipt is ${escapeHtml(snapshot.receiptNumber)}.</p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      Thank you for renting with ${escapeHtml(APP_NAME)}. Payment for rental
+      <strong>${escapeHtml(snapshot.rental.code)}</strong> is confirmed, and your receipt is
+      <strong>${escapeHtml(snapshot.receiptNumber)}</strong>.
+    </p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      We appreciate your trust and look forward to serving you again. An A4 PDF copy of this receipt is attached.
+    </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${kitRows}${addonRows}</table>
     <p style="margin:16px 0 0;font-weight:600;">Total paid ${escapeHtml(formatMoney(snapshot.amounts.paidAmount, snapshot.currency))}</p>
     <p style="margin:8px 0 0;color:#57534e;font-size:14px;">Deposit ${escapeHtml(formatMoney(snapshot.amounts.depositAmount, snapshot.currency))} is a hold and is not included in this charge.</p>
-    <p style="margin:24px 0 0;"><a href="${escapeHtml(receiptUrl)}" style="color:#325348;">View your receipt</a></p>
+    <p style="margin:24px 0 0;"><a href="${escapeHtml(receiptUrl)}" style="color:#325348;">View your receipt online</a></p>
+    ${bookingSocialFooter(siteUrl || publicOrigin())}
   `)
 
   return {
@@ -302,6 +325,79 @@ export function receiptCopyEmail(receipt: Pick<PublicReceipt, 'receiptNumber' | 
   }
 }
 
+function bookingDurationLabel(input: {
+  billingUnit: 'day' | 'hour'
+  days: number
+  hours: number | null
+}) {
+  return input.billingUnit === 'hour' && input.hours
+    ? `${input.hours} hour${input.hours === 1 ? '' : 's'}`
+    : `${input.days} day${input.days === 1 ? '' : 's'}`
+}
+
+export function rentalReceivedCustomerEmail(input: {
+  customerName: string
+  rentalCode: string
+  equipmentName: string
+  quantity: number
+  billingUnit: 'day' | 'hour'
+  days: number
+  hours: number | null
+  pickupAt: string
+  returnAt: string
+  rentalUrl: string
+  siteUrl: string
+}) {
+  const duration = bookingDurationLabel(input)
+  const html = layout(`Booking received · ${input.rentalCode}`, `
+    <p style="margin:0 0 16px;font-size:16px;">Hi ${escapeHtml(input.customerName)},</p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      We received your booking
+      <strong>${escapeHtml(input.rentalCode)}</strong>. Here are the rental dates:
+    </p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.6;">
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;width:38%;">Booking number</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(input.rentalCode)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Equipment</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(input.equipmentName)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Quantity</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${input.quantity}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Duration</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(duration)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">From</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatBusinessDateTime(input.pickupAt))}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">To</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatBusinessDateTime(input.returnAt))}</td>
+      </tr>
+    </table>
+    <p style="margin:16px 0 0;color:#57534e;line-height:1.6;">
+      The shop will review your request next. You can open your booking anytime for updates.
+    </p>
+    <p style="margin:24px 0 0;">
+      <a href="${escapeHtml(input.rentalUrl)}" style="display:inline-block;background:#0f1c17;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;">
+        Open your booking
+      </a>
+    </p>
+    ${bookingSocialFooter(input.siteUrl)}
+  `)
+
+  return {
+    subject: `${APP_NAME} booking received · ${input.rentalCode}`,
+    html,
+  }
+}
+
 export function rentalConfirmedEmail(input: {
   customerName: string
   rentalCode: string
@@ -316,13 +412,7 @@ export function rentalConfirmedEmail(input: {
   siteUrl: string
   needsPayment?: boolean
 }) {
-  const website = input.siteUrl.replace(/\/$/, '') || publicOrigin()
-  const websiteLabel = website.replace(/^https?:\/\//, '')
-  const facebookLabel = FACEBOOK_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
-  const instagramLabel = INSTAGRAM_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
-  const duration = input.billingUnit === 'hour' && input.hours
-    ? `${input.hours} hour${input.hours === 1 ? '' : 's'}`
-    : `${input.days} day${input.days === 1 ? '' : 's'}`
+  const duration = bookingDurationLabel(input)
   const nextStep = input.needsPayment
     ? 'You can open your booking to pay the down payment when you are ready.'
     : 'We will prepare your kit for pickup. Bring a valid ID when you collect it.'
@@ -335,7 +425,11 @@ export function rentalConfirmedEmail(input: {
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.6;">
       <tr>
-        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;width:38%;">Equipment</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;width:38%;">Booking number</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(input.rentalCode)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Equipment</td>
         <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(input.equipmentName)}</td>
       </tr>
       <tr>
@@ -347,11 +441,11 @@ export function rentalConfirmedEmail(input: {
         <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(duration)}</td>
       </tr>
       <tr>
-        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Pickup</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">From</td>
         <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatBusinessDateTime(input.pickupAt))}</td>
       </tr>
       <tr>
-        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Return</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">To</td>
         <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(formatBusinessDateTime(input.returnAt))}</td>
       </tr>
     </table>
@@ -361,14 +455,7 @@ export function rentalConfirmedEmail(input: {
         Open your booking
       </a>
     </p>
-    <p style="margin:24px 0 0;color:#57534e;font-size:14px;line-height:1.7;">
-      Website:
-      <a href="${escapeHtml(website)}" style="color:#325348;text-decoration:none;">${escapeHtml(websiteLabel)}</a><br>
-      Facebook:
-      <a href="${escapeHtml(FACEBOOK_URL)}" style="color:#325348;text-decoration:none;">${escapeHtml(facebookLabel)}</a><br>
-      Instagram:
-      <a href="${escapeHtml(INSTAGRAM_URL)}" style="color:#325348;text-decoration:none;">${escapeHtml(instagramLabel)}</a>
-    </p>
+    ${bookingSocialFooter(input.siteUrl)}
   `)
 
   return {
@@ -541,8 +628,13 @@ export function rentalSubmittedStaffEmail(input: {
   customerName: string
   customerEmail: string
   customerPhone: string
+  billingUnit: 'day' | 'hour'
+  days: number
+  hours: number | null
   startsOn: string
   endsOn: string
+  pickupAt?: string | null
+  returnAt?: string | null
   items: { name: string, quantity: number, lineTotal: number }[]
   totalAmount: number
   depositAmount: number
@@ -555,26 +647,62 @@ export function rentalSubmittedStaffEmail(input: {
       <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;text-align:right;">${escapeHtml(formatMoney(item.lineTotal))}</td>
     </tr>
   `).join('')
+  const duration = bookingDurationLabel({
+    billingUnit: input.billingUnit,
+    days: input.days,
+    hours: input.hours,
+  })
+  const fromLabel = input.pickupAt
+    ? formatBusinessDateTime(input.pickupAt)
+    : formatBusinessDate(input.startsOn)
+  const toLabel = input.returnAt
+    ? formatBusinessDateTime(input.returnAt)
+    : formatBusinessDate(input.endsOn)
 
-  const html = layout(`New rental request ${input.rentalCode}`, `
-    <p style="margin:0 0 16px;font-size:16px;">A customer submitted a rental request.</p>
-    <p style="margin:0 0 8px;color:#57534e;line-height:1.6;">
-      <strong>${escapeHtml(input.rentalCode)}</strong><br>
-      ${escapeHtml(input.customerName)} · ${escapeHtml(input.customerEmail)}
-      ${input.customerPhone ? ` · ${escapeHtml(input.customerPhone)}` : ''}
-    </p>
-    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
-      ${escapeHtml(formatBusinessDate(input.startsOn))} – ${escapeHtml(formatBusinessDate(input.endsOn))}
-    </p>
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${items}</table>
-    <p style="margin:16px 0 0;font-weight:600;">Rental total ${escapeHtml(formatMoney(input.totalAmount))}</p>
-    <p style="margin:8px 0 0;color:#57534e;font-size:14px;">Deposit ${escapeHtml(formatMoney(input.depositAmount))} is collected with the rent and leaves sales when the rental is finished.</p>
+  const html = layout(`New booking ${input.rentalCode}`, `
+    <p style="margin:0 0 16px;font-size:16px;">A new booking was created.</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;line-height:1.6;">
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;width:38%;">Booking number</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(input.rentalCode)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Customer</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(input.customerName)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Email</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(input.customerEmail)}</td>
+      </tr>
+      ${input.customerPhone ? `<tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Phone</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(input.customerPhone)}</td>
+      </tr>` : ''}
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Days</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(duration)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">From</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(fromLabel)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">To</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(toLabel)}</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;color:#57534e;">Total amount</td>
+        <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;font-weight:600;">${escapeHtml(formatMoney(input.totalAmount))}</td>
+      </tr>
+    </table>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">${items}</table>
+    <p style="margin:12px 0 0;color:#57534e;font-size:14px;">Deposit ${escapeHtml(formatMoney(input.depositAmount))} is collected with the rent and leaves sales when the rental is finished.</p>
     ${input.notes ? `<p style="margin:16px 0 0;color:#57534e;font-size:14px;">Notes: ${escapeHtml(input.notes)}</p>` : ''}
-    <p style="margin:24px 0 0;"><a href="${escapeHtml(input.adminUrl)}" style="color:#325348;">Open this request</a></p>
+    <p style="margin:24px 0 0;"><a href="${escapeHtml(input.adminUrl)}" style="color:#325348;">Open this booking</a></p>
   `)
 
   return {
-    subject: `${APP_NAME} new rental request ${input.rentalCode}`,
+    subject: `${APP_NAME} new booking ${input.rentalCode}`,
     html,
   }
 }

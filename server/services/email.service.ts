@@ -18,17 +18,24 @@ import {
 
 type Client = SupabaseClient<Database>
 
+export interface EmailAttachment {
+  filename: string
+  content: Buffer
+  contentType: string
+}
+
 interface SendEmailInput {
   to: string
   template: EmailTemplate
   entityKey: string
   subject: string
   html: string
+  attachments?: EmailAttachment[]
 }
 
 async function deliverWithSmtp(
   smtp: SmtpConfig,
-  input: { to: string, subject: string, html: string },
+  input: { to: string, subject: string, html: string, attachments?: EmailAttachment[] },
 ) {
   const transporter = nodemailer.createTransport({
     host: smtp.host,
@@ -45,6 +52,11 @@ async function deliverWithSmtp(
     to: input.to,
     subject: input.subject,
     html: input.html,
+    attachments: input.attachments?.map(file => ({
+      filename: file.filename,
+      content: file.content,
+      contentType: file.contentType,
+    })),
   })
 
   const providerId = String(info.messageId || '').trim()
@@ -56,7 +68,12 @@ async function deliverWithSmtp(
 }
 
 /** Try Resend first when configured, then Gmail if Resend fails. */
-async function deliverSmtp(input: { to: string, subject: string, html: string }) {
+async function deliverSmtp(input: {
+  to: string
+  subject: string
+  html: string
+  attachments?: EmailAttachment[]
+}) {
   const chain = listSmtpDeliveryConfigsFromRuntime(useRuntimeConfig()).filter(isSmtpConfigured)
   if (!chain.length) {
     throw new Error('Email SMTP is not configured (Resend or Gmail).')
@@ -113,6 +130,7 @@ export async function sendTemplatedEmail(client: Client, input: SendEmailInput) 
       to: input.to,
       subject: input.subject,
       html: input.html,
+      attachments: input.attachments,
     })
     await updateEmailLog(client, log.uuid, {
       status: 'sent',
@@ -122,6 +140,7 @@ export async function sendTemplatedEmail(client: Client, input: SendEmailInput) 
     logger.info('Email sent', {
       template: input.template,
       provider,
+      attachments: input.attachments?.length ?? 0,
     })
     return { uuid: log.uuid, status: 'sent' as const }
   }
