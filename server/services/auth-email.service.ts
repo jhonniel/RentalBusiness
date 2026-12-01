@@ -3,7 +3,7 @@ import { authCallbackOtpType, buildAuthConfirmUrl } from '../../utils/auth'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { signupConfirmationEmail } from '../../utils/email-templates'
 import { CURRENT_PRIVACY_POLICY_VERSION } from '../../utils/privacy-policy'
-import { isSmtpConfigured, resolveSmtpConfig } from '../../utils/smtp'
+import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
 import { CURRENT_TERMS_VERSION } from '../../utils/terms'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -16,18 +16,11 @@ function siteUrl() {
 }
 
 function assertSmtpReady() {
-  const config = useRuntimeConfig()
-  const smtp = resolveSmtpConfig({
-    host: String(config.smtpHost || process.env.SMTP_HOST || process.env.NUXT_SMTP_HOST || ''),
-    port: config.smtpPort || process.env.SMTP_PORT || process.env.NUXT_SMTP_PORT || '',
-    user: String(config.smtpUser || process.env.SMTP_USER || process.env.NUXT_SMTP_USER || ''),
-    pass: String(config.smtpPass || process.env.SMTP_PASS || process.env.NUXT_SMTP_PASS || ''),
-    from: String(config.smtpFrom || process.env.SMTP_FROM || process.env.NUXT_SMTP_FROM || ''),
-  })
+  const smtp = resolveSmtpConfigFromRuntime(useRuntimeConfig())
 
   if (!isSmtpConfigured(smtp)) {
     throw new AppError(
-      'Email sending is not configured yet. Add Gmail SMTP settings to continue.',
+      'Email sending is not configured yet. Add Resend SMTP settings to continue.',
       503,
       ERROR_CODES.INTERNAL_ERROR,
     )

@@ -40,11 +40,11 @@ Liveness check used by local development and future uptime monitors.
 }
 ```
 
-`status` is liveness (`ok` when the process can answer). The boolean flags never include secret values. `ready` is true only when Supabase anon config, the service-role key, `CRON_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and Gmail SMTP (`SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`) are all non-empty and not placeholders. `resendConfigured` remains the health field name and is true when SMTP is configured.
+`status` is liveness (`ok` when the process can answer). The boolean flags never include secret values. `ready` is true only when Supabase anon config, the service-role key, `CRON_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and Resend SMTP (`RESEND_API_KEY` or `SMTP_PASS`, plus `SMTP_FROM`) are all non-empty and not placeholders. `resendConfigured` is true when Resend SMTP is configured.
 
 ### `POST /api/auth/register`
 
-Creates an unconfirmed customer account and emails a confirmation link through Gmail SMTP. The handler uses the service-role `generateLink` API so Supabase Auth does not send its own message. The response never includes tokens, hashes, or the confirmation URL.
+Creates an unconfirmed customer account and emails a confirmation link through Resend SMTP. The handler uses the service-role `generateLink` API so Supabase Auth does not send its own message. The response never includes tokens, hashes, or the confirmation URL.
 
 **Auth:** public  
 **Body:** `{ firstName, lastName, email, password, termsAccepted: true, privacyAcknowledged: true, marketingOptIn? }`  
@@ -59,7 +59,7 @@ Creates an unconfirmed customer account and emails a confirmation link through G
 
 ### `POST /api/auth/resend-confirmation`
 
-Sends another branded confirmation email through Gmail SMTP. The response is always `{ "sent": true }` so callers cannot probe whether an email is registered.
+Sends another branded confirmation email through Resend SMTP. The response is always `{ "sent": true }` so callers cannot probe whether an email is registered.
 
 **Auth:** public  
 **Body:** `{ email }`  
@@ -320,7 +320,7 @@ Rental payloads include `receipts` (`uuid`, `receiptNumber`, `issuedAt`, snapsho
 
 ### Receipts and email
 
-Receipts are issued by the server when a payment is confirmed. Customers may read their own rows. Email sends use Gmail SMTP and are recorded in `email_logs` with a payload hash so the same confirmation or reminder is not sent twice.
+Receipts are issued by the server when a payment is confirmed. Customers may read their own rows. Email sends use Resend SMTP and are recorded in `email_logs` with a payload hash so the same confirmation or reminder is not sent twice.
 
 | Method | Path | Notes |
 | --- | --- | --- |

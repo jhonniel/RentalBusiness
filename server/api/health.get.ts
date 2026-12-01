@@ -1,6 +1,6 @@
 import { BUSINESS_CURRENCY, BUSINESS_TIMEZONE, CURRENT_PHASE } from '../../utils/constants'
 import { isUsableSecret, productionReadiness } from '../../utils/env'
-import { isSmtpConfigured, resolveSmtpConfig } from '../../utils/smtp'
+import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
 import { isSupabaseConfigured } from '../utils/supabase'
 import type { HealthResponse } from '../../types'
 
@@ -18,11 +18,7 @@ export default defineEventHandler((event): HealthResponse => {
     webhookConfigured: isUsableSecret(
       String(config.paymentWebhookSecret || process.env.PAYMENT_WEBHOOK_SECRET || process.env.NUXT_PAYMENT_WEBHOOK_SECRET || ''),
     ),
-    resendConfigured: isSmtpConfigured(resolveSmtpConfig({
-      user: String(config.smtpUser || process.env.SMTP_USER || process.env.NUXT_SMTP_USER || ''),
-      pass: String(config.smtpPass || process.env.SMTP_PASS || process.env.NUXT_SMTP_PASS || ''),
-      from: String(config.smtpFrom || process.env.SMTP_FROM || process.env.NUXT_SMTP_FROM || ''),
-    })),
+    resendConfigured: isSmtpConfigured(resolveSmtpConfigFromRuntime(config)),
   })
 
   return {

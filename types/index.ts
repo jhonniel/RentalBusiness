@@ -25,7 +25,7 @@ export interface HealthResponse {
   serviceRoleConfigured: boolean
   cronConfigured: boolean
   webhookConfigured: boolean
-  /** True when Gmail SMTP user, password, and from-address are set. */
+  /** True when Resend SMTP password/API key and from-address are set. */
   resendConfigured: boolean
   ready: boolean
   timestamp: string

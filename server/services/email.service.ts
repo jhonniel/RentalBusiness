@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { EmailTemplate } from '../../utils/email'
 import { emailPayloadHash } from '../utils/email-hash'
-import { isSmtpConfigured, resolveSmtpConfig, type SmtpConfig } from '../../utils/smtp'
+import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
 import { logger } from '../utils/logger'
 import {
   findEmailLogByHash,
@@ -21,21 +21,14 @@ interface SendEmailInput {
   html: string
 }
 
-function smtpSettings(): SmtpConfig {
-  const config = useRuntimeConfig()
-  return resolveSmtpConfig({
-    host: String(config.smtpHost || process.env.SMTP_HOST || process.env.NUXT_SMTP_HOST || ''),
-    port: config.smtpPort || process.env.SMTP_PORT || process.env.NUXT_SMTP_PORT || '',
-    user: String(config.smtpUser || process.env.SMTP_USER || process.env.NUXT_SMTP_USER || ''),
-    pass: String(config.smtpPass || process.env.SMTP_PASS || process.env.NUXT_SMTP_PASS || ''),
-    from: String(config.smtpFrom || process.env.SMTP_FROM || process.env.NUXT_SMTP_FROM || ''),
-  })
+function smtpSettings() {
+  return resolveSmtpConfigFromRuntime(useRuntimeConfig())
 }
 
 async function deliverSmtp(input: { to: string, subject: string, html: string }) {
   const smtp = smtpSettings()
   if (!isSmtpConfigured(smtp)) {
-    throw new Error('Gmail SMTP is not configured.')
+    throw new Error('Resend SMTP is not configured.')
   }
 
   const transporter = nodemailer.createTransport({
@@ -99,6 +92,7 @@ export async function sendTemplatedEmail(client: Client, input: SendEmailInput) 
     logger.warn('Email was not sent', {
       template: input.template,
       errorName: error instanceof Error ? error.name : 'UnknownError',
+      message: error instanceof Error ? error.message : undefined,
     })
     return { uuid: log.uuid, status: 'failed' as const }
   }

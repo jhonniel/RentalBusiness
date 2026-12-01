@@ -41,12 +41,19 @@ describe('productionReadiness', () => {
 })
 
 describe('resolveSmtpConfig', () => {
-  it('strips spaces from a 16-character Gmail app password', () => {
+  it('strips spaces from a 16-character Gmail app password leftover', () => {
     expect(resolveSmtpConfig({
       user: 'jryrentals@gmail.com',
       pass: 'abcd efgh ijkl mnop',
       from: 'jryrentals@gmail.com',
     }).pass).toBe('abcdefghijklmnop')
+  })
+
+  it('keeps Resend API keys intact', () => {
+    expect(resolveSmtpConfig({
+      pass: 're_abcdefghijklmnopqrstuvwxyz',
+      from: 'JRY Rentals <noreply@example.com>',
+    }).pass).toBe('re_abcdefghijklmnopqrstuvwxyz')
   })
 })
 

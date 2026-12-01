@@ -96,7 +96,7 @@ Wait for: `Proceed to Phase 15`
 
 ## Phase 15 — Production hardening (completed)
 
-Full security, RLS, payment, cron, env, Vercel, Supabase, and Gmail SMTP review. All tests green.
+Full security, RLS, payment, cron, env, Vercel, Supabase, and Resend SMTP review. All tests green.
 
 Wait for: `Proceed to Phase 16`
 

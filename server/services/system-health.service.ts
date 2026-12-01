@@ -3,7 +3,7 @@ import type { Database } from '../../types/database.types'
 import type { SystemHealthCheck, SystemHealthResponse, SystemHealthStatus } from '../../types/system-health'
 import { BUSINESS_CURRENCY, BUSINESS_TIMEZONE, CURRENT_PHASE } from '../../utils/constants'
 import { isUsableSecret, productionReadiness } from '../../utils/env'
-import { isSmtpConfigured, resolveSmtpConfig } from '../../utils/smtp'
+import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
 import { formatBytes, supabaseProjectRef, worstStatus } from '../../utils/system-health'
 import { getSupabaseAdminClient, isSupabaseConfigured } from '../utils/supabase'
 import { getAdminMaintenance } from './maintenance.service'
@@ -157,11 +157,7 @@ async function probeStorage(admin: Client) {
 
 export async function getAdminSystemHealth(client: Client): Promise<SystemHealthResponse> {
   const config = useRuntimeConfig()
-  const smtp = resolveSmtpConfig({
-    user: String(config.smtpUser || process.env.SMTP_USER || process.env.NUXT_SMTP_USER || ''),
-    pass: String(config.smtpPass || process.env.SMTP_PASS || process.env.NUXT_SMTP_PASS || ''),
-    from: String(config.smtpFrom || process.env.SMTP_FROM || process.env.NUXT_SMTP_FROM || ''),
-  })
+  const smtp = resolveSmtpConfigFromRuntime(config)
   const smtpConfigured = isSmtpConfigured(smtp)
   const readiness = productionReadiness({
     supabaseConfigured: isSupabaseConfigured(),
@@ -229,8 +225,8 @@ export async function getAdminSystemHealth(client: Client): Promise<SystemHealth
     configured: smtpConfigured,
     fromConfigured: Boolean(smtp.from?.trim()),
     detail: smtpConfigured
-      ? 'Gmail SMTP is configured.'
-      : 'SMTP user, password, or from-address is missing.',
+      ? 'Resend SMTP is configured.'
+      : 'Resend API key (or SMTP password) or from-address is missing.',
   }
 
   const memory = process.memoryUsage()
@@ -276,7 +272,7 @@ export async function getAdminSystemHealth(client: Client): Promise<SystemHealth
     },
     {
       id: 'email',
-      label: 'Email (SMTP)',
+      label: 'Email (Resend SMTP)',
       status: email.status,
       detail: email.detail,
     },

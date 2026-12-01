@@ -7,6 +7,7 @@ Security is enforced in the database and on the server. Frontend route guards ar
 Never commit `.env`. Never send these values to the browser:
 
 - `SUPABASE_SERVICE_ROLE_KEY`
+- `RESEND_API_KEY`
 - `SMTP_PASS`
 - `PAYMENT_PROVIDER_KEY`
 - `PAYMENT_WEBHOOK_SECRET`
@@ -140,7 +141,7 @@ Phase 9 additions:
 - Receipt snapshots omit internal ids
 - Reminder sends require an admin session
 - A signed-in reader can email a receipt they can already open. The address is the one they submit. The same receipt is sent once to each address (`receipt.copy` plus that address)
-- `SMTP_PASS` stays on the server; missing SMTP credentials log a failed send and do not roll back the receipt
+- `RESEND_API_KEY` / `SMTP_PASS` stay on the server; missing Resend credentials log a failed send and do not roll back the receipt
 
 Phase 10 additions:
 
@@ -270,7 +271,7 @@ Private buckets for waivers, receipts, and customer documents. Catalog photos, p
 - Structured server logs with redacted secret-like keys
 - Audit log for admin actions: actor, action, entity, previous/new values, timestamp, IP when appropriate
 - Email sends recorded in `email_logs`
-- Signup confirmation links are generated on the server and emailed over Gmail SMTP. Tokens and `token_hash` values are never returned to the browser in the register or resend response.
+- Signup confirmation links are generated on the server and emailed over Resend SMTP. Tokens and `token_hash` values are never returned to the browser in the register or resend response.
 
 ## Search engines
 
@@ -296,4 +297,4 @@ Users see friendly messages. APIs return `{ message, code }` only. Stack traces 
 - [x] Storage policies reviewed (`product-images`, `payment-qr-images`, `maintenance-images`, and `addon-images` public read, `private-documents` owner/admin)
 - [x] Audit logging on admin mutations
 - [x] `npm audit` reviewed (`@nuxt/ui@3.3.7` reports GHSA-gj2h-2fpw-fhv9; do not use `UAuthForm`/`UForm` without an explicit POST method)
-- [x] Health readiness flags and production env warning; live Vercel/Supabase/Gmail SMTP values are still an operations step before go-live
+- [x] Health readiness flags and production env warning; live Vercel/Supabase/Resend SMTP values are still an operations step before go-live

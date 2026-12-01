@@ -65,11 +65,12 @@ export default defineNuxtConfig({
 
   runtimeConfig: {
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
-    smtpHost: process.env.SMTP_HOST || 'smtp.gmail.com',
-    smtpPort: process.env.SMTP_PORT || '587',
-    smtpUser: process.env.SMTP_USER || '',
-    smtpPass: process.env.SMTP_PASS || '',
-    smtpFrom: process.env.SMTP_FROM || '',
+    resendApiKey: process.env.RESEND_API_KEY || process.env.NUXT_RESEND_API_KEY || '',
+    smtpHost: process.env.SMTP_HOST || process.env.NUXT_SMTP_HOST || 'smtp.resend.com',
+    smtpPort: process.env.SMTP_PORT || process.env.NUXT_SMTP_PORT || '465',
+    smtpUser: process.env.SMTP_USER || process.env.NUXT_SMTP_USER || 'resend',
+    smtpPass: process.env.SMTP_PASS || process.env.NUXT_SMTP_PASS || '',
+    smtpFrom: process.env.SMTP_FROM || process.env.NUXT_SMTP_FROM || '',
     paymentProviderKey: process.env.PAYMENT_PROVIDER_KEY || '',
     paymentWebhookSecret: process.env.PAYMENT_WEBHOOK_SECRET || '',
     cronSecret: process.env.CRON_SECRET || process.env.NUXT_CRON_SECRET || '',
