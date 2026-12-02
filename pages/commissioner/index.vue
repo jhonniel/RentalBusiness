@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
 import { formatBusinessDateTime } from '~/utils/datetime'
+import { commissionerBookingUrl, commissionerShareToken } from '~/utils/commissioner-referral'
 
 definePageMeta({
   layout: 'commissioner',
@@ -12,8 +13,44 @@ useSiteMeta({
   path: '/commissioner',
 })
 
+const toast = useToast()
 const { formatMoney } = useCurrency()
+const { profile } = useAuth()
+const config = useRuntimeConfig()
 const { data, error, pending } = await useFetch<{ items: PublicRental[] }>('/api/commissioner/rentals')
+
+const bookingLink = computed(() => {
+  const person = profile.value
+  if (!person?.uuid) {
+    return ''
+  }
+  const origin = String(config.public.siteUrl || '').replace(/\/$/, '') || (import.meta.client ? window.location.origin : '')
+  return commissionerBookingUrl(origin, commissionerShareToken({
+    uuid: person.uuid,
+    referralCode: person.referralCode,
+  }))
+})
+
+async function copyBookingLink() {
+  if (!bookingLink.value) {
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(bookingLink.value)
+    toast.add({
+      title: 'Booking link copied',
+      description: 'Share it with customers. Bookings through this link assign your commission automatically.',
+      color: 'success',
+    })
+  }
+  catch {
+    toast.add({
+      title: 'Copy this booking link',
+      description: bookingLink.value,
+      color: 'warning',
+    })
+  }
+}
 
 function clientName(rental: PublicRental) {
   if (!rental.customer) {
@@ -37,9 +74,35 @@ function clientName(rental: PublicRental) {
           Equipment you booked for a client stays on the calendar until you or the shop cancels it. The shop still confirms the booking.
         </p>
       </div>
-      <UButton to="/commissioner/bookings/new">
-        New booking
-      </UButton>
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          v-if="bookingLink"
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-link"
+          @click="copyBookingLink"
+        >
+          Copy booking link
+        </UButton>
+        <UButton to="/commissioner/bookings/new">
+          New booking
+        </UButton>
+      </div>
+    </div>
+
+    <div
+      v-if="bookingLink"
+      class="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600"
+    >
+      <p class="font-medium text-stone-900">
+        Your customer booking link
+      </p>
+      <p class="mt-1 break-all font-mono text-xs text-stone-500">
+        {{ bookingLink }}
+      </p>
+      <p class="mt-2">
+        When a customer books through this link, the shop sees you as the commissioner for that booking. The shop can still change the assignment later.
+      </p>
     </div>
 
     <AdminNotice

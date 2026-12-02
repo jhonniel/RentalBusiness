@@ -54,6 +54,26 @@ const starRows = computed(() => {
   }))
 })
 
+const starChartRows = computed(() => [...starRows.value].reverse())
+
+const ratingQuality = computed(() => {
+  const score = summary.value?.averageRating
+  if (score == null) return null
+  if (score >= 4.5) return { label: 'Excellent', tone: 'text-amber-300' }
+  if (score >= 4) return { label: 'Strong', tone: 'text-emerald-300' }
+  if (score >= 3) return { label: 'Fair', tone: 'text-sky-300' }
+  return { label: 'Needs attention', tone: 'text-rose-300' }
+})
+
+const maxDeviceResponses = computed(() =>
+  Math.max(1, ...(summary.value?.devices.map(item => item.responses) ?? [1])),
+)
+
+function toggleStarFilter(star: number) {
+  const next = String(star)
+  rating.value = rating.value === next ? '' : next
+}
+
 const STATUS_LABELS: Record<AdminFeedbackListItem['status'], { label: string, class: string }> = {
   submitted: { label: 'Answered', class: 'bg-emerald-50 text-emerald-700' },
   sent: { label: 'Waiting', class: 'bg-sky-50 text-sky-700' },
@@ -94,116 +114,214 @@ function groups(item: AdminFeedbackListItem) {
     <template v-else-if="data && summary">
       <AdminFeedbackReward compact />
 
-      <AdminBento>
-        <article class="col-span-2 flex min-w-0 flex-col justify-between gap-3 rounded-2xl bg-[#12201a] p-4 text-white sm:p-5">
-          <p class="text-[11px] font-medium uppercase tracking-wider text-white/60">
-            Average rating
-          </p>
-          <div class="flex flex-wrap items-center gap-3">
-            <p class="text-3xl font-semibold tabular-nums sm:text-4xl">
-              {{ summary.averageRating?.toFixed(1) ?? '—' }}
-            </p>
-            <FeedbackStarRating
-              :model-value="summary.averageRating ?? 0"
-              read-only
-              size="sm"
-              label="Average rating"
+      <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+        <div class="grid lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div class="relative isolate overflow-hidden bg-[#12201a] px-5 py-6 text-white sm:px-7 sm:py-8">
+            <div
+              class="pointer-events-none absolute -right-16 -top-20 size-56 rounded-full bg-amber-400/15 blur-3xl"
+              aria-hidden="true"
             />
+            <div
+              class="pointer-events-none absolute -bottom-24 left-1/4 size-48 rounded-full bg-emerald-400/10 blur-3xl"
+              aria-hidden="true"
+            />
+            <p class="relative text-[11px] font-medium uppercase tracking-[0.18em] text-white/55">
+              Average rating
+            </p>
+            <div class="relative mt-4 flex flex-wrap items-end gap-x-5 gap-y-3">
+              <p class="text-6xl font-semibold tabular-nums tracking-tight sm:text-7xl">
+                {{ summary.averageRating?.toFixed(1) ?? '—' }}
+              </p>
+              <div class="mb-1.5 space-y-2">
+                <FeedbackStarRating
+                  :model-value="summary.averageRating ?? 0"
+                  read-only
+                  size="md"
+                  label="Average rating"
+                />
+                <p
+                  v-if="ratingQuality"
+                  class="text-sm font-medium"
+                  :class="ratingQuality.tone"
+                >
+                  {{ ratingQuality.label }}
+                </p>
+              </div>
+            </div>
+            <p class="relative mt-5 max-w-sm text-sm text-white/55">
+              From {{ summary.responses }} answered review{{ summary.responses === 1 ? '' : 's' }}.
+              {{ summary.waiting ? `${summary.waiting} still waiting.` : 'Inbox is clear.' }}
+            </p>
           </div>
-        </article>
-        <AdminStat
-          icon="i-lucide-message-square-heart"
-          label="Responses"
-          :value="String(summary.responses)"
-        />
-        <AdminStat
-          icon="i-lucide-hourglass"
-          label="Waiting for an answer"
-          :value="String(summary.waiting)"
-          :hint="summary.expired ? `${summary.expired} expired` : undefined"
-          :tone="summary.expired ? 'warn' : 'default'"
-        />
-        <AdminStat
-          icon="i-lucide-percent"
-          label="Response rate"
-          :value="summary.responseRate === null ? '—' : `${summary.responseRate}%`"
-        />
-      </AdminBento>
+
+          <div class="grid grid-cols-3 divide-x divide-stone-100 border-t border-stone-100 lg:border-t-0">
+            <div class="flex flex-col justify-between gap-3 px-4 py-5 sm:px-5 sm:py-6">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+                  Responses
+                </p>
+                <UIcon
+                  name="i-lucide-message-square-heart"
+                  class="size-4 text-stone-400"
+                />
+              </div>
+              <p class="text-3xl font-semibold tabular-nums tracking-tight text-stone-900 sm:text-4xl">
+                {{ summary.responses }}
+              </p>
+            </div>
+            <div class="flex flex-col justify-between gap-3 px-4 py-5 sm:px-5 sm:py-6">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+                  Waiting
+                </p>
+                <UIcon
+                  name="i-lucide-hourglass"
+                  class="size-4 text-stone-400"
+                />
+              </div>
+              <div>
+                <p class="text-3xl font-semibold tabular-nums tracking-tight text-stone-900 sm:text-4xl">
+                  {{ summary.waiting }}
+                </p>
+                <p
+                  v-if="summary.expired"
+                  class="mt-1 text-xs text-amber-700"
+                >
+                  {{ summary.expired }} expired
+                </p>
+              </div>
+            </div>
+            <div class="flex flex-col justify-between gap-3 px-4 py-5 sm:px-5 sm:py-6">
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+                  Rate
+                </p>
+                <UIcon
+                  name="i-lucide-percent"
+                  class="size-4 text-stone-400"
+                />
+              </div>
+              <p class="text-3xl font-semibold tabular-nums tracking-tight text-stone-900 sm:text-4xl">
+                {{ summary.responseRate === null ? '—' : `${summary.responseRate}%` }}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div class="grid gap-4 lg:grid-cols-2">
-        <section class="min-w-0 rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
-          <h3 class="text-sm font-medium text-stone-900">
-            Ratings by device
-          </h3>
+        <section class="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <h3 class="text-sm font-semibold text-stone-900">
+                Ratings by device
+              </h3>
+              <p class="mt-1 text-xs text-stone-500">
+                Average score and how many reviews each kit collected.
+              </p>
+            </div>
+          </div>
           <p
             v-if="!summary.devices.length"
-            class="mt-3 text-sm text-stone-500"
+            class="mt-8 text-sm text-stone-500"
           >
             No ratings yet.
           </p>
           <ul
             v-else
-            class="mt-3 space-y-3"
+            class="mt-6 space-y-5"
           >
             <li
               v-for="item in summary.devices"
               :key="item.name"
+              class="group"
             >
-              <div class="flex items-center justify-between gap-3 text-sm">
-                <span class="min-w-0 truncate text-stone-700">{{ item.name }}</span>
-                <span class="flex shrink-0 items-center gap-2">
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="truncate text-sm font-medium text-stone-900">
+                    {{ item.name }}
+                  </p>
+                  <p class="mt-0.5 text-xs text-stone-500">
+                    {{ item.responses }} response{{ item.responses === 1 ? '' : 's' }}
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
                   <FeedbackStarRating
                     :model-value="item.averageRating"
                     read-only
                     size="sm"
                     :label="item.name"
                   />
-                  <span class="w-10 text-right font-medium tabular-nums text-stone-900">{{ item.averageRating.toFixed(1) }}</span>
-                </span>
+                  <span class="min-w-8 text-right text-lg font-semibold tabular-nums text-stone-900">
+                    {{ item.averageRating.toFixed(1) }}
+                  </span>
+                </div>
               </div>
-              <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-stone-100">
+              <div class="mt-2.5 grid grid-cols-[1fr_auto] items-center gap-3">
+                <div class="h-2 overflow-hidden rounded-full bg-stone-100">
+                  <div
+                    class="h-full rounded-full bg-gradient-to-r from-amber-300 to-amber-500 transition-[width] duration-700 ease-out"
+                    :style="{ width: `${(item.averageRating / 5) * 100}%` }"
+                  />
+                </div>
                 <div
-                  class="h-full rounded-full bg-amber-400 transition-[width] duration-700"
-                  :style="{ width: `${(item.averageRating / 5) * 100}%` }"
-                />
+                  class="h-1.5 w-16 overflow-hidden rounded-full bg-stone-100"
+                  :title="`${item.responses} responses`"
+                >
+                  <div
+                    class="h-full rounded-full bg-stone-300 transition-[width] duration-700 ease-out"
+                    :style="{ width: `${(item.responses / maxDeviceResponses) * 100}%` }"
+                  />
+                </div>
               </div>
-              <p class="mt-1 text-xs text-stone-500">
-                {{ item.responses }} response{{ item.responses === 1 ? '' : 's' }}
-              </p>
             </li>
           </ul>
         </section>
 
-        <section class="min-w-0 rounded-xl border border-stone-200 bg-white p-4 sm:p-5">
-          <h3 class="text-sm font-medium text-stone-900">
-            Star breakdown
-          </h3>
-          <ul class="mt-3 space-y-2">
-            <li
-              v-for="row in starRows"
+        <section class="min-w-0 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
+          <div>
+            <h3 class="text-sm font-semibold text-stone-900">
+              Star breakdown
+            </h3>
+            <p class="mt-1 text-xs text-stone-500">
+              Based on each customer's average. Tap a bar to filter the list.
+            </p>
+          </div>
+
+          <div class="mt-6 flex h-40 items-end gap-2 sm:gap-3">
+            <button
+              v-for="row in starChartRows"
               :key="row.star"
-              class="flex items-center gap-3 text-sm"
+              type="button"
+              class="group flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-2 rounded-xl px-1 py-1 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              :class="rating === String(row.star) ? 'bg-amber-50' : 'hover:bg-stone-50'"
+              :aria-pressed="rating === String(row.star)"
+              :aria-label="`Filter ${row.star} star reviews`"
+              @click="toggleStarFilter(row.star)"
             >
-              <button
-                type="button"
-                class="w-14 shrink-0 text-left text-stone-600 hover:text-stone-900"
-                :class="rating === String(row.star) ? 'font-semibold text-stone-900' : ''"
-                @click="rating = rating === String(row.star) ? '' : String(row.star)"
+              <span
+                class="text-xs font-medium tabular-nums"
+                :class="row.count ? 'text-stone-700' : 'text-stone-400'"
               >
-                {{ row.star }} star{{ row.star === 1 ? '' : 's' }}
-              </button>
-              <div class="h-2 flex-1 overflow-hidden rounded-full bg-stone-100">
+                {{ row.count }}
+              </span>
+              <div class="relative flex w-full flex-1 items-end justify-center">
                 <div
-                  class="h-full rounded-full bg-amber-400 transition-[width] duration-700"
-                  :style="{ width: `${row.percent}%` }"
+                  class="w-full max-w-10 rounded-t-lg transition-[height,background-color] duration-700 ease-out sm:max-w-12"
+                  :class="row.count
+                    ? (rating === String(row.star) ? 'bg-amber-500' : 'bg-amber-400 group-hover:bg-amber-500')
+                    : 'bg-stone-100'"
+                  :style="{ height: row.count ? `${Math.max(12, row.percent)}%` : '8%' }"
                 />
               </div>
-              <span class="w-8 shrink-0 text-right tabular-nums text-stone-600">{{ row.count }}</span>
-            </li>
-          </ul>
-          <p class="mt-3 text-xs text-stone-500">
-            Based on each customer's average. Tap a row to filter.
-          </p>
+              <span
+                class="text-[11px] font-medium uppercase tracking-wide"
+                :class="rating === String(row.star) ? 'text-amber-800' : 'text-stone-500'"
+              >
+                {{ row.star }}★
+              </span>
+            </button>
+          </div>
         </section>
       </div>
 

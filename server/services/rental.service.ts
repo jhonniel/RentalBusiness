@@ -265,8 +265,8 @@ export async function createRental(
   }
 
   try {
-    const { applyLinkedCommissioner } = await import('./commissioner.service')
-    await applyLinkedCommissioner(getSupabaseAdminClient(), {
+    const { applyBookingCommissioner } = await import('./commissioner.service')
+    await applyBookingCommissioner(getSupabaseAdminClient(), {
       id: created.id,
       uuid: created.uuid,
       code: created.code,
@@ -278,10 +278,12 @@ export async function createRental(
       endsOn: quote.endsOn,
       quantity: quote.quantity,
       hours: quote.hours,
+    }, {
+      referralCommissionerUuid: input.commissionerUuid || null,
     })
   }
   catch (error) {
-    logger.warn('Linked commissioner was not applied to a new booking', {
+    logger.warn('Commissioner was not applied to a new booking', {
       rentalCode: created.code,
       error: error instanceof Error ? error.message : String(error),
     })

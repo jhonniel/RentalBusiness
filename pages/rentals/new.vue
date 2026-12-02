@@ -7,6 +7,11 @@ import { createRentalSchema } from '~/utils/rental-validation'
 import { DEFAULT_PICKUP_TIME, MAX_RENTAL_HOURS, MIN_RENTAL_HOURS, defaultRentalReturnOn, formatRentalReturnLabel, resolveHourlyRentalWindow, resolveRentalWindow } from '~/utils/rental-window'
 import { hourlyDiscountNote } from '~/utils/pricing'
 import { productVisual, resolvedProductImage } from '~/utils/storefront'
+import {
+  COMMISSIONER_REFERRAL_QUERY,
+  rememberCommissionerReferral,
+  resolveCommissionerReferral,
+} from '~/utils/commissioner-referral'
 
 definePageMeta({
   layout: 'account',
@@ -29,6 +34,11 @@ function queryHours(value: unknown) {
   return parsed >= MIN_RENTAL_HOURS && parsed <= MAX_RENTAL_HOURS ? parsed : null
 }
 
+const referralCommissionerUuid = resolveCommissionerReferral(route.query[COMMISSIONER_REFERRAL_QUERY])
+if (referralCommissionerUuid) {
+  rememberCommissionerReferral(referralCommissionerUuid)
+}
+
 const form = reactive({
   productSlug: typeof route.query.product === 'string' ? route.query.product : '',
   startsOn: typeof route.query.startsOn === 'string' ? route.query.startsOn : today,
@@ -42,6 +52,7 @@ const form = reactive({
   lastName: '',
   phone: '',
   notes: '',
+  commissionerUuid: referralCommissionerUuid || undefined,
 })
 const showQuantity = form.quantity > 1
 if (form.endsOn <= form.startsOn) {
@@ -197,11 +208,13 @@ async function onSubmit() {
   formError.value = ''
   errors.value = {}
 
+  const commissionerUuid = resolveCommissionerReferral(form.commissionerUuid) || undefined
   const parsed = createRentalSchema.safeParse({
     ...form,
     endsOn: rentalWindow.value.endsOn || form.endsOn,
     hours: hourlyBooking.value ? form.hours : undefined,
     addons: addonSelections.value,
+    commissionerUuid,
     status: 'draft',
   })
 

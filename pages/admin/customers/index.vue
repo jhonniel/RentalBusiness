@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminCustomer, AdminCustomerListResponse, AdminSystemUser } from '~/types/notification'
+import { commissionerBookingUrl, commissionerShareToken } from '~/utils/commissioner-referral'
 import { formatBusinessDate } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
 
@@ -55,6 +56,30 @@ function displayName(person: { firstName: string, lastName: string, email?: stri
 
 const deleteUuid = ref<string | null>(null)
 const deleting = ref(false)
+const config = useRuntimeConfig()
+const siteOrigin = computed(() => String(config.public.siteUrl || '').replace(/\/$/, '') || (import.meta.client ? window.location.origin : 'http://localhost:3000'))
+
+async function copyCommissionerBookingLink(person: AdminSystemUser) {
+  const url = commissionerBookingUrl(siteOrigin.value, commissionerShareToken({
+    uuid: person.uuid,
+    referralCode: person.referralCode,
+  }))
+  try {
+    await navigator.clipboard.writeText(url)
+    toast.add({
+      title: `Booking link copied for ${displayName(person)}`,
+      description: 'Customers who book through this link assign commission automatically.',
+      color: 'success',
+    })
+  }
+  catch {
+    toast.add({
+      title: 'Copy this booking link',
+      description: url,
+      color: 'warning',
+    })
+  }
+}
 
 async function deleteAccount(person: { uuid: string, firstName: string, lastName: string }) {
   deleting.value = true
@@ -277,6 +302,15 @@ async function promote(customer: AdminCustomer) {
               <p class="text-sm text-stone-600">
                 Commissioner
               </p>
+              <UButton
+                size="sm"
+                color="neutral"
+                variant="soft"
+                icon="i-lucide-link"
+                @click="copyCommissionerBookingLink(user)"
+              >
+                Copy booking link
+              </UButton>
               <AdminDeleteAccount
                 :open="deleteUuid === user.uuid"
                 :loading="deleting"

@@ -60,6 +60,63 @@ export async function listLinkedCommissioners(client: Client, customerUuids: str
   return { linked, available: true }
 }
 
+/** Count active customers permanently linked to each commissioner (by commissioner uuid). */
+export async function countLinkedCustomersByCommissioner(client: Client) {
+  const counts = new Map<string, number>()
+  const query = (activeOnly: boolean) => {
+    let builder = profiles(client)
+      .select('assigned_commissioner_id')
+      .eq('role', 'customer')
+      .not('assigned_commissioner_id', 'is', null)
+    if (activeOnly) {
+      builder = builder.is('deleted_at', null)
+    }
+    return builder
+  }
+
+  let { data, error } = await query(true)
+  if (error && /deleted_at/.test(error.message || '')) {
+    ({ data, error } = await query(false))
+  }
+
+  if (error) {
+    if (isMissingColumn(error)) {
+      return { counts, available: false }
+    }
+    throw new AppError('We could not load linked customers.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  const rows = (data ?? []) as Array<{ assigned_commissioner_id: number | null }>
+  const byId = new Map<number, number>()
+  for (const row of rows) {
+    const id = row.assigned_commissioner_id
+    if (!id) {
+      continue
+    }
+    byId.set(id, (byId.get(id) ?? 0) + 1)
+  }
+
+  const ids = [...byId.keys()]
+  if (!ids.length) {
+    return { counts, available: true }
+  }
+
+  const { data: people, error: peopleError } = await profiles(client)
+    .select('id, uuid')
+    .in('id', ids)
+    .eq('role', 'commissioner')
+
+  if (peopleError) {
+    throw new AppError('We could not load linked customers.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: peopleError })
+  }
+
+  for (const person of (people ?? []) as Array<{ id: number, uuid: string }>) {
+    counts.set(person.uuid, byId.get(person.id) ?? 0)
+  }
+
+  return { counts, available: true }
+}
+
 export async function findLinkedCommissionerUuid(client: Client, customerProfileId: number) {
   const { data, error } = await profiles(client)
     .select('assigned_commissioner_id')

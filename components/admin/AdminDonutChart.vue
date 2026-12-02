@@ -8,9 +8,11 @@ const props = withDefaults(defineProps<{
   points: DonutPoint[]
   totalLabel?: string
   colors?: Record<string, string>
+  format?: (value: number) => string
 }>(), {
   totalLabel: 'Total',
   colors: () => ({}),
+  format: (value: number) => String(value),
 })
 
 const PALETTE = ['#1e3a8a', '#0f766e', '#d97706', '#7c3aed', '#db2777', '#0284c7', '#65a30d', '#dc2626', '#57534e']
@@ -102,7 +104,7 @@ function select(label: string) {
         />
       </svg>
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="text-2xl font-semibold tabular-nums text-stone-900"><AdminCount :value="String(focused ? focused.value : total)" /></span>
+        <span class="text-2xl font-semibold tabular-nums text-stone-900"><AdminCount :value="format(focused ? focused.value : total)" /></span>
         <span class="max-w-[5.5rem] truncate text-[11px] capitalize text-stone-500">{{ focused ? `${focused.name} · ${focused.percent}%` : totalLabel }}</span>
       </div>
     </div>
@@ -126,7 +128,7 @@ function select(label: string) {
             :style="{ backgroundColor: segment.color }"
           />
           <span class="min-w-0 flex-1 truncate capitalize text-stone-600">{{ segment.name }}</span>
-          <span class="tabular-nums text-stone-900">{{ segment.value }}</span>
+          <span class="tabular-nums text-stone-900">{{ format(segment.value) }}</span>
           <span class="w-9 text-right tabular-nums text-stone-400">{{ segment.percent }}%</span>
         </button>
       </li>

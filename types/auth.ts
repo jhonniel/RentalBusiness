@@ -13,6 +13,8 @@ export interface PublicProfile {
   termsVersion: string | null
   termsAcceptedAt: string | null
   marketingOptIn: boolean
+  /** Short public booking code for commissioners (`/c/{code}`). */
+  referralCode?: string | null
 }
 
 export interface ProfileRow {
@@ -28,4 +30,5 @@ export interface ProfileRow {
   terms_version?: string | null
   terms_accepted_at?: string | null
   marketing_opt_in?: boolean
+  referral_code?: string | null
 }

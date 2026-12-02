@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionStillToRecord, isCommissionEarned, summarizeCommissions } from '../../utils/commission'
+import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionStillToRecord, isCommissionEarned, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
 
 describe('commission', () => {
   it('uses the equipment daily rate for each rented day and unit', () => {
@@ -52,5 +52,37 @@ describe('commission', () => {
     expect(summary.map(person => person.firstName)).toEqual(['Ben', 'Ana'])
     expect(summary[0]).toMatchObject({ unclaimedAmount: 600, collectedAmount: 0, unclaimedCount: 2 })
     expect(summary[1]).toMatchObject({ unclaimedAmount: 200, collectedAmount: 300, unclaimedCount: 1 })
+  })
+
+  it('ranks commissioners by commission amount and linked customers', () => {
+    const base = {
+      earnedOn: '2026-10-15',
+      collectedAt: null as string | null,
+      rental: { uuid: 'r', code: 'JRY-20261015-00026', pickupAt: null, returnAt: null, equipment: 'Starlink Mini' },
+    }
+    const ana = { uuid: '11111111-1111-4111-8111-111111111111', firstName: 'Ana', lastName: 'Reyes' }
+    const ben = { uuid: '22222222-2222-4222-8222-222222222222', firstName: 'Ben', lastName: 'Cruz' }
+    const cam = { uuid: '33333333-3333-4333-8333-333333333333', firstName: 'Cam', lastName: 'Diaz' }
+    const ranks = buildCommissionerRankings(
+      [ana, ben, cam],
+      [
+        { ...base, uuid: 'a', amount: 200, status: 'unclaimed', commissioner: ana },
+        { ...base, uuid: 'b', amount: 300, status: 'collected', commissioner: ana },
+        { ...base, uuid: 'c', amount: 100, status: 'unclaimed', commissioner: ben },
+      ],
+      new Map([
+        [ana.uuid, 1],
+        [ben.uuid, 4],
+        [cam.uuid, 2],
+      ]),
+    )
+
+    expect(ranks.map(person => person.firstName)).toEqual(['Ana', 'Ben', 'Cam'])
+    expect(ranks[0]).toMatchObject({ commissionAmount: 500, bookings: 2, linkedCustomers: 1 })
+    expect(ranks[1]).toMatchObject({ commissionAmount: 100, bookings: 1, linkedCustomers: 4 })
+    expect(ranks[2]).toMatchObject({ commissionAmount: 0, bookings: 0, linkedCustomers: 2 })
+
+    expect(sortCommissionerRanksByLinkedCustomers(ranks).map(person => person.firstName))
+      .toEqual(['Ben', 'Cam', 'Ana'])
   })
 })

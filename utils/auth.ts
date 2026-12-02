@@ -189,6 +189,7 @@ export function toPublicProfile(
     termsVersion: row.terms_version ?? null,
     termsAcceptedAt: row.terms_accepted_at ?? null,
     marketingOptIn: Boolean(row.marketing_opt_in),
+    referralCode: row.referral_code ?? null,
   }
 }
 

@@ -504,6 +504,10 @@ describe('commissioner role', () => {
     resolve(process.cwd(), 'supabase/migrations/20261013010000_commissioner_role.sql'),
     'utf8',
   )
+  const commissionerReferralCode = readFileSync(
+    resolve(process.cwd(), 'supabase/migrations/20261202100000_commissioner_referral_code.sql'),
+    'utf8',
+  )
 
   it('adds a commissioner role, a daily equipment commission, and a commission expense', () => {
     expect(commissionerRole).toContain("role in ('admin', 'customer', 'commissioner')")
@@ -513,6 +517,14 @@ describe('commissioner role', () => {
     expect(commissionerRole).toContain('promote_profile_to_commissioner')
     expect(commissionerRole).toContain('grant execute on function public.promote_profile_to_commissioner(uuid) to service_role')
     expect(commissionerRole).toContain('only a customer can become a commissioner')
+  })
+
+  it('adds short referral codes for commissioner booking links', () => {
+    expect(commissionerReferralCode).toContain('add column if not exists referral_code text')
+    expect(commissionerReferralCode).toContain('generate_commissioner_referral_code')
+    expect(commissionerReferralCode).toContain('allocate_commissioner_referral_code')
+    expect(commissionerReferralCode).toContain('profiles_referral_code_uidx')
+    expect(commissionerReferralCode).toContain('coalesce(referral_code, next_code)')
   })
 })
 

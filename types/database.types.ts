@@ -61,6 +61,7 @@ export interface Database {
           terms_accepted_at: string | null
           marketing_opt_in: boolean
           marketing_opted_at: string | null
+          referral_code: string | null
           deleted_at: string | null
           deleted_by: number | null
           created_at: string
@@ -79,6 +80,7 @@ export interface Database {
           terms_accepted_at?: string | null
           marketing_opt_in?: boolean
           marketing_opted_at?: string | null
+          referral_code?: string | null
         }
         Update: {
           first_name?: string
@@ -90,6 +92,7 @@ export interface Database {
           terms_accepted_at?: string | null
           marketing_opt_in?: boolean
           marketing_opted_at?: string | null
+          referral_code?: string | null
           deleted_at?: string | null
           deleted_by?: number | null
           updated_at?: string

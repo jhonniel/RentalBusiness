@@ -40,4 +40,6 @@ export interface AdminSystemUser {
   lastName: string
   email: string | null
   createdAt: string
+  /** Short public booking code for commissioners (`/c/{code}`). */
+  referralCode?: string | null
 }

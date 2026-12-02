@@ -65,6 +65,8 @@ export const createRentalSchema = addWindowChecks(z.object({
   firstName: z.string().trim().min(1, 'First name is required.').max(80),
   lastName: z.string().trim().min(1, 'Last name is required.').max(80),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
+  /** Optional referral from a commissioner share link (`/c/{uuid}` or `?commissioner=`). */
+  commissionerUuid: z.string().uuid().optional(),
   status: z.enum(['draft', 'pending']).default('draft'),
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',

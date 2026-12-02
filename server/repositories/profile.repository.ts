@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ProfileRow } from '../../types/auth'
 import type { Database } from '../../types/database.types'
+import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 
 type TypedClient = SupabaseClient<Database>
@@ -202,11 +203,58 @@ export async function listAdminProfiles(client: TypedClient) {
   return data ?? []
 }
 
+export async function findActiveCommissionerByReferralToken(client: TypedClient, token: string) {
+  const value = token.trim()
+  if (!value) {
+    return null
+  }
+
+  let builder = client
+    .from('profiles')
+    .select('id, uuid, role, first_name, last_name, referral_code, deleted_at')
+    .eq('role', 'commissioner')
+    .is('deleted_at', null)
+
+  if (isUuid(value)) {
+    builder = builder.eq('uuid', value)
+  }
+  else {
+    builder = builder.eq('referral_code', value.toLowerCase())
+  }
+
+  const { data, error } = await builder.maybeSingle()
+
+  if (error) {
+    if (isMissingReferralCodeColumn(error)) {
+      throw new AppError(
+        'Paste the commissioner referral code SQL in Supabase before using booking links.',
+        409,
+        ERROR_CODES.CONFLICT,
+        { cause: error },
+      )
+    }
+    throw new AppError(
+      'We could not load that commissioner link.',
+      500,
+      ERROR_CODES.INTERNAL_ERROR,
+      { cause: error },
+    )
+  }
+
+  return data
+}
+
+export function isMissingReferralCodeColumn(error: { code?: string, message?: string } | null) {
+  return Boolean(error && (error.code === '42703' || error.code === 'PGRST204') && /referral_code/.test(error.message || ''))
+}
+
 export async function listCommissionerProfiles(client: TypedClient) {
-  const query = (activeOnly: boolean) => {
+  const query = (activeOnly: boolean, withReferralCode: boolean) => {
     let builder = client
       .from('profiles')
-      .select('uuid, user_id, first_name, last_name, created_at')
+      .select(withReferralCode
+        ? 'uuid, user_id, first_name, last_name, referral_code, created_at'
+        : 'uuid, user_id, first_name, last_name, created_at')
       .eq('role', 'commissioner')
       .order('created_at', { ascending: true })
     if (activeOnly) {
@@ -214,9 +262,15 @@ export async function listCommissionerProfiles(client: TypedClient) {
     }
     return builder
   }
-  let { data, error } = await query(true)
+  let { data, error } = await query(true, true)
+  if (isMissingReferralCodeColumn(error)) {
+    ({ data, error } = await query(true, false))
+  }
   if (isMissingDeletedColumn(error)) {
-    ({ data, error } = await query(false))
+    ({ data, error } = await query(false, true))
+    if (isMissingReferralCodeColumn(error)) {
+      ({ data, error } = await query(false, false))
+    }
   }
 
   if (error) {
@@ -265,11 +319,22 @@ export async function findProfileByUserId(
   client: TypedClient,
   userId: string,
 ): Promise<ProfileRow | null> {
-  const { data, error } = await client
+  const selectWithReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in, referral_code'
+  const selectWithoutReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in'
+
+  let { data, error } = await client
     .from('profiles')
-    .select('uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in')
+    .select(selectWithReferral)
     .eq('user_id', userId)
     .maybeSingle()
+
+  if (isMissingReferralCodeColumn(error)) {
+    ({ data, error } = await client
+      .from('profiles')
+      .select(selectWithoutReferral)
+      .eq('user_id', userId)
+      .maybeSingle())
+  }
 
   if (error) {
     throw new AppError(
@@ -319,12 +384,24 @@ export async function updateOwnProfile(
     values.terms_accepted_at = input.termsAcceptedAt ?? new Date().toISOString()
   }
 
-  const { data, error } = await client
+  const selectWithReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in, referral_code'
+  const selectWithoutReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in'
+
+  let { data, error } = await client
     .from('profiles')
     .update(values)
     .eq('user_id', userId)
-    .select('uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in')
+    .select(selectWithReferral)
     .single()
+
+  if (isMissingReferralCodeColumn(error)) {
+    ({ data, error } = await client
+      .from('profiles')
+      .update(values)
+      .eq('user_id', userId)
+      .select(selectWithoutReferral)
+      .single())
+  }
 
   if (error || !data) {
     throw new AppError(

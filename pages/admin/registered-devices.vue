@@ -48,7 +48,23 @@ const ready = computed(() => data.value?.ready ?? false)
 const items = computed(() => data.value?.items ?? [])
 const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 20)))
 const assignedCount = computed(() => items.value.filter(item => item.assignment).length)
-const mostUsed = computed(() => items.value.reduce((max, item) => Math.max(max, item.usageCount), 0))
+const mostRented = computed(() => data.value?.mostRented ?? [])
+const mostUsed = computed(() => mostRented.value[0]?.rentals
+  ?? items.value.reduce((max, item) => Math.max(max, item.usageCount), 0))
+const mostUsedHint = computed(() => {
+  const top = mostRented.value[0]
+  if (top) {
+    return top.label
+  }
+  return 'Lifetime assignments'
+})
+const mostRentedBars = computed(() => mostRented.value.map(row => ({
+  key: row.uuid,
+  label: row.label,
+  value: row.rentals,
+  hint: row.productName,
+})))
+const formatCount = (value: number) => String(value)
 
 watch([search, status, productUuid], () => {
   page.value = 1
@@ -341,7 +357,7 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
           icon="i-lucide-repeat"
           label="Most used"
           :value="String(mostUsed)"
-          hint="Lifetime assignments on this page"
+          :hint="mostUsedHint"
         />
         <AdminStat
           icon="i-lucide-boxes"
@@ -351,6 +367,32 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
           tone="accent"
         />
       </AdminBento>
+
+      <section
+        v-if="ready"
+        class="rounded-xl border border-stone-200 bg-white p-5"
+      >
+        <div class="mb-4">
+          <h3 class="text-sm font-medium text-stone-900">
+            Most rented devices
+          </h3>
+          <p class="mt-1 text-xs text-stone-500">
+            Lifetime assignments per registered unit. Tap a bar to highlight it.
+          </p>
+        </div>
+        <AdminBarChart
+          v-if="mostRentedBars.length"
+          :points="mostRentedBars"
+          total-label="Assignments"
+          :format="formatCount"
+        />
+        <p
+          v-else
+          class="text-sm text-stone-500"
+        >
+          Assign devices to bookings and the ranking will show here.
+        </p>
+      </section>
 
       <AdminNotice
         v-if="data && !ready"

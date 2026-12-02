@@ -36,6 +36,7 @@ export const adminNavItems: NavItem[] = [
   { label: 'Expenses', to: '/admin/expenses', icon: 'i-lucide-wallet', enabled: true },
   { label: 'Recurring Expenses', to: '/admin/expenses/recurring', icon: 'i-lucide-repeat', enabled: true },
   { label: 'Reports', to: '/admin/reports', icon: 'i-lucide-bar-chart-3', enabled: true },
+  { label: 'Goal', to: '/admin/goal', icon: 'i-lucide-target', enabled: true },
   { label: 'Notifications', to: '/notifications', icon: 'i-lucide-bell', enabled: true },
   { label: 'Waivers', to: '/admin/waivers', icon: 'i-lucide-file-pen-line', enabled: true },
   { label: 'FAQs', to: '/admin/faqs', icon: 'i-lucide-circle-help', enabled: true },

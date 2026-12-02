@@ -313,6 +313,48 @@ export function toPublicRegisteredDevice(
   }
 }
 
+export interface DeviceRentalRankRow {
+  uuid: string
+  label: string | null
+  assetCode: string
+  productName: string
+}
+
+/** Lifetime assignment counts → top rented registered devices for charts. */
+export function rankMostRentedDevices(
+  rows: Array<DeviceRentalRankRow & { equipmentAssetId: number }>,
+  limit = 8,
+) {
+  const totals = new Map<number, {
+    uuid: string
+    label: string
+    productName: string
+    rentals: number
+  }>()
+
+  for (const row of rows) {
+    const current = totals.get(row.equipmentAssetId) ?? {
+      uuid: row.uuid,
+      label: (row.label || row.assetCode || row.productName).trim(),
+      productName: row.productName,
+      rentals: 0,
+    }
+    current.rentals += 1
+    totals.set(row.equipmentAssetId, current)
+  }
+
+  return [...totals.values()]
+    .filter(row => row.rentals > 0)
+    .sort((left, right) => {
+      const rentals = right.rentals - left.rentals
+      if (rentals !== 0) {
+        return rentals
+      }
+      return left.label.localeCompare(right.label)
+    })
+    .slice(0, limit)
+}
+
 export function toPublicDevicePage(
   row: RegisteredDeviceRow,
   assignment?: DeviceAssignmentRow | null,

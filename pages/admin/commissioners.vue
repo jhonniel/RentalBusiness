@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminCommission, AdminCommissionsResponse } from '~/types/commission'
+import { sortCommissionerRanksByLinkedCustomers } from '~/utils/commission'
 import { formatBusinessDate, formatBusinessDateTime } from '~/utils/datetime'
 
 definePageMeta({
@@ -24,6 +25,38 @@ const visibleUnclaimed = computed(() => (data.value?.unclaimed ?? []).filter(ite
 const visibleCollected = computed(() => (data.value?.collected ?? []).filter(item => !filter.value || item.commissioner.uuid === filter.value))
 const totalUnclaimed = computed(() => visibleUnclaimed.value.reduce((sum, item) => sum + item.amount, 0))
 const totalCollected = computed(() => visibleCollected.value.reduce((sum, item) => sum + item.amount, 0))
+
+const compactMoney = new Intl.NumberFormat('en-PH', {
+  style: 'currency',
+  currency: 'PHP',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+})
+const formatAxisMoney = (value: number) => compactMoney.format(value)
+const RANK_CHART_LIMIT = 10
+
+const commissionBars = computed(() => (data.value?.rankings ?? [])
+  .filter(rank => rank.commissionAmount > 0)
+  .slice(0, RANK_CHART_LIMIT)
+  .map(rank => ({
+    key: rank.uuid,
+    label: personName(rank),
+    value: rank.commissionAmount,
+    hint: `${rank.bookings} booking${rank.bookings === 1 ? '' : 's'}`,
+  })))
+
+const linkedCustomerBars = computed(() => sortCommissionerRanksByLinkedCustomers(data.value?.rankings ?? [])
+  .filter(rank => rank.linkedCustomers > 0)
+  .slice(0, RANK_CHART_LIMIT)
+  .map(rank => ({
+    key: rank.uuid,
+    label: personName(rank),
+    value: rank.linkedCustomers,
+    hint: `${rank.linkedCustomers} customer${rank.linkedCustomers === 1 ? '' : 's'} linked`,
+  })))
+
+const hiddenCommissionRanks = computed(() => Math.max(0, (data.value?.rankings ?? []).filter(rank => rank.commissionAmount > 0).length - RANK_CHART_LIMIT))
+const hiddenLinkedRanks = computed(() => Math.max(0, (data.value?.rankings ?? []).filter(rank => rank.linkedCustomers > 0).length - RANK_CHART_LIMIT))
 
 function personName(item: { firstName: string, lastName: string }) {
   return `${item.firstName} ${item.lastName}`.trim() || 'Commissioner'
@@ -104,9 +137,68 @@ async function collect(item: AdminCommission) {
       <AdminStat
         icon="i-lucide-users"
         label="Commissioners"
-        :value="String(data.summary.length)"
+        :value="String(data.rankings?.length ?? data.summary.length)"
         to="/admin/customers"
       />
+
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+        <div class="mb-4">
+          <h3 class="text-sm font-medium text-stone-900">
+            Ranking · booking commission
+          </h3>
+          <p class="mt-1 text-xs text-stone-500">
+            Highest total commission first (approved bookings and later).
+          </p>
+        </div>
+        <AdminBarChart
+          v-if="commissionBars.length"
+          :points="commissionBars"
+          total-label="Total commission"
+          :format="formatMoney"
+          :format-axis="formatAxisMoney"
+        />
+        <p
+          v-else
+          class="text-sm text-stone-500"
+        >
+          Rankings appear after a commissioner booking is approved.
+        </p>
+        <p
+          v-if="hiddenCommissionRanks"
+          class="mt-3 text-xs text-stone-500"
+        >
+          Top {{ RANK_CHART_LIMIT }} shown. {{ hiddenCommissionRanks }} more in the list below.
+        </p>
+      </section>
+
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+        <div class="mb-4">
+          <h3 class="text-sm font-medium text-stone-900">
+            Ranking · linked customers
+          </h3>
+          <p class="mt-1 text-xs text-stone-500">
+            Most customers permanently linked to that commissioner.
+          </p>
+        </div>
+        <AdminBarChart
+          v-if="linkedCustomerBars.length"
+          :points="linkedCustomerBars"
+          total-label="Linked customers"
+          :format="(value) => String(value)"
+        />
+        <p
+          v-else
+          class="text-sm text-stone-500"
+        >
+          Link customers on the Customers page to build this ranking.
+        </p>
+        <p
+          v-if="hiddenLinkedRanks"
+          class="mt-3 text-xs text-stone-500"
+        >
+          Top {{ RANK_CHART_LIMIT }} shown. {{ hiddenLinkedRanks }} more with linked customers.
+        </p>
+      </section>
 
       <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">

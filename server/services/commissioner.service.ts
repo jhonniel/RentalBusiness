@@ -15,7 +15,11 @@ import { calendarDateInZone } from '../../utils/datetime'
 import { rentalPeriodDays } from '../../utils/rental-window'
 import { findLinkedCommissionerUuid } from '../repositories/customer-commissioner.repository'
 import { findProductByUuid, listBookableProducts } from '../repositories/product.repository'
-import { findProfileKeyByUuid } from '../repositories/profile.repository'
+import {
+  findActiveCommissionerByReferralToken,
+  findProfileKeyByUuid,
+} from '../repositories/profile.repository'
+import { normalizeCommissionerReferralCode } from '../../utils/commissioner-referral'
 import {
   deleteRentalById,
   findRentalByCode,
@@ -143,6 +147,61 @@ export async function applyLinkedCommissioner(
     hours: booking.hours,
     quantity: booking.quantity,
   })
+}
+
+/** Resolve a public share token (`referral_code` or legacy uuid) to an active commissioner. */
+export async function resolveCommissionerReferralToken(client: Client, rawToken: string) {
+  const token = normalizeCommissionerReferralCode(rawToken)
+  if (!token) {
+    throw new AppError('Commissioner link not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const commissioner = await findActiveCommissionerByReferralToken(client, token)
+  if (!commissioner || commissioner.role !== 'commissioner') {
+    throw new AppError('Commissioner link not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  return {
+    uuid: commissioner.uuid,
+    referralCode: commissioner.referral_code || null,
+  }
+}
+
+/**
+ * Assigns commission on a new customer booking.
+ * Referral link (`commissionerUuid`) wins over a permanently linked customer commissioner.
+ * Admin can still reassign later via PATCH /api/admin/rentals/[id]/commissioner.
+ */
+export async function applyBookingCommissioner(
+  client: Client,
+  rental: { id: number, uuid: string, code: string, status: string },
+  customerProfileId: number,
+  booking: { productUuid: string, productName: string, startsOn: string, endsOn: string, quantity: number, hours?: number | null },
+  options?: { referralCommissionerUuid?: string | null },
+) {
+  const referral = String(options?.referralCommissionerUuid || '').trim()
+  if (referral) {
+    try {
+      return await syncAssignedCommission(client, rental, {
+        commissionerUuid: referral,
+        productUuid: booking.productUuid,
+        productName: booking.productName,
+        startsOn: booking.startsOn,
+        endsOn: booking.endsOn,
+        days: rentalPeriodDays(booking.startsOn, booking.endsOn),
+        hours: booking.hours,
+        quantity: booking.quantity,
+      })
+    }
+    catch (error) {
+      // Invalid or non-commissioner uuid — fall back to a profile link when present.
+      if (!(error instanceof AppError) || error.statusCode !== 422) {
+        throw error
+      }
+    }
+  }
+
+  return applyLinkedCommissioner(client, rental, customerProfileId, booking)
 }
 
 export async function syncAssignedCommission(

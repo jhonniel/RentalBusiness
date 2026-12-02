@@ -76,11 +76,36 @@ export async function listAnalyticsRentalItems(client: Client) {
     .select(`
       quantity,
       rental_requests ( status ),
-      products ( uuid, name, sku )
+      products ( uuid, slug, name, sku )
     `)
 
   if (error) {
     throw new AppError('We could not load product rentals.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+/** Open bookings that can still convert into month sales. */
+export async function listGoalPipelineRentals(client: Client) {
+  const { data, error } = await client
+    .from('rental_requests')
+    .select(`
+      id,
+      uuid,
+      code,
+      status,
+      total_amount,
+      deposit_amount,
+      starts_on,
+      payment_transactions ( amount, status, paid_at, created_at, metadata )
+    `)
+    .in('status', ['pending', 'awaiting_payment', 'paid'])
+    .order('created_at', { ascending: false })
+    .limit(80)
+
+  if (error) {
+    throw new AppError('We could not load the sales pipeline.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
   return data ?? []
@@ -99,6 +124,24 @@ export async function listAnalyticsCommissions(client: Client) {
 
   if (error) {
     throw new AppError('We could not load commissioner commissions.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+/** Rentals with a commissioner, for attributing MTD sales toward the goal. */
+export async function listGoalCommissionerRentals(client: Client) {
+  const { data, error } = await client
+    .from('rental_requests')
+    .select(`
+      id,
+      status,
+      commissioner:profiles!rental_requests_commissioner_id_fkey ( uuid, first_name, last_name )
+    `)
+    .not('commissioner_id', 'is', null)
+
+  if (error) {
+    throw new AppError('We could not load commissioner bookings.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
   return data ?? []

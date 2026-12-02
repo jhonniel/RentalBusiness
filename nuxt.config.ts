@@ -112,6 +112,7 @@ export default defineNuxtConfig({
     '/verify-email': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
     '/feedback/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/commissioner/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/c/**': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/reset-password': { ssr: false, headers: { 'x-robots-tag': 'noindex, nofollow' } },
   },
 

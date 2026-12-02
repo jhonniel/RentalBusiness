@@ -13,6 +13,7 @@ import {
   mergeBagContentsWithAddons,
   normalizeDevicePublicCode,
   parseBagContents,
+  rankMostRentedDevices,
   rentalCodeMatchesAssignment,
   resolveBagContents,
   toPublicDeviceLockedPreview,
@@ -219,5 +220,18 @@ describe('registered devices', () => {
       productName: 'Starlink Mini',
     })
     expect(JSON.stringify(preview)).not.toMatch(/4321|secretwifi|Dish/)
+  })
+
+  it('ranks most rented devices by lifetime assignments', () => {
+    const ranked = rankMostRentedDevices([
+      { equipmentAssetId: 1, uuid: 'a', label: 'Bag A', assetCode: 'A-1', productName: 'Starlink Mini' },
+      { equipmentAssetId: 1, uuid: 'a', label: 'Bag A', assetCode: 'A-1', productName: 'Starlink Mini' },
+      { equipmentAssetId: 1, uuid: 'a', label: 'Bag A', assetCode: 'A-1', productName: 'Starlink Mini' },
+      { equipmentAssetId: 2, uuid: 'b', label: 'Bag B', assetCode: 'B-1', productName: 'Starlink Mini' },
+      { equipmentAssetId: 3, uuid: 'c', label: null, assetCode: 'C-1', productName: 'DJI Mini' },
+    ], 2)
+    expect(ranked).toHaveLength(2)
+    expect(ranked[0]).toMatchObject({ uuid: 'a', label: 'Bag A', rentals: 3 })
+    expect(ranked[1]).toMatchObject({ uuid: 'b', label: 'Bag B', rentals: 1 })
   })
 })

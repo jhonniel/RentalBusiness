@@ -1,4 +1,4 @@
-import type { AdminCommission, AdminCommissionerSummary } from '~/types/commission'
+import type { AdminCommission, AdminCommissionerRank, AdminCommissionerSummary } from '~/types/commission'
 import { rentalPeriodDays } from './rental-window'
 
 export const COMMISSIONER_RELEASE_STATUSES = ['draft', 'pending', 'awaiting_payment'] as const
@@ -74,5 +74,63 @@ export function summarizeCommissions(items: AdminCommission[]): AdminCommissione
     right.unclaimedAmount - left.unclaimedAmount
     || right.collectedAmount - left.collectedAmount
     || `${left.firstName} ${left.lastName}`.localeCompare(`${right.firstName} ${right.lastName}`)
+  ))
+}
+
+function personSortKey(person: { firstName: string, lastName: string }) {
+  return `${person.firstName} ${person.lastName}`.trim().toLowerCase()
+}
+
+/**
+ * Builds commissioner leaderboard rows from earned commissions and permanent customer links.
+ * Sorted by total commission amount (highest first); the UI can re-sort by linked customers.
+ */
+export function buildCommissionerRankings(
+  commissioners: Array<{ uuid: string, firstName: string, lastName: string }>,
+  items: AdminCommission[],
+  linkedCustomersByUuid: Map<string, number> | Record<string, number>,
+): AdminCommissionerRank[] {
+  const linked = linkedCustomersByUuid instanceof Map
+    ? linkedCustomersByUuid
+    : new Map(Object.entries(linkedCustomersByUuid))
+
+  const ranks = new Map<string, AdminCommissionerRank>()
+  for (const person of commissioners) {
+    ranks.set(person.uuid, {
+      uuid: person.uuid,
+      firstName: person.firstName,
+      lastName: person.lastName,
+      commissionAmount: 0,
+      bookings: 0,
+      linkedCustomers: linked.get(person.uuid) ?? 0,
+    })
+  }
+
+  for (const item of items) {
+    const current = ranks.get(item.commissioner.uuid) ?? {
+      uuid: item.commissioner.uuid,
+      firstName: item.commissioner.firstName,
+      lastName: item.commissioner.lastName,
+      commissionAmount: 0,
+      bookings: 0,
+      linkedCustomers: linked.get(item.commissioner.uuid) ?? 0,
+    }
+    current.commissionAmount = Math.round((current.commissionAmount + item.amount) * 100) / 100
+    current.bookings += 1
+    ranks.set(item.commissioner.uuid, current)
+  }
+
+  return [...ranks.values()].sort((left, right) => (
+    right.commissionAmount - left.commissionAmount
+    || right.linkedCustomers - left.linkedCustomers
+    || personSortKey(left).localeCompare(personSortKey(right))
+  ))
+}
+
+export function sortCommissionerRanksByLinkedCustomers(ranks: AdminCommissionerRank[]) {
+  return [...ranks].sort((left, right) => (
+    right.linkedCustomers - left.linkedCustomers
+    || right.commissionAmount - left.commissionAmount
+    || personSortKey(left).localeCompare(personSortKey(right))
   ))
 }

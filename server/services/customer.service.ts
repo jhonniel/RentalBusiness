@@ -98,6 +98,7 @@ export async function listAdminCommissioners(client: Client) {
     lastName: row.last_name,
     email: emails.get(row.user_id) || null,
     createdAt: row.created_at,
+    referralCode: 'referral_code' in row ? (row.referral_code as string | null) : null,
   }))
 }
 

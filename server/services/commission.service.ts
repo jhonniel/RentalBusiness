@@ -2,9 +2,11 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { AdminCommission, AdminCommissionsResponse } from '../../types/commission'
-import { canCollectCommission, isCommissionEarned, summarizeCommissions } from '../../utils/commission'
+import { buildCommissionerRankings, canCollectCommission, isCommissionEarned, summarizeCommissions } from '../../utils/commission'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { countLinkedCustomersByCommissioner } from '../repositories/customer-commissioner.repository'
+import { listCommissionerProfiles } from '../repositories/profile.repository'
 import { findCommissionExpense, listCommissionExpenses, updateExpenseByUuid } from '../repositories/expense.repository'
 
 type Client = SupabaseClient<Database>
@@ -17,7 +19,11 @@ function first<T>(value: T | T[] | null | undefined): T | null {
 }
 
 export async function listAdminCommissions(client: Client): Promise<AdminCommissionsResponse> {
-  const rows = await listCommissionExpenses(client)
+  const [rows, commissioners, linked] = await Promise.all([
+    listCommissionExpenses(client),
+    listCommissionerProfiles(client),
+    countLinkedCustomersByCommissioner(client).catch(() => ({ counts: new Map<string, number>(), available: false })),
+  ])
   const items: AdminCommission[] = rows.flatMap((row) => {
     const rental = first(row.rental)
     const commissioner = first(rental?.commissioner)
@@ -25,8 +31,8 @@ export async function listAdminCommissions(client: Client): Promise<AdminCommiss
       return []
     }
 
-    const items = Array.isArray(rental.rental_items) ? rental.rental_items : []
-    const equipment = items
+    const rentalItems = Array.isArray(rental.rental_items) ? rental.rental_items : []
+    const equipment = rentalItems
       .map(item => first(item.products)?.name)
       .filter((name): name is string => Boolean(name))
       .join(', ')
@@ -52,10 +58,21 @@ export async function listAdminCommissions(client: Client): Promise<AdminCommiss
     }]
   })
 
+  const rankings = buildCommissionerRankings(
+    commissioners.map(person => ({
+      uuid: person.uuid,
+      firstName: person.first_name,
+      lastName: person.last_name,
+    })),
+    items,
+    linked.counts,
+  )
+
   return {
     summary: summarizeCommissions(items),
     unclaimed: items.filter(item => item.status === 'unclaimed'),
     collected: items.filter(item => item.status === 'collected'),
+    rankings,
   }
 }
 

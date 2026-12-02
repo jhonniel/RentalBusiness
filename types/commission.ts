@@ -29,8 +29,19 @@ export interface AdminCommissionerSummary {
   unclaimedCount: number
 }
 
+/** Ranking row for commissioner leaderboards (commission amount and linked customers). */
+export interface AdminCommissionerRank {
+  uuid: string
+  firstName: string
+  lastName: string
+  commissionAmount: number
+  bookings: number
+  linkedCustomers: number
+}
+
 export interface AdminCommissionsResponse {
   summary: AdminCommissionerSummary[]
   unclaimed: AdminCommission[]
   collected: AdminCommission[]
+  rankings: AdminCommissionerRank[]
 }

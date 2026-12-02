@@ -214,6 +214,59 @@ export async function countAssignmentsByAssetIds(client: Client, assetIds: numbe
   return counts
 }
 
+/** Assignment rows with device identity for most-rented ranking. */
+export async function listAssignmentDeviceRanks(client: Client) {
+  const { data, error } = await client
+    .from('rental_asset_assignments')
+    .select(`
+      equipment_asset_id,
+      equipment_assets (
+        uuid,
+        label,
+        asset_code,
+        products ( name )
+      )
+    `)
+
+  if (isRegisteredDevicesReadyError(error)) {
+    return [] as Array<{
+      equipmentAssetId: number
+      uuid: string
+      label: string | null
+      assetCode: string
+      productName: string
+    }>
+  }
+  if (error) {
+    throw new AppError('We could not load device rental ranks.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return (data ?? []).flatMap((row) => {
+    const assetRaw = (row as {
+      equipment_asset_id: number
+      equipment_assets: unknown
+    }).equipment_assets
+    const asset = (Array.isArray(assetRaw) ? assetRaw[0] : assetRaw) as {
+      uuid?: string
+      label?: string | null
+      asset_code?: string
+      products?: { name?: string } | Array<{ name?: string }> | null
+    } | null
+    if (!asset?.uuid) {
+      return []
+    }
+    const productRaw = asset.products
+    const product = Array.isArray(productRaw) ? productRaw[0] : productRaw
+    return [{
+      equipmentAssetId: Number((row as { equipment_asset_id: number }).equipment_asset_id),
+      uuid: asset.uuid,
+      label: asset.label ?? null,
+      assetCode: String(asset.asset_code || ''),
+      productName: String(product?.name || 'Device'),
+    }]
+  })
+}
+
 export async function listActiveAssignmentsForAssets(client: Client, assetIds: number[]) {
   if (!assetIds.length) {
     return [] as Array<DeviceAssignmentRow & { equipment_asset_id: number, rental_id: number }>

@@ -14,6 +14,7 @@ import {
   isDeviceAssignmentHolding,
   isDevicePublicCode,
   normalizeDevicePublicCode,
+  rankMostRentedDevices,
   rentalCodeMatchesAssignment,
   toPublicDeviceLockedPreview,
   toPublicDevicePage,
@@ -37,6 +38,7 @@ import {
   insertRegisteredDevice,
   listActiveAssignmentsForAssets,
   listActiveAssignmentsForRental,
+  listAssignmentDeviceRanks,
   listAssignmentsForRental,
   listBlockingAssignmentsWithRentals,
   listRegisteredDevices,
@@ -150,15 +152,22 @@ export async function getAdminRegisteredDevices(
       pageSize: query.pageSize,
       total: 0,
       ready: false,
+      mostRented: [],
     }
   }
 
+  const [items, rankRows] = await Promise.all([
+    mapDevices(client, rows),
+    listAssignmentDeviceRanks(client).catch(() => []),
+  ])
+
   return {
-    items: await mapDevices(client, rows),
+    items,
     page: query.page,
     pageSize: query.pageSize,
     total,
     ready: true,
+    mostRented: rankMostRentedDevices(rankRows, 8),
   }
 }
 

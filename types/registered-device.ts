@@ -33,12 +33,21 @@ export interface PublicRegisteredDevice {
   updatedAt: string | null
 }
 
+export interface AdminMostRentedDevice {
+  uuid: string
+  label: string
+  productName: string
+  rentals: number
+}
+
 export interface AdminRegisteredDeviceListResponse {
   items: PublicRegisteredDevice[]
   page: number
   pageSize: number
   total: number
   ready: boolean
+  /** Top registered units by lifetime assignment count. */
+  mostRented: AdminMostRentedDevice[]
 }
 
 /** Public QR scan before booking unlock — no bag pin, Wi‑Fi, or booking secrets. */

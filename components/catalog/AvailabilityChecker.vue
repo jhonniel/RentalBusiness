@@ -12,6 +12,7 @@ import {
   resolveHourlyRentalWindow,
   resolveRentalWindow,
 } from '~/utils/rental-window'
+import { withCommissionerReferralQuery } from '~/utils/commissioner-referral'
 
 const props = defineProps<{
   productUuid: string
@@ -85,7 +86,7 @@ watch([startsOn, endsOn, pickupTime, hours, billing], () => {
   formError.value = ''
 })
 
-const rentQuery = computed(() => ({
+const rentQuery = computed(() => withCommissionerReferralQuery({
   product: props.productSlug,
   startsOn: window.value.startsOn,
   endsOn: window.value.endsOn,
@@ -96,8 +97,13 @@ const rentQuery = computed(() => ({
 
 const rentTo = computed(() => {
   if (!isAuthenticated.value) {
-    const hoursQuery = hourly.value ? `&hours=${window.value.hours}` : ''
-    const next = `/rentals/new?product=${props.productSlug}&startsOn=${window.value.startsOn}&endsOn=${window.value.endsOn}&pickupTime=${encodeURIComponent(window.value.pickupTime)}&quantity=1${hoursQuery}`
+    const params = new URLSearchParams()
+    for (const [key, value] of Object.entries(rentQuery.value)) {
+      if (value !== undefined && value !== null && String(value).length) {
+        params.set(key, String(value))
+      }
+    }
+    const next = `/rentals/new?${params.toString()}`
     return { path: '/login', query: { redirect: next } }
   }
 
