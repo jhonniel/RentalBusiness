@@ -4,6 +4,7 @@ import { defineApiHandler } from '../../utils/api'
 import { assertRateLimit } from '../../utils/rate-limit'
 import { answerMaintenanceChat } from '../../services/maintenance-chat.service'
 
+/** Public chat. Optional signed-in session is read inside the service for draft booking handoff. */
 export default defineApiHandler(async (event) => {
   const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
   assertRateLimit(`maintenance-chat:${ip}`, 20, 60_000)

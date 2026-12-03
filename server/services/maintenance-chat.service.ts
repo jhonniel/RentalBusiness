@@ -7,6 +7,7 @@ import type { MaintenanceChatInput } from '../../utils/maintenance-chat-validati
 import { calendarDateInZone, isPastBusinessDate } from '../../utils/datetime'
 import { STOREFRONT_KIT_PRODUCTS } from '../../utils/storefront'
 import {
+  chatBookingPath,
   chatDatesPrompt,
   chatKitPrompt,
   chatQuestionContext,
@@ -24,12 +25,25 @@ import {
   type ChatBookingAction,
   type ChatKit,
 } from '../../utils/chat-quote'
+import {
+  chatAskEmailReply,
+  chatBookingSignInActions,
+  chatMissingNameReply,
+  chatRentalHandoffActions,
+  chatRentalHandoffReply,
+  chatSignInToBookReply,
+  parseChatBookingHandoffIntent,
+  resolveChatCredentialsEmail,
+} from '../../utils/chat-booking'
 import { addCalendarDays } from '../../utils/expense'
 import { AppError } from '../utils/errors'
+import { assertRateLimit } from '../utils/rate-limit'
 import { getPublicSupabaseClient, getSupabaseAdminClient } from '../utils/supabase'
 import type { CatalogProduct } from '../../types/catalog'
+import type { PublicRental } from '../../types/rental'
 import { answerFromCatalog, catalogActions, catalogFacts, policyFacts, productActions, recommendFromNeed, type ChatShopPolicies } from '../../utils/chat-knowledge'
 import { chatFollowUpSuggestions, type ChatTopic } from '../../utils/chat-suggestions'
+import { requireUserClient } from '../utils/user'
 import type { PublicFaq } from '../../types/faq'
 import { STARTER_FAQS, faqFacts, matchFaq, rankFaqs } from '../../utils/faq'
 import {
@@ -52,7 +66,7 @@ import { getActivePaymentMethods } from './payment-method.service'
 import { getAdminSettings } from './settings.service'
 import { getProductAvailabilityCalendar } from './availability.service'
 import { getPublicMaintenanceSafe } from './maintenance.service'
-import { quoteRental } from './rental.service'
+import { createRental, getOwnRental, listOwnRentals, quoteRental } from './rental.service'
 
 interface ChatCompletionResponse {
   choices?: Array<{
@@ -419,6 +433,208 @@ interface LiveQuoteAnswer {
   productName?: string | null
 }
 
+async function tryChatUser(event: H3Event) {
+  try {
+    return await requireUserClient(event)
+  }
+  catch {
+    return null
+  }
+}
+
+async function loadOwnHandoffRental(client: SupabaseClient<Database>, code: string | null) {
+  if (code) {
+    try {
+      return await getOwnRental(client, code)
+    }
+    catch {
+      return null
+    }
+  }
+
+  try {
+    const list = await listOwnRentals(client, { page: 1, pageSize: 12 })
+    return list.items.find(row => ['draft', 'pending', 'awaiting_payment'].includes(row.status))
+      ?? list.items[0]
+      ?? null
+  }
+  catch {
+    return null
+  }
+}
+
+function handoffAnswer(rental: PublicRental, justCreated = false, credentialsEmail?: string | null): LiveQuoteAnswer {
+  return {
+    reply: chatRentalHandoffReply(rental, { justCreated, credentialsEmail }),
+    actions: chatRentalHandoffActions(rental),
+    topic: 'booking-handoff',
+    productName: rental.items[0]?.product?.name ?? null,
+  }
+}
+
+async function answerChatBookingHandoff(
+  event: H3Event,
+  question: string,
+  lastMessage: string,
+  catalog: ChatKit[],
+  comingSoonSlugs: Set<string>,
+): Promise<LiveQuoteAnswer | null> {
+  const intent = parseChatBookingHandoffIntent(lastMessage, question)
+  if (intent.kind === 'none') {
+    return null
+  }
+
+  const auth = await tryChatUser(event)
+  const today = calendarDateInZone()
+  const quoteIntent = parseChatQuoteIntent(question, today, catalog)
+  const range = quoteIntent.action === 'quote'
+    ? chatQuoteRange(quoteIntent, today)
+    : null
+  const pickupTime = range ? chatPickupTime(range.startsOn) : null
+  const bookPath = range && quoteIntent.slugs[0] && pickupTime
+    ? chatBookingPath({
+        product: { slug: quoteIntent.slugs[0] },
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        quantity: range.quantity,
+      })
+    : null
+
+  if (!auth) {
+    return {
+      reply: chatSignInToBookReply(),
+      actions: chatBookingSignInActions(bookPath),
+      topic: 'booking-handoff',
+      productName: quoteIntent.slugs[0] ? kitName(catalog, quoteIntent.slugs[0]) : null,
+    }
+  }
+
+  if (intent.kind === 'next_steps') {
+    const rental = await loadOwnHandoffRental(auth.client, intent.code)
+    if (!rental) {
+      return {
+        reply: intent.code
+          ? `I could not find booking ${intent.code} on your account. Check the code or open My rentals.`
+          : 'I do not see an open booking on your account yet. Tell me the kit and dates, then say "book this".',
+        actions: bookPath
+          ? [{ kind: 'book', label: 'Open booking form', to: bookPath }]
+          : [{ kind: 'view', label: 'My rentals', to: '/my-rentals' }],
+        topic: 'booking-handoff',
+      }
+    }
+    return handoffAnswer(rental)
+  }
+
+  // Create draft from complete quote + "book this".
+  if (quoteIntent.action !== 'quote' || !quoteIntent.slugs.length) {
+    return {
+      reply: 'Tell me which kit and which dates first, then say "book this" and I will save the draft and send the next links.',
+      actions: [],
+      topic: 'ask-kit',
+    }
+  }
+
+  const productSlug = quoteIntent.slugs[0]!
+  if (comingSoonSlugs.has(productSlug)) {
+    const name = kitName(catalog, productSlug) || productSlug
+    return {
+      reply: `${name} is available soon and cannot be booked yet.`,
+      actions: [{ kind: 'view', label: `View ${name}`, to: `/products/${productSlug}` }],
+      topic: 'coming-soon',
+      productName: name,
+    }
+  }
+
+  if (!range || !pickupTime) {
+    return {
+      reply: chatNoPickupLeftTodayReply(today),
+      actions: [],
+      topic: 'past-date',
+      productName: kitName(catalog, productSlug),
+    }
+  }
+
+  if (isPastBusinessDate(range.startsOn, today)) {
+    return {
+      reply: chatPastDateReply(range.startsOn, today),
+      actions: [],
+      topic: 'past-date',
+      productName: kitName(catalog, productSlug),
+    }
+  }
+
+  const firstName = auth.profile.firstName?.trim() || ''
+  const lastName = auth.profile.lastName?.trim() || ''
+  if (!firstName || !lastName) {
+    return {
+      reply: chatMissingNameReply(),
+      actions: [{ kind: 'view', label: 'Open profile', to: '/profile' }],
+      topic: 'booking-handoff',
+    }
+  }
+
+  const accountEmail = auth.profile.email?.trim() || null
+  const credentialsEmail = resolveChatCredentialsEmail({
+    lastMessage,
+    conversation: question,
+    accountEmail,
+  })
+  if (!credentialsEmail) {
+    return {
+      reply: chatAskEmailReply(accountEmail),
+      actions: [],
+      topic: 'booking-handoff',
+      productName: kitName(catalog, productSlug),
+    }
+  }
+
+  const notes = accountEmail && credentialsEmail === accountEmail.toLowerCase()
+    ? ''
+    : `Credentials email: ${credentialsEmail}`
+
+  try {
+    assertRateLimit(`chat-rental-create:${auth.profile.uuid}`, 10, 60_000)
+    const rental = await createRental(event, auth.client, {
+      userId: auth.user.sub,
+      profileId: auth.profileId,
+    }, {
+      productSlug,
+      startsOn: range.startsOn,
+      endsOn: range.endsOn,
+      pickupTime,
+      quantity: range.quantity,
+      firstName,
+      lastName,
+      phone: auth.profile.phone || '',
+      notes,
+      status: 'draft',
+    })
+
+    return handoffAnswer(rental, true, credentialsEmail)
+  }
+  catch (error) {
+    if (error instanceof AppError) {
+      return {
+        reply: error.userMessage,
+        actions: bookPath
+          ? [{ kind: 'book', label: 'Open booking form', to: bookPath }]
+          : [],
+        topic: 'quote-unavailable',
+        productName: kitName(catalog, productSlug),
+      }
+    }
+    return {
+      reply: 'I could not save that booking just now. Try the booking form, or message us on Facebook.',
+      actions: bookPath
+        ? [{ kind: 'book', label: 'Open booking form', to: bookPath }]
+        : [],
+      topic: 'booking-handoff',
+      productName: kitName(catalog, productSlug),
+    }
+  }
+}
+
 export async function answerMaintenanceChat(event: H3Event, input: MaintenanceChatInput) {
   const status = await getPublicMaintenanceSafe()
   const question = chatQuestionContext(input.messages)
@@ -456,6 +672,18 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
       ? knowledge.products.map(product => ({ slug: product.slug, name: product.name }))
       : await loadChatKits(client)
     const comingSoonSlugs = new Set(knowledge?.products.filter(product => product.comingSoon).map(product => product.slug) ?? [])
+
+    if (!status.enabled) {
+      const handoff = await answerChatBookingHandoff(event, question, lastMessage, catalog, comingSoonSlugs)
+      if (handoff) {
+        return withLinks({
+          reply: handoff.reply,
+          actions: handoff.actions,
+          suggestions: followUps(handoff.topic, handoff.productName),
+        })
+      }
+    }
+
     const quoted = isFaqQuestion(lastMessage, knowledge?.faqs ?? STARTER_FAQS, catalog)
       ? null
       : await answerLiveQuote(client, question, catalog, comingSoonSlugs, linkMode ? 'link' : 'button')

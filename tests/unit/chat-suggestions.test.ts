@@ -23,9 +23,9 @@ describe('chat suggestion chips', () => {
 
   it('suggests next steps about the quoted item after a quote', () => {
     expect(follow('Is starlink free tomorrow?', 'quote-available', 'Starlink Mini')).toEqual([
-      'How do I pay?',
+      'Book this',
       'What\'s included with Starlink Mini?',
-      'What if I return it late?',
+      'Send my waiver link',
     ])
     expect(follow('Is starlink free tomorrow?', 'quote-unavailable', 'Starlink Mini')).toContain('Is JBL Partybox free on those dates?')
   })

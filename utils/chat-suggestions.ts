@@ -7,6 +7,7 @@ export type ChatTopic
     | 'ask-dates'
     | 'ask-kit'
     | 'coming-soon'
+    | 'booking-handoff'
     | 'general'
 
 export const CHAT_MAX_SUGGESTIONS = 3
@@ -73,16 +74,17 @@ export function chatFollowUpSuggestions(input: {
   const about = (template: (name: string) => string) => focus ? template(focus) : null
 
   const byTopic: Record<string, Array<string | null>> = {
-    'quote-available': ['How do I pay?', about(name => `What's included with ${name}?`), 'What if I return it late?'],
+    'quote-available': ['Book this', about(name => `What's included with ${name}?`), 'Send my waiver link'],
     'quote-unavailable': [about(name => `Is ${name} free this weekend?`), about(name => `Is ${name} free tomorrow?`), others[0] ? `Is ${others[0]} free on those dates?` : 'What equipment is available?'],
     'past-date': [about(name => `Is ${name} free tomorrow?`), about(name => `${name} for 3 days from tomorrow`), about(name => `Is ${name} free this weekend?`)],
     'ask-dates': [about(name => `${name} tomorrow for 1 day`), about(name => `${name} for 3 days from tomorrow`), about(name => `${name} this weekend`)],
     'ask-kit': bookable.slice(0, 3).map(product => `Is ${product.name} free tomorrow?`),
     'coming-soon': ['What equipment is available?', ...bookable.slice(0, 2).map(product => `Tell me about ${product.name}`)],
+    'booking-handoff': ['Send my waiver link', 'Send payment link', 'Upload ID link'],
     'pay': ['How do I book?', 'Is the deposit refundable?', 'What if I return it late?'],
     'late': ['Is the deposit refundable?', 'How do I pay?', 'How do I book?'],
     'deposit': ['What if I return it late?', 'How do I pay?', 'How do I book?'],
-    'book': [about(name => `Is ${name} free tomorrow?`), 'How do I pay?', 'What equipment is available?'],
+    'book': [about(name => `Is ${name} free tomorrow?`), 'Book this', 'What equipment is available?'],
     'list': [...bookable.slice(0, 2).map(product => `Tell me about ${product.name}`), 'How do I book?'],
     'product': [about(name => `Is ${name} free tomorrow?`), about(name => `How much is ${name} for 3 days?`), about(name => `What's included with ${name}?`)],
     'location': ['How do I book?', 'What equipment is available?', about(name => `Is ${name} free tomorrow?`)],
