@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
-import type { CategoryInput, EquipmentInput, ProductInput } from '../../utils/product-validation'
+import type { CategoryInput, EquipmentInput, ProductImageUpdateInput, ProductInput } from '../../utils/product-validation'
 import { PUBLIC_CATALOG_PRODUCT_STATUSES, isPublicCatalogProductStatus } from '../../utils/constants'
 import { toHiddenPriceFieldDb } from '../../utils/price-visibility'
 import { canDeleteProduct, labelRentedAssets, toCatalogProduct, toPublicAsset, toPublicCategory, toPublicImage, toPublicProduct } from '../../utils/catalog'
@@ -32,6 +32,7 @@ import {
   listProductImages,
   listProducts,
   updateProductByUuid,
+  updateProductImageByUuid,
 } from '../repositories/product.repository'
 import { insertAsset, listAssets, listCurrentRentalHolds, updateAssetByUuid } from '../repositories/equipment.repository'
 import { compressImageForStorage } from '../utils/image-compress'
@@ -364,6 +365,33 @@ export async function removeProductImage(event: H3Event, client: Client, imageUu
     entityId: imageUuid,
     previous: { storagePath: image.storage_path },
   })
+}
+
+export async function updateProductImage(
+  event: H3Event,
+  client: Client,
+  imageUuid: string,
+  input: ProductImageUpdateInput,
+) {
+  const image = await findImageByUuid(client, imageUuid)
+  if (!image) {
+    throw new AppError('Image not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const row = await updateProductImageByUuid(client, imageUuid, {
+    sortOrder: input.sortOrder,
+    alt: input.alt,
+  })
+
+  await recordAudit(event, client, {
+    action: 'product.image.update',
+    entity: 'product_images',
+    entityId: imageUuid,
+    previous: { alt: image.alt, sortOrder: image.sort_order },
+    next: { alt: row.alt, sortOrder: row.sort_order },
+  })
+
+  return toPublicImage(row, supabaseUrl())
 }
 
 export async function getInventory(client: Client, query: {

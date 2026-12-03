@@ -28,7 +28,7 @@ import { addCalendarDays } from '../../utils/expense'
 import { AppError } from '../utils/errors'
 import { getPublicSupabaseClient, getSupabaseAdminClient } from '../utils/supabase'
 import type { CatalogProduct } from '../../types/catalog'
-import { answerFromCatalog, catalogActions, catalogFacts, policyFacts, productActions, type ChatShopPolicies } from '../../utils/chat-knowledge'
+import { answerFromCatalog, catalogActions, catalogFacts, policyFacts, productActions, recommendFromNeed, type ChatShopPolicies } from '../../utils/chat-knowledge'
 import { chatFollowUpSuggestions, type ChatTopic } from '../../utils/chat-suggestions'
 import type { PublicFaq } from '../../types/faq'
 import { STARTER_FAQS, faqFacts, matchFaq, rankFaqs } from '../../utils/faq'
@@ -108,7 +108,7 @@ async function requestChatCompletion(
   prompt: string,
 ): Promise<string | null | 'model-unavailable' | 'rate-limited'> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 12_000)
+  const timer = setTimeout(() => controller.abort(), 18_000)
 
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -119,9 +119,9 @@ async function requestChatCompletion(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.1,
-        max_tokens: 400,
-        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'low' } : {}),
+        temperature: 0.15,
+        max_tokens: 550,
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'medium' } : {}),
         messages: [
           { role: 'system', content: prompt },
           ...input.messages.map(message => ({
@@ -473,7 +473,9 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   }
 
   const products = knowledge?.products ?? []
-  const sections = rankSiteSections(lastMessage, knowledge?.siteSections ?? [], { productNames: products.map(product => product.name) })
+  // Short follow-ups inherit kit/need cues from the recent user messages.
+  const lookupText = lastMessage.trim().length < 48 ? question : lastMessage
+  const sections = rankSiteSections(lookupText, knowledge?.siteSections ?? [], { productNames: products.map(product => product.name) })
   const context = {
     title: status.title,
     message: status.message,
@@ -481,22 +483,27 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     liveFacts,
     catalogFacts: products.length ? catalogFacts(products) : '',
     policyFacts: knowledge ? policyFacts(knowledge.policies, knowledge.paymentMethods) : '',
-    faqFacts: faqFacts(rankFaqs(lastMessage, knowledge?.faqs ?? STARTER_FAQS)),
-    siteFacts: siteOverviewFacts({ policies: mentionsPolicy(lastMessage, sections) }),
-    policyExcerpts: siteSectionFacts(lastMessage, chatPolicyExcerpts(lastMessage, sections)),
+    faqFacts: faqFacts(rankFaqs(lookupText, knowledge?.faqs ?? STARTER_FAQS)),
+    siteFacts: siteOverviewFacts({ policies: mentionsPolicy(lookupText, sections) }),
+    policyExcerpts: siteSectionFacts(lookupText, chatPolicyExcerpts(lookupText, sections)),
     today: calendarDateInZone(),
   }
+  const recommendation = recommendFromNeed(lookupText, products)
   const actions = status.enabled
     ? []
-    : mergeActions(generalActions(lastMessage, question, products, linkMode), siteKnowledgeActions(lastMessage, sections))
+    : mergeActions(
+      recommendation ? productActions(recommendation.products) : [],
+      generalActions(lastMessage, question, products, linkMode),
+      siteKnowledgeActions(lookupText, sections),
+    )
   const catalogAnswer = knowledge
-    ? answerFromCatalog(lastMessage, knowledge.products, knowledge.policies, knowledge.paymentMethods)
+    ? answerFromCatalog(lookupText, knowledge.products, knowledge.policies, knowledge.paymentMethods)
     : null
-  const faq = matchFaq(lastMessage, knowledge?.faqs ?? STARTER_FAQS)
+  const faq = matchFaq(lookupText, knowledge?.faqs ?? STARTER_FAQS)
   const strongFaq = faq && faq.score >= FAQ_STRONG_MATCH ? faq.faq.answer : null
   const looseFaq = faq && faq.score >= FAQ_LOOSE_MATCH ? faq.faq.answer : null
-  const siteAnswer = answerFromSiteKnowledge(lastMessage, sections)
-  const fallback = strongFaq || catalogAnswer || siteAnswer || looseFaq || answerFromKnowledge(lastMessage, context)
+  const siteAnswer = answerFromSiteKnowledge(lookupText, sections)
+  const fallback = strongFaq || catalogAnswer || recommendation?.reply || siteAnswer || looseFaq || answerFromKnowledge(lookupText, context)
   if (looseFaq && faq) {
     asked.push(faq.faq.question)
   }
@@ -508,7 +515,10 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   return withLinks({
     reply: reply ? withoutEchoedLabels(reply, actions, [lastMessage, ...(faq ? [faq.faq.question] : [])]) : fallback,
     actions,
-    suggestions: followUps('general'),
+    suggestions: followUps(
+      recommendation ? 'product' : 'general',
+      recommendation?.products[0]?.name,
+    ),
   })
 }
 

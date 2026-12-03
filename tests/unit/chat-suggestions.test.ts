@@ -14,7 +14,11 @@ function follow(question: string, topic: Parameters<typeof chatFollowUpSuggestio
 
 describe('chat suggestion chips', () => {
   it('starts with only a few chips', () => {
-    expect(chatStarterSuggestions(true)).toEqual(['What equipment is available?', 'How do I book?'])
+    expect(chatStarterSuggestions(true)).toEqual([
+      'What equipment is available?',
+      'Recommend a kit for my wedding',
+      'How do I book?',
+    ])
   })
 
   it('suggests next steps about the quoted item after a quote', () => {

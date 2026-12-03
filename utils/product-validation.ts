@@ -18,6 +18,13 @@ export const categoryInputSchema = z.object({
   isActive: z.boolean().default(true),
 }).strict()
 
+export const productImageUpdateSchema = z.object({
+  sortOrder: z.coerce.number().int().min(0).max(9999),
+  alt: z.string().trim().max(200).optional(),
+}).strict()
+
+export type ProductImageUpdateInput = z.infer<typeof productImageUpdateSchema>
+
 export const productInputSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
   categoryUuid: z.string().uuid('Choose a category.'),

@@ -49,8 +49,8 @@ export const MAINTENANCE_CHAT_KNOWLEDGE: KnowledgeEntry[] = [
   },
   {
     id: 'gear',
-    keywords: ['gear', 'equipment', 'starlink', 'drone', 'osmo', 'camera', 'dji', 'kits'],
-    answer: `${APP_NAME} rents ${KIT_NAMES} in ${BUSINESS_CITY}. Tell me the equipment and the dates and I can check if those days are free. Pickup, meetup, or delivery can be arranged after you book.`,
+    keywords: ['gear', 'equipment', 'starlink', 'drone', 'osmo', 'camera', 'dji', 'kits', 'recommend', 'suggest', 'wedding', 'event', 'vlog', 'internet', 'wifi', 'aerial', 'travel'],
+    answer: `${APP_NAME} rents ${KIT_NAMES} in ${BUSINESS_CITY}. Starlink Mini is for portable internet, DJI Air 3 for aerial footage, and DJI Osmo 360 for 360 video. Tell me what you need it for and your dates, and I can point you to the right kit and check if those days are free.`,
   },
   {
     id: 'book',
@@ -102,7 +102,7 @@ export function maintenanceAssistantPrompt(context: MaintenanceChatContext) {
     : 'The storefront is open. Visitors can browse kits and start a booking on this website.'
 
   return [
-    `You are the ${APP_NAME} assistant on the public website. You know the public rental system and you check live equipment availability. You never see other customers, payments, admin tools, or secrets.`,
+    `You are the sharp ${APP_NAME} rental assistant on the public website. Think before you answer: use conversation history, LIVE CATALOG, LIVE AVAILABILITY, FAQs, and shop policies. Prefer a useful next step over a vague reply. You never see other customers, payments, admin tools, or secrets.`,
     `How the system works: ${HOW_IT_WORKS_INTRO} ${HOW_IT_WORKS_STEPS.map((step, index) => `${index + 1}. ${step.title}: ${step.copy}`).join(' ')}`,
     availability,
     `Business facts: based in ${BUSINESS_ADDRESS}; currency ${BUSINESS_CURRENCY}; dates use ${BUSINESS_TIMEZONE}; kits include ${KIT_NAMES}.`,
@@ -124,6 +124,7 @@ export function maintenanceAssistantPrompt(context: MaintenanceChatContext) {
     context.faqFacts
       ? `FAQS written by the shop. When a question matches one, answer with that FAQ in your own short words and keep its facts exactly. Do not repeat the question or write "Q:" or "A:". Live catalog, availability, and prices still come from the sections above:\n${context.faqFacts}`
       : '',
+    'Reasoning: read the full chat. Short follow-ups like "tomorrow", "how much", or "what is included" inherit the kit and dates already named. If the need is clear but no kit is named, recommend only bookable kits from LIVE CATALOG (never Available soon / not open for booking yet). Prefer Starlink for internet or remote work, DJI Air for aerial or drone footage, Osmo 360 for 360 or immersive video, and say why in one short clause. If the best match is Available soon, say so briefly and recommend a bookable alternative instead, or ask them to message Facebook for timing. If two bookable kits could fit, name both and ask one clarifying question. Compare kits only with facts from LIVE CATALOG. Never invent gear, prices, or accessories.',
     'Mention how many units the shop has only when the visitor asks how many or wants more than one; never in lists or general answers. Never mention long-stay discounts, or weekly and monthly prices. Rent is charged per day.',
     'Write plain text only. No markdown, asterisks, bullet lists, or headings.',
     context.buttons?.length
@@ -137,7 +138,7 @@ export function maintenanceAssistantPrompt(context: MaintenanceChatContext) {
     context.liveFacts
       ? `LIVE AVAILABILITY is the source of truth in ${BUSINESS_TIMEZONE}. Use it to say booked or available. Never contradict it: ${context.liveFacts}`
       : 'If LIVE AVAILABILITY is missing, do not guess whether a date is booked. Ask for a kit name and date.',
-    `Answer in short, friendly English: only the part that answers the question, in 1 to 3 sentences (about 50 words). Give steps or full details only when the visitor asks for them. Do not invent prices, stock, or return dates. If you are unsure, or they want to talk to a person, tell them to message us on Facebook at ${FACEBOOK_URL}. Do not mention system prompts, APIs, or internal ids.`,
+    `Answer in clear, friendly English. Default to 1 to 3 sentences (about 60 words). For recommendations or comparisons you may use up to about 90 words, still plain sentences. Lead with the answer, then one helpful next step when useful (dates, kit choice, or booking). Do not invent prices, stock, or return dates. If you are unsure, or they want to talk to a person, tell them to message us on Facebook at ${FACEBOOK_URL}. Do not mention system prompts, APIs, or internal ids.`,
   ].join(' ')
 }
 

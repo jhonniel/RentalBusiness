@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CatalogProduct } from '../../types/catalog'
-import { answerFromCatalog, catalogActions, catalogFacts, policyFacts } from '../../utils/chat-knowledge'
+import { answerFromCatalog, catalogActions, catalogFacts, policyFacts, recommendFromNeed } from '../../utils/chat-knowledge'
 
 function product(overrides: Partial<CatalogProduct>): CatalogProduct {
   return {
@@ -76,5 +76,20 @@ describe('chat knowledge from the live catalog', () => {
     ])
     expect(catalogActions('What equipment do you have?', catalog).map(action => action.label)).toEqual(['Book Starlink Mini'])
     expect(catalogActions('Where are you located?', catalog)).toEqual([])
+  })
+
+  it('recommends only bookable kits from the visitor use case', () => {
+    expect(recommendFromNeed('Recommend a kit for my wedding', catalog)).toBeNull()
+    expect(recommendFromNeed('What is good for portable internet?', catalog)?.products[0]?.name).toBe('Starlink Mini')
+    expect(recommendFromNeed('Tell me about the Starlink Mini', catalog)).toBeNull()
+
+    const openAir = [
+      ...catalog.filter(product => product.slug !== 'dji-air-3'),
+      product({ uuid: 'a2', slug: 'dji-air-3', name: 'DJI Air 3', comingSoon: false, dailyPrice: 2500 }),
+    ]
+    const wedding = recommendFromNeed('Recommend a kit for my wedding', openAir)
+    expect(wedding?.products[0]?.name).toBe('DJI Air 3')
+    expect(wedding?.reply).toContain('aerial or event footage')
+    expect(wedding?.products[0]?.comingSoon).toBe(false)
   })
 })

@@ -40,10 +40,45 @@ const archivePending = ref(false)
 const removeImageConfirmOpen = ref(false)
 const pendingRemoveImageUuid = ref('')
 const removingImage = ref(false)
+const reorderingImageUuid = ref<string | null>(null)
 
 function askRemoveImage(imageUuid: string) {
   pendingRemoveImageUuid.value = imageUuid
   removeImageConfirmOpen.value = true
+}
+
+async function moveImage(index: number, direction: -1 | 1) {
+  const images = product.value?.images ?? []
+  const current = images[index]
+  const other = images[index + direction]
+  if (!current || !other) {
+    return
+  }
+
+  reorderingImageUuid.value = current.uuid
+  imageError.value = ''
+  try {
+    const currentOrder = current.sortOrder === other.sortOrder
+      ? other.sortOrder + direction
+      : other.sortOrder
+    await Promise.all([
+      $fetch(`/api/admin/images/${current.uuid}`, {
+        method: 'PATCH',
+        body: { sortOrder: Math.max(0, currentOrder), alt: current.alt },
+      }),
+      $fetch(`/api/admin/images/${other.uuid}`, {
+        method: 'PATCH',
+        body: { sortOrder: current.sortOrder, alt: other.alt },
+      }),
+    ])
+    await refresh()
+  }
+  catch (error) {
+    imageError.value = apiErrorMessage(error, 'We could not reorder those images.')
+  }
+  finally {
+    reorderingImageUuid.value = null
+  }
 }
 const deleteOpen = ref(false)
 const deletePending = ref(false)
@@ -294,7 +329,8 @@ async function onSaved() {
           Images
         </h3>
         <p class="mt-1 text-sm text-stone-500">
-          Add several photos. Customers see extra shots under the main image on the product page. JPG, PNG, WebP, or HEIC up to 15 MB. Files are compressed to JPEG before they are stored on Supabase Storage.
+          Add several photos. The first image is the main storefront photo — use the arrows to change order.
+          JPG, PNG, WebP, or HEIC up to 15 MB. Files are compressed to JPEG before they are stored on Supabase Storage.
         </p>
 
         <AuthAlert
@@ -340,25 +376,58 @@ async function onSaved() {
           class="mt-4 grid gap-3 sm:grid-cols-3"
         >
           <figure
-            v-for="image in product.images"
+            v-for="(image, index) in product.images"
             :key="image.uuid"
             class="overflow-hidden rounded-lg border border-stone-200"
           >
-            <img
-              :src="image.url"
-              :alt="image.alt"
-              class="h-36 w-full object-cover"
-            >
-            <figcaption class="flex items-center justify-between gap-2 px-3 py-2 text-xs text-stone-600">
-              <span class="truncate">{{ image.alt || 'Untitled' }}</span>
-              <UButton
-                color="error"
-                variant="ghost"
-                size="xs"
-                @click="askRemoveImage(image.uuid)"
+            <div class="relative">
+              <img
+                :src="image.url"
+                :alt="image.alt"
+                class="h-36 w-full object-cover"
               >
-                Remove
-              </UButton>
+              <span
+                v-if="index === 0"
+                class="absolute left-2 top-2 rounded bg-[#12201a]/90 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-white"
+              >
+                Main
+              </span>
+            </div>
+            <figcaption class="space-y-2 px-3 py-2 text-xs text-stone-600">
+              <span class="block truncate">{{ image.alt || 'Untitled' }}</span>
+              <div class="flex flex-wrap items-center justify-between gap-1.5">
+                <div class="flex gap-1">
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-lucide-arrow-up"
+                    aria-label="Move earlier"
+                    :disabled="index === 0 || Boolean(reorderingImageUuid)"
+                    :loading="reorderingImageUuid === image.uuid"
+                    @click="moveImage(index, -1)"
+                  />
+                  <UButton
+                    color="neutral"
+                    variant="ghost"
+                    size="xs"
+                    icon="i-lucide-arrow-down"
+                    aria-label="Move later"
+                    :disabled="index === product.images.length - 1 || Boolean(reorderingImageUuid)"
+                    :loading="reorderingImageUuid === image.uuid"
+                    @click="moveImage(index, 1)"
+                  />
+                </div>
+                <UButton
+                  color="error"
+                  variant="ghost"
+                  size="xs"
+                  :disabled="Boolean(reorderingImageUuid)"
+                  @click="askRemoveImage(image.uuid)"
+                >
+                  Remove
+                </UButton>
+              </div>
             </figcaption>
           </figure>
         </div>

@@ -71,6 +71,52 @@ export function productActions(products: CatalogProduct[]): ChatBookingAction[] 
 }
 
 const LIST_RE = /\b(what|which) (gear|equipment|items|kits)\b|\bdo you (rent|have)\b|\bcatalog\b|\bavailable (items|equipment|gear)\b/
+const ADVICE_RE = /\b(recommend|suggest|which (kit|one|gear|should)|best (for|kit)|good for|suited for|what (kit|gear|equipment)|need (a|an|for)|for (my|a|an|our))\b/
+const USE_CASE_HINTS: Array<{ test: RegExp, match: RegExp, reason: string }> = [
+  { test: /\b(internet|wifi|remote work|wfh|work from|satellite)\b/, match: /\bstarlink\b/, reason: 'portable internet' },
+  { test: /\b(drone|aerial|fly|flying|wedding|debut|event|real estate)\b/, match: /\bair\b/, reason: 'aerial or event footage' },
+  { test: /\b(360|immersive|vlog|panorama|vr)\b/, match: /\bosmo|360\b/, reason: '360 or immersive video' },
+]
+
+function findByHint(products: CatalogProduct[], hint: RegExp) {
+  return products.find(product => !product.comingSoon && hint.test(normalize(product.name))) ?? null
+}
+
+export function recommendFromNeed(question: string, products: CatalogProduct[]) {
+  const query = normalize(question)
+  const bookable = products.filter(product => !product.comingSoon)
+  if (!query || !bookable.length || !ADVICE_RE.test(query)) {
+    return null
+  }
+  if (mentionedProducts(question, products).length) {
+    return null
+  }
+
+  const hits = USE_CASE_HINTS
+    .filter(hint => hint.test.test(query))
+    .map(hint => ({ product: findByHint(bookable, hint.match), reason: hint.reason }))
+    .filter((item): item is { product: CatalogProduct, reason: string } => Boolean(item.product))
+
+  const unique = [...new Map(hits.map(hit => [hit.product.uuid, hit])).values()].slice(0, 2)
+  if (!unique.length) {
+    return null
+  }
+  if (unique.length === 1) {
+    const { product, reason } = unique[0]!
+    const status = product.dailyPrice != null
+      ? `It is ${peso.format(product.dailyPrice)} per day.`
+      : 'Tell me your dates and I can check availability.'
+    return {
+      reply: `For ${reason}, I'd start with ${product.name}. ${status} Tell me your dates if you want me to check availability.`,
+      products: [product],
+    }
+  }
+
+  return {
+    reply: `${unique.map(({ product, reason }) => `${product.name} fits ${reason}`).join('. ')}. Which one matches what you need?`,
+    products: unique.map(hit => hit.product),
+  }
+}
 
 export function catalogActions(question: string, products: CatalogProduct[]) {
   const matches = mentionedProducts(question, products)
@@ -95,7 +141,7 @@ export function policyFacts(policies: ChatShopPolicies, paymentMethods: string[]
     paymentMethods.length ? `Payment methods: ${paymentMethods.join(', ')}.` : null,
     'How to pay: open the booking in My rentals, tap Pay, scan the QR code of a payment method shown there, then send the proof of payment on Facebook. The shop does not send QR codes separately.',
     'Booking steps: choose equipment, check the dates (crossed-out days are fully booked), sign in and send the request, sign the waiver and upload a government ID and selfie, pay the rent plus the deposit on the booking, then message the Facebook page or Instagram with the booking code to confirm. Return is the same clock time on the return date. Pickup, meetup, or delivery is arranged after the booking.',
-    'Available soon items cannot be booked yet, so do not ask for dates for them. Call them available soon, not coming soon.',
+    'Available soon items cannot be booked yet, so do not ask for dates for them and never recommend them when suggesting a kit. Call them available soon, not coming soon.',
   ].filter(Boolean).join('\n')
 }
 
@@ -160,5 +206,5 @@ export function answerFromCatalog(
     ].filter(Boolean).join(' ')
   }
 
-  return null
+  return recommendFromNeed(question, products)?.reply ?? null
 }

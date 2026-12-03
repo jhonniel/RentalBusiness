@@ -323,12 +323,38 @@ export async function insertProductImage(client: Client, values: {
 export async function findImageByUuid(client: Client, uuid: string) {
   const { data, error } = await client
     .from('product_images')
-    .select('uuid, storage_path, product_id')
+    .select('uuid, storage_path, product_id, alt, sort_order')
     .eq('uuid', uuid)
     .maybeSingle()
 
   if (error) {
     throw new AppError('We could not load that image.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data
+}
+
+export async function updateProductImageByUuid(client: Client, uuid: string, values: {
+  sortOrder?: number
+  alt?: string
+}) {
+  const patch: { sort_order?: number, alt?: string } = {}
+  if (values.sortOrder !== undefined) {
+    patch.sort_order = values.sortOrder
+  }
+  if (values.alt !== undefined) {
+    patch.alt = values.alt
+  }
+
+  const { data, error } = await client
+    .from('product_images')
+    .update(patch)
+    .eq('uuid', uuid)
+    .select('uuid, storage_path, alt, sort_order')
+    .single()
+
+  if (error || !data) {
+    throw new AppError('We could not update that image.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
   return data

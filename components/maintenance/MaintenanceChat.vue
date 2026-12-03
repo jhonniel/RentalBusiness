@@ -17,8 +17,8 @@ const suggestions = ref<string[]>(chatStarterSuggestions(live.value))
 const messages = ref<MaintenanceChatMessage[]>([{
   role: 'assistant',
   content: live.value
-    ? `Hi — I'm the ${APP_NAME} assistant. Ask about gear, booking, payments, or pickup in Davao City.`
-    : `Hi — I'm the ${APP_NAME} assistant. The website is in maintenance, but I can still answer questions about gear, booking, and how to reach us.`,
+    ? `Hi — I'm the ${APP_NAME} assistant. Tell me what you need (internet, drone, 360 video), your dates, or ask about booking and payments in Davao City.`
+    : `Hi — I'm the ${APP_NAME} assistant. The website is in maintenance, but I can still help pick a kit, explain booking, and show how to reach us.`,
 }])
 const draft = ref('')
 const pending = ref(false)

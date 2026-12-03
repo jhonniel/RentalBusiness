@@ -13,8 +13,8 @@ export const CHAT_MAX_SUGGESTIONS = 3
 
 export function chatStarterSuggestions(live: boolean) {
   return live
-    ? ['What equipment is available?', 'How do I book?']
-    : ['When will the site be back?', 'What equipment is available?']
+    ? ['What equipment is available?', 'Recommend a kit for my wedding', 'How do I book?']
+    : ['When will the site be back?', 'What equipment is available?', 'How do I book?']
 }
 
 function normalize(value: string) {
