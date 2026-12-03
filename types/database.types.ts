@@ -1312,6 +1312,7 @@ export interface Database {
           ends_on: string | null
           status: 'draft' | 'active' | 'disabled'
           first_time_only: boolean
+          owner_profile_id: number | null
           created_at: string
           updated_at: string
         }
@@ -1328,6 +1329,7 @@ export interface Database {
           ends_on?: string | null
           status?: 'draft' | 'active' | 'disabled'
           first_time_only?: boolean
+          owner_profile_id?: number | null
         }
         Update: {
           code?: string
@@ -1341,8 +1343,17 @@ export interface Database {
           ends_on?: string | null
           status?: 'draft' | 'active' | 'disabled'
           first_time_only?: boolean
+          owner_profile_id?: number | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: 'vouchers_owner_profile_id_fkey'
+            columns: ['owner_profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
       }
       product_blocked_dates: {
         Row: {

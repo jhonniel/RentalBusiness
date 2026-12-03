@@ -17,6 +17,7 @@ export interface VoucherRow {
   ends_on: string | null
   status: VoucherStatus
   first_time_only?: boolean
+  owner_profile_id?: number | null
   created_at: string
 }
 

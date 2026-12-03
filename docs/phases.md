@@ -184,6 +184,10 @@ Admin **Settings → Main device QR** manages promo slides for `/devices/lookup`
 
 `generate_rental_code()` still issues `JRY-YYYYMMDD-#####`, but the last 5 digits are random (0–99999, zero-padded) instead of `rental_code_seq`, with retries until unique. Existing codes are unchanged. Paste `supabase/migrations/20261201140000_rental_code_random_suffix.sql`.
 
+## Phase 34 — Social QR Follow & win giveaway (completed)
+
+Admin **Give Aways** controls a random voucher giveaway on `/links/[code]`: enable winners for the Manila day, win %, max winners/day (ceiling only — zero winners still possible), required social buttons (open + “I followed”), voucher pool. One draw per visitor/day. Wins stay pending until signup/claim mints a unique 1-use code bound to the winning account (`owner_profile_id`); one claimed prize per account; redeem only on that account. Unclaimed wins expire back to the pool. Paste `20261203100000_social_giveaway.sql` and `20261203110000_giveaway_voucher_owner.sql`.
+
 ## Phase report template
 
 After each phase:

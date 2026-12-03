@@ -17,6 +17,8 @@ import {
   toPublicSocialAd,
   toPublicSocialLink,
 } from '../../utils/social-link'
+import { calendarDateInZone } from '../../utils/datetime'
+import { isGiveawayLiveToday, readSocialGiveawaySettings } from '../../utils/social-giveaway'
 import { STORAGE_BUCKETS } from '../../utils/storage'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -42,6 +44,16 @@ import {
 type Client = SupabaseClient<Database>
 
 const SOCIAL_AD_BUCKET = STORAGE_BUCKETS.socialAdImages
+
+function readGiveawayPublicSummary(value: unknown) {
+  const settings = readSocialGiveawaySettings(value)
+  const live = isGiveawayLiveToday(settings, calendarDateInZone())
+  return {
+    live,
+    requiredLinkUuids: live ? settings.requiredSocialLinkUuids : [],
+    winnersRemainingHint: live,
+  }
+}
 
 function siteOrigin() {
   const config = useRuntimeConfig()
@@ -79,7 +91,7 @@ async function resolveVoucherId(client: Client, voucherUuid: string | null) {
   return Number((data as { id: number }).id)
 }
 
-async function loadSocialPageSettings(client: Client) {
+export async function loadSocialPageSettings(client: Client) {
   try {
     const setting = await findSettingByKey(client, SOCIAL_PAGE_SETTING_KEY)
     return readSocialPageSettings(setting?.value)
@@ -164,11 +176,13 @@ export async function getPublicSocialPage(code: string): Promise<PublicSocialPag
     throw new AppError('Links page not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const [rows, ads] = await Promise.all([
+  const [rows, ads, giveawaySettings] = await Promise.all([
     listSocialLinks(admin, true),
     listSocialAds(admin, true),
+    findSettingByKey(admin, 'social_giveaway').catch(() => null),
   ])
   const meta = socialPageMeta()
+  const giveaway = readGiveawayPublicSummary(giveawaySettings?.value)
   return {
     title: meta.title,
     subtitle: meta.subtitle,
@@ -178,6 +192,7 @@ export async function getPublicSocialPage(code: string): Promise<PublicSocialPag
       ? STARTER_SOCIAL_LINKS
       : sortSocialLinks(rows.map(toPublicSocialLink)),
     ads: mapAds(ads),
+    giveaway,
   }
 }
 

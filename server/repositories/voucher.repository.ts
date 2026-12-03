@@ -18,6 +18,7 @@ const VOUCHER_SELECT = `
   ends_on,
   status,
   first_time_only,
+  owner_profile_id,
   created_at
 `
 

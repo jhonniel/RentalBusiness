@@ -642,6 +642,21 @@ function printQr() {
         description="Run supabase/migrations/20261124170000_social_button_color_and_ads.sql in the Supabase SQL editor to unlock per-button colors and the promo carousel. For button icons, also run 20261124180000_social_link_icons.sql."
       />
 
+      <AdminNotice
+        title="Social QR giveaways live under Give Aways"
+        description="Turn winners on, set chance %, pick required buttons and the voucher pool from Admin → Give Aways."
+      >
+        <UButton
+          to="/admin/giveaways"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          icon="i-lucide-gift"
+        >
+          Open Give Aways
+        </UButton>
+      </AdminNotice>
+
       <div class="grid gap-6 xl:grid-cols-[minmax(0,22rem)_minmax(0,26rem)_minmax(0,1fr)] xl:items-start">
         <section class="social-qr-card rounded-xl border border-stone-200 bg-white p-5 print:border-0 print:p-0">
           <h3 class="text-sm font-medium text-stone-900 print:text-center">

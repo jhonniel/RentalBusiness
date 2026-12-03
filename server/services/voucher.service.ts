@@ -173,6 +173,14 @@ export async function applyOwnRentalVoucher(
     throw new AppError('That voucher code is not valid.', 404, ERROR_CODES.NOT_FOUND)
   }
 
+  if (voucher.owner_profile_id != null && voucher.owner_profile_id !== identity.customer_id) {
+    throw new AppError(
+      'That voucher can only be used on the account that won it.',
+      403,
+      ERROR_CODES.FORBIDDEN,
+    )
+  }
+
   const reason = voucherIsRedeemable(voucher, rental.subtotal, calendarDateInZone())
   if (reason) {
     throw new AppError(reason, 409, ERROR_CODES.CONFLICT)

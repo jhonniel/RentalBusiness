@@ -210,7 +210,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 
 ### Vouchers
 
-**vouchers** (`first_time_only` in `20261125090000_voucher_first_time_only.sql`)
+**vouchers** (`first_time_only` in `20261125090000_voucher_first_time_only.sql`, `owner_profile_id` in `20261203110000_giveaway_voucher_owner.sql`)
 
 - `id`, `uuid`, `code` (unique, public identifier)
 - `name`, `discount_type` (`percent` \| `fixed`), `discount_value`
@@ -218,6 +218,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `min_subtotal`, `starts_on`, `ends_on`
 - `status` (`draft` \| `active` \| `disabled`)
 - `first_time_only` (default false): when true, only customers with no prior booking history on their account email may redeem
+- `owner_profile_id` optional FK → `profiles`: when set, only that customer may redeem (Social QR giveaway prizes)
 - Admin-only select/write. Customers never list this table.
 
 **voucher_redemptions**
@@ -270,6 +271,16 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `sort_order`, `is_active`, `created_at`, `updated_at`
 - Active rows must have an image and/or voucher. Inactive drafts may be empty until content is added.
 - Public page shows active ads as a carousel under the buttons. Responses expose voucher `uuid`/`code`/`name`/discount label — never voucher `id`.
+
+**social_giveaway_wins** / **social_giveaway_attempts** (`20261203100000_social_giveaway.sql`, owner bind `20261203110000_giveaway_voucher_owner.sql`)
+
+- Wins: `claim_token` (unique), `voucher_template_id` → `vouchers`, optional `minted_voucher_id` / `profile_id`, `status` `pending|claimed|expired`, `won_on` (Manila date), `expires_at`
+- Unique partial index: one `claimed` win per `profile_id`
+- Attempts: unique `(attempted_on, visitor_key)`, `outcome` `miss|win|blocked`, optional `win_id`
+- Settings key `social_giveaway`: `{ enabledOn, winChancePercent, maxWinnersPerDay, claimTtlHours, requiredSocialLinkUuids, voucherPoolUuids }`
+- Claim requires auth; mints a 1-use voucher with `owner_profile_id` set to the winner. Redeem is blocked on other accounts. Unclaimed pending wins expire and free the daily cap slot.
+- Admin Give Aways lists today’s wins with claimed winner name, email, and phone (via `profile_id`).
+- Service role writes; admins may select. Public draw/claim go through Nitro + service role.
 
 **device_lookup_ads** (`20261201120000_device_lookup_ads.sql`)
 

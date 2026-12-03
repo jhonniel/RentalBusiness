@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { SocialGiveawayClaimResult, SocialGiveawayDrawResult } from '~/types/social-giveaway'
 import type { PublicSocialAd, PublicSocialPage } from '~/types/social-link'
 import { APP_NAME } from '~/utils/constants'
 import {
@@ -9,6 +10,11 @@ import {
   socialButtonIconName,
   socialButtonTextColor,
 } from '~/utils/social-link'
+import {
+  SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY,
+  SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY,
+} from '~/utils/social-giveaway'
+import { AUTH_NEXT_STORAGE_KEY } from '~/utils/auth'
 
 definePageMeta({
   layout: 'blank',
@@ -29,6 +35,7 @@ if (error.value?.statusCode === 404) {
   throw createError({ statusCode: 404, statusMessage: 'Links page not found' })
 }
 
+const { isAuthenticated, authHeaders } = useAuth()
 const pageButtonColor = computed(() => data.value?.buttonColor || DEFAULT_SOCIAL_BUTTON_COLOR)
 const activeAds = computed(() => (data.value?.ads || []).filter(ad => ad.isActive))
 const slideIndex = ref(0)
@@ -36,6 +43,159 @@ const slideDirection = ref<'left' | 'right'>('left')
 const copyrightYear = new Date().getFullYear()
 const voucherCopied = ref(false)
 const copyPulse = ref(false)
+
+const giveawayLive = computed(() => Boolean(data.value?.giveaway?.live))
+const requiredLinkUuids = computed(() => data.value?.giveaway?.requiredLinkUuids ?? [])
+const openedLinks = ref<string[]>([])
+const followed = ref(false)
+const drawing = ref(false)
+const claiming = ref(false)
+const drawResult = ref<SocialGiveawayDrawResult | null>(null)
+const claimedPrize = ref<SocialGiveawayClaimResult | null>(null)
+const giveawayError = ref('')
+const alreadyAttempted = ref(false)
+
+const requiredOpened = computed(() => {
+  const required = requiredLinkUuids.value
+  if (!required.length) {
+    return false
+  }
+  const set = new Set(openedLinks.value)
+  return required.every(uuid => set.has(uuid))
+})
+
+const canDraw = computed(() =>
+  giveawayLive.value
+  && requiredOpened.value
+  && followed.value
+  && !drawing.value
+  && !alreadyAttempted.value
+  && !drawResult.value
+  && !claimedPrize.value,
+)
+
+function ensureVisitorId() {
+  if (!import.meta.client) {
+    return ''
+  }
+  let id = localStorage.getItem(SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY)
+  if (!id || !/^[0-9a-f-]{36}$/i.test(id)) {
+    id = crypto.randomUUID()
+    localStorage.setItem(SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY, id)
+  }
+  return id
+}
+
+function markOpened(uuid: string) {
+  if (!openedLinks.value.includes(uuid)) {
+    openedLinks.value = [...openedLinks.value, uuid]
+  }
+}
+
+function rememberClaimToken(token: string) {
+  if (!import.meta.client) {
+    return
+  }
+  sessionStorage.setItem(SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY, token)
+}
+
+function readClaimToken() {
+  if (!import.meta.client) {
+    return ''
+  }
+  const fromQuery = typeof route.query.claim === 'string' ? route.query.claim : ''
+  return fromQuery || sessionStorage.getItem(SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY) || ''
+}
+
+function clearClaimToken() {
+  if (!import.meta.client) {
+    return
+  }
+  sessionStorage.removeItem(SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY)
+}
+
+async function runDraw() {
+  giveawayError.value = ''
+  drawing.value = true
+  try {
+    const result = await $fetch<SocialGiveawayDrawResult>('/api/social-giveaway/draw', {
+      method: 'POST',
+      headers: isAuthenticated.value ? authHeaders() : undefined,
+      body: {
+        pageCode: code.value,
+        visitorId: ensureVisitorId(),
+        openedLinkUuids: openedLinks.value,
+        followed: true,
+      },
+    })
+    drawResult.value = result
+    if (result.outcome === 'win' && result.claimToken) {
+      rememberClaimToken(result.claimToken)
+      if (isAuthenticated.value) {
+        await runClaim(result.claimToken)
+      }
+    }
+    if (result.outcome === 'blocked' || result.outcome === 'miss' || result.outcome === 'win') {
+      alreadyAttempted.value = true
+    }
+  }
+  catch (err: unknown) {
+    const message = err && typeof err === 'object' && 'data' in err
+      && err.data && typeof err.data === 'object' && 'message' in err.data
+      ? String((err.data as { message?: unknown }).message || 'Could not run the giveaway.')
+      : 'Could not run the giveaway.'
+    giveawayError.value = message
+  }
+  finally {
+    drawing.value = false
+  }
+}
+
+async function runClaim(token?: string) {
+  const claimToken = token || readClaimToken()
+  if (!claimToken) {
+    return
+  }
+  claiming.value = true
+  giveawayError.value = ''
+  try {
+    claimedPrize.value = await $fetch<SocialGiveawayClaimResult>('/api/social-giveaway/claim', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: { claimToken },
+    })
+    clearClaimToken()
+    drawResult.value = {
+      outcome: 'win',
+      message: 'Voucher saved to your account. Use the code at checkout.',
+      claimToken,
+    }
+  }
+  catch (err: unknown) {
+    const message = err && typeof err === 'object' && 'data' in err
+      && err.data && typeof err.data === 'object' && 'message' in err.data
+      ? String((err.data as { message?: unknown }).message || 'Could not claim that prize.')
+      : 'Could not claim that prize.'
+    giveawayError.value = message
+  }
+  finally {
+    claiming.value = false
+  }
+}
+
+function goClaimAuth(path: '/login' | '/register') {
+  const token = readClaimToken() || drawResult.value?.claimToken
+  if (token) {
+    rememberClaimToken(token)
+  }
+  if (import.meta.client) {
+    sessionStorage.setItem(AUTH_NEXT_STORAGE_KEY, `/links/${code.value}`)
+  }
+  return navigateTo({
+    path,
+    query: { redirect: `/links/${code.value}` },
+  })
+}
 
 useSiteMeta({
   title: data.value?.title || 'Links',
@@ -73,9 +233,21 @@ function stopCarousel() {
   }
 }
 
-onMounted(startCarousel)
+onMounted(async () => {
+  startCarousel()
+  ensureVisitorId()
+  const token = readClaimToken()
+  if (token && isAuthenticated.value) {
+    await runClaim(token)
+  }
+})
 onBeforeUnmount(stopCarousel)
 watch(activeAds, startCarousel)
+watch(isAuthenticated, async (signedIn) => {
+  if (signedIn && readClaimToken() && !claimedPrize.value) {
+    await runClaim()
+  }
+})
 
 const currentAd = computed(() => activeAds.value[slideIndex.value] || null)
 
@@ -176,6 +348,7 @@ function goToSlide(index: number) {
             rel="noopener noreferrer"
             class="flex min-h-12 w-full items-center justify-center gap-2.5 rounded-full px-5 py-3 text-center text-sm font-medium shadow-sm transition hover:opacity-90"
             :style="buttonStyle(link.buttonColor)"
+            @click="markOpened(link.uuid)"
           >
             <UIcon
               v-if="socialButtonIconName(link.icon)"
@@ -183,6 +356,11 @@ function goToSlide(index: number) {
               class="size-4 shrink-0"
             />
             <span>{{ link.label }}</span>
+            <UIcon
+              v-if="requiredLinkUuids.includes(link.uuid) && openedLinks.includes(link.uuid)"
+              name="i-lucide-check"
+              class="size-4 shrink-0 opacity-80"
+            />
           </a>
         </li>
         <li
@@ -192,6 +370,134 @@ function goToSlide(index: number) {
           No links yet.
         </li>
       </ul>
+
+      <section
+        v-if="giveawayLive"
+        class="mt-8 w-full rounded-[1.25rem] border border-stone-200 bg-white p-5"
+        aria-label="Follow and win"
+      >
+        <h2 class="text-sm font-semibold text-[#12201a]">
+          Follow &amp; try the giveaway
+        </h2>
+        <p class="mt-1 text-xs leading-5 text-stone-500">
+          Open each required social button, confirm you followed, then draw once today.
+          Wins are random — there may be no winner today. One voucher per account; you must
+          create or sign in to claim, and it only works on that account.
+        </p>
+
+        <ol class="mt-4 space-y-2 text-sm text-stone-700">
+          <li class="flex items-start gap-2">
+            <UIcon
+              :name="requiredOpened ? 'i-lucide-circle-check' : 'i-lucide-circle'"
+              class="mt-0.5 size-4 shrink-0"
+              :class="requiredOpened ? 'text-emerald-600' : 'text-stone-300'"
+            />
+            <span>Open the required social links above</span>
+          </li>
+          <li class="flex items-start gap-2">
+            <label class="flex items-start gap-2">
+              <input
+                v-model="followed"
+                type="checkbox"
+                class="mt-1 size-4 rounded border-stone-300"
+                :disabled="Boolean(drawResult) || alreadyAttempted"
+              >
+              <span>I followed JRY Rentals on those apps</span>
+            </label>
+          </li>
+        </ol>
+
+        <button
+          v-if="!drawResult && !claimedPrize"
+          type="button"
+          class="mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-full bg-[#12201a] px-5 text-sm font-medium text-white transition hover:bg-[#1a2d25] disabled:cursor-not-allowed disabled:opacity-40"
+          :disabled="!canDraw"
+          @click="runDraw"
+        >
+          {{ drawing ? 'Drawing…' : 'Try my luck' }}
+        </button>
+
+        <p
+          v-if="giveawayError"
+          class="mt-3 text-sm text-red-700"
+        >
+          {{ giveawayError }}
+        </p>
+
+        <div
+          v-if="drawResult"
+          class="mt-4 rounded-xl px-4 py-3 text-sm"
+          :class="drawResult.outcome === 'win' ? 'bg-emerald-50 text-emerald-900' : 'bg-stone-50 text-stone-700'"
+        >
+          <p class="font-medium">
+            {{ drawResult.message }}
+          </p>
+          <p
+            v-if="drawResult.prizeLabel && !claimedPrize"
+            class="mt-1 text-xs opacity-80"
+          >
+            Prize: {{ drawResult.prizeLabel }}
+          </p>
+        </div>
+
+        <div
+          v-if="drawResult?.outcome === 'win' && !claimedPrize"
+          class="mt-3 grid gap-2 sm:grid-cols-2"
+        >
+          <template v-if="isAuthenticated">
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
+              :disabled="claiming"
+              @click="runClaim()"
+            >
+              {{ claiming ? 'Saving…' : 'Save voucher' }}
+            </button>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
+              @click="goClaimAuth('/register')"
+            >
+              Create account to claim
+            </button>
+            <button
+              type="button"
+              class="inline-flex min-h-11 items-center justify-center rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800"
+              @click="goClaimAuth('/login')"
+            >
+              Sign in to claim
+            </button>
+          </template>
+        </div>
+
+        <div
+          v-if="claimedPrize"
+          class="mt-4 rounded-xl border border-dashed border-stone-300 bg-[#faf9f7] px-4 py-4 text-center"
+        >
+          <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-stone-400">
+            Your voucher
+          </p>
+          <p class="mt-2 break-all font-mono text-2xl font-bold tracking-[0.12em] text-[#12201a]">
+            {{ claimedPrize.code }}
+          </p>
+          <p class="mt-2 text-sm text-stone-500">
+            {{ claimedPrize.label }} · only on this account at checkout
+          </p>
+          <button
+            type="button"
+            class="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
+            @click="copyVoucher(claimedPrize.code)"
+          >
+            <UIcon
+              :name="voucherCopied ? 'i-lucide-check' : 'i-lucide-copy'"
+              class="size-4"
+            />
+            {{ voucherCopied ? 'Copied' : 'Copy code' }}
+          </button>
+        </div>
+      </section>
 
       <section
         v-if="currentAd"

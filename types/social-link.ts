@@ -47,4 +47,9 @@ export interface PublicSocialPage {
   buttonColor: string
   links: PublicSocialLink[]
   ads: PublicSocialAd[]
+  giveaway?: {
+    live: boolean
+    requiredLinkUuids: string[]
+    winnersRemainingHint: boolean
+  }
 }
