@@ -8,6 +8,8 @@ const props = defineProps<{
   voucher: PublicRentalVoucher | null
   editable: boolean
   centered?: boolean
+  /** Use admin voucher endpoints when applying on behalf of a customer. */
+  admin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -21,6 +23,10 @@ const code = ref('')
 const pending = ref(false)
 const formError = ref('')
 
+const voucherEndpoint = computed(() => props.admin
+  ? `/api/admin/rentals/${props.rentalUuid}/voucher`
+  : `/api/rentals/${props.rentalUuid}/voucher`)
+
 async function applyCode() {
   formError.value = ''
   const parsed = applyVoucherSchema.safeParse({ code: code.value })
@@ -31,7 +37,7 @@ async function applyCode() {
 
   pending.value = true
   try {
-    const rental = await $fetch<PublicRental>(`/api/rentals/${props.rentalUuid}/voucher`, {
+    const rental = await $fetch<PublicRental>(voucherEndpoint.value, {
       method: 'POST',
       headers: authHeaders(),
       body: parsed.data,
@@ -55,7 +61,7 @@ async function removeCode() {
   formError.value = ''
   pending.value = true
   try {
-    const rental = await $fetch<PublicRental>(`/api/rentals/${props.rentalUuid}/voucher`, {
+    const rental = await $fetch<PublicRental>(voucherEndpoint.value, {
       method: 'DELETE',
       headers: authHeaders(),
     })
@@ -94,7 +100,9 @@ async function removeCode() {
           Voucher
         </h2>
         <p class="text-xs text-[#5b6b64]">
-          Have a voucher code? Enter it below to get a discount on your rental.
+          {{ admin
+            ? 'Enter a voucher code for this booking (including thank-you or giveaway codes owned by this customer).'
+            : 'Have a voucher code? Enter it below to get a discount on your rental.' }}
         </p>
       </div>
     </div>

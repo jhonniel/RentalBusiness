@@ -72,7 +72,7 @@ describe('voucher validation', () => {
       discountValue: 150,
     }).success).toBe(false)
 
-    expect(applyVoucherSchema.parse({ code: ' jry-ab12 ' })).toMatchObject({ code: 'jry-ab12' })
+    expect(applyVoucherSchema.parse({ code: ' jry-ab12 ' })).toMatchObject({ code: 'JRY-AB12' })
     expect(voucherInputSchema.parse({
       name: 'First booking',
       code: 'JRY-NEW',

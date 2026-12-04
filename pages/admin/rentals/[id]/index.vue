@@ -352,6 +352,9 @@ useSiteMeta({
 })
 
 const canConfirm = computed(() => rental.value?.status === 'pending')
+const canApplyVoucher = computed(() =>
+  ['draft', 'pending', 'awaiting_payment'].includes(rental.value?.status ?? ''),
+)
 const canModify = computed(() => rental.value ? canModifyAdminRental(rental.value) : false)
 const listedCommissioner = computed(() => {
   const uuid = rental.value?.commissioner?.uuid
@@ -1640,6 +1643,16 @@ async function removeRental() {
               @uploaded="refresh"
             />
           </section>
+
+          <RentalVoucherForm
+            v-if="canApplyVoucher"
+            class="!rounded-2xl !border-stone-200 !bg-white !shadow-none"
+            admin
+            :rental-uuid="rental.uuid"
+            :voucher="rental.voucher"
+            :editable="true"
+            @applied="refresh()"
+          />
 
           <section class="rounded-2xl border border-stone-200 bg-white p-5">
             <h3 class="flex items-center gap-2 text-sm font-medium text-stone-900">

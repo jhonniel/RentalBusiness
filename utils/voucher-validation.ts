@@ -46,7 +46,10 @@ export const voucherListQuerySchema = z.object({
 }).strict()
 
 export const applyVoucherSchema = z.object({
-  code: z.string().trim().min(1, 'Enter a voucher code.').max(24),
+  code: z.preprocess(
+    value => normalizeVoucherCode(String(value ?? '')),
+    z.string().min(1, 'Enter a voucher code.').max(24).regex(/^[A-Z0-9-]+$/, 'Use letters, numbers, and hyphens only.'),
+  ),
 }).strict()
 
 export type VoucherInput = z.infer<typeof voucherInputSchema>

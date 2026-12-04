@@ -146,25 +146,42 @@ async function syncOpenPaymentAmount(admin: Client, rentalId: number, amount: nu
   await updatePaymentByUuid(admin, open.uuid, { amount })
 }
 
-export async function applyOwnRentalVoucher(
-  event: H3Event,
-  client: Client,
-  identifier: string,
-  rawCode: string,
-) {
-  const rental = await getOwnRental(client, identifier)
-  if (!['draft', 'pending', 'awaiting_payment'].includes(rental.status)) {
-    throw new AppError('That rental can no longer accept a voucher.', 409, ERROR_CODES.CONFLICT)
-  }
+type VoucherEligibleRental = {
+  uuid: string
+  status: string
+  subtotal: number
+  depositAmount: number
+  discountAmount: number
+  totalAmount: number
+}
 
-  if (['paid', 'approved', 'completed'].includes(rental.status)) {
+type RentalIdentity = NonNullable<Awaited<ReturnType<typeof findRentalIdentity>>>
+
+const VOUCHER_ELIGIBLE_STATUSES = ['draft', 'pending', 'awaiting_payment'] as const
+
+function assertVoucherEditable(status: string, changing: boolean) {
+  if (!VOUCHER_ELIGIBLE_STATUSES.includes(status as typeof VOUCHER_ELIGIBLE_STATUSES[number])) {
+    throw new AppError(
+      changing
+        ? 'That rental can no longer change a voucher.'
+        : 'That rental can no longer accept a voucher.',
+      409,
+      ERROR_CODES.CONFLICT,
+    )
+  }
+  if (['paid', 'approved', 'completed'].includes(status)) {
     throw new AppError('A paid rental cannot accept a voucher.', 409, ERROR_CODES.CONFLICT)
   }
+}
 
-  const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
-    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
-  }
+async function applyVoucherToRental(
+  event: H3Event,
+  rental: VoucherEligibleRental,
+  identity: RentalIdentity,
+  rawCode: string,
+  auditAction: 'rental.voucher.apply' | 'rental.voucher.admin_apply',
+) {
+  assertVoucherEditable(rental.status, false)
 
   const admin = getSupabaseAdminClient()
   const code = normalizeVoucherCode(rawCode)
@@ -193,7 +210,10 @@ export async function applyOwnRentalVoucher(
   const existing = await findRedemptionByRentalId(admin, identity.id)
   if (existing?.code === code) {
     const current = await findRentalByUuid(admin, rental.uuid)
-    return current ? toPublicRental(current) : rental
+    if (!current) {
+      throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+    }
+    return toPublicRental(current)
   }
 
   const discountAmount = quoteVoucherDiscount({
@@ -228,7 +248,7 @@ export async function applyOwnRentalVoucher(
   }))
 
   await recordAudit(event, admin, {
-    action: 'rental.voucher.apply',
+    action: auditAction,
     entity: 'rental_requests',
     entityId: rental.uuid,
     previous: { discountAmount: rental.discountAmount, totalAmount: rental.totalAmount },
@@ -238,21 +258,22 @@ export async function applyOwnRentalVoucher(
   return toPublicRental(row)
 }
 
-export async function removeOwnRentalVoucher(event: H3Event, client: Client, identifier: string) {
-  const rental = await getOwnRental(client, identifier)
-  if (!['draft', 'pending', 'awaiting_payment'].includes(rental.status)) {
-    throw new AppError('That rental can no longer change a voucher.', 409, ERROR_CODES.CONFLICT)
-  }
-
-  const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
-    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
-  }
+async function removeVoucherFromRental(
+  event: H3Event,
+  rental: VoucherEligibleRental,
+  identity: RentalIdentity,
+  auditAction: 'rental.voucher.remove' | 'rental.voucher.admin_remove',
+) {
+  assertVoucherEditable(rental.status, true)
 
   const admin = getSupabaseAdminClient()
   const existing = await findRedemptionByRentalId(admin, identity.id)
   if (!existing) {
-    return rental
+    const current = await findRentalByUuid(admin, rental.uuid)
+    if (!current) {
+      throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+    }
+    return toPublicRental(current)
   }
 
   await deleteRedemptionByRentalId(admin, identity.id)
@@ -268,7 +289,7 @@ export async function removeOwnRentalVoucher(event: H3Event, client: Client, ide
   }))
 
   await recordAudit(event, admin, {
-    action: 'rental.voucher.remove',
+    action: auditAction,
     entity: 'rental_requests',
     entityId: rental.uuid,
     previous: { code: existing.code, discountAmount: rental.discountAmount },
@@ -276,4 +297,58 @@ export async function removeOwnRentalVoucher(event: H3Event, client: Client, ide
   })
 
   return toPublicRental(row)
+}
+
+export async function applyOwnRentalVoucher(
+  event: H3Event,
+  client: Client,
+  identifier: string,
+  rawCode: string,
+) {
+  const rental = await getOwnRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  return applyVoucherToRental(event, rental, identity, rawCode, 'rental.voucher.apply')
+}
+
+export async function removeOwnRentalVoucher(event: H3Event, client: Client, identifier: string) {
+  const rental = await getOwnRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  return removeVoucherFromRental(event, rental, identity, 'rental.voucher.remove')
+}
+
+export async function applyAdminRentalVoucher(
+  event: H3Event,
+  client: Client,
+  identifier: string,
+  rawCode: string,
+) {
+  const { getAdminRental } = await import('./admin-rental.service')
+  const rental = await getAdminRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  await applyVoucherToRental(event, rental, identity, rawCode, 'rental.voucher.admin_apply')
+  return getAdminRental(client, rental.uuid)
+}
+
+export async function removeAdminRentalVoucher(
+  event: H3Event,
+  client: Client,
+  identifier: string,
+) {
+  const { getAdminRental } = await import('./admin-rental.service')
+  const rental = await getAdminRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  await removeVoucherFromRental(event, rental, identity, 'rental.voucher.admin_remove')
+  return getAdminRental(client, rental.uuid)
 }

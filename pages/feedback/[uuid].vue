@@ -195,7 +195,7 @@ async function submit() {
             Valid until {{ formatBusinessDate(shownReward.endsOn) }}
           </p>
           <p class="mt-2 text-xs leading-5 text-emerald-900/80">
-            This code is only for you and works once. Enter it on Request a rental before you pay.<template v-if="shownReward.minSubtotal > 0">
+            This code is only for you and works once. Sign in with the same account, start a new booking, then enter the code on your booking or Pay page before you pay.<template v-if="shownReward.minSubtotal > 0">
               For rentals of {{ formatMoney(shownReward.minSubtotal) }} or more.
             </template>
           </p>

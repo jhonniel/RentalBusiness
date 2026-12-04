@@ -613,7 +613,7 @@ export function feedbackRewardEmail(input: {
       <span style="display:inline-block;border:2px dashed #0f1c17;border-radius:10px;padding:12px 20px;font-size:22px;font-weight:700;letter-spacing:2px;color:#0f1c17;">${escapeHtml(input.code)}</span>
     </p>
     <p style="margin:0 0 16px;color:#57534e;font-size:14px;line-height:1.6;">
-      This code is only for you and works once. Enter it on the Request a rental page before you pay. ${escapeHtml(terms)}
+      This code is only for you and works once. Sign in with the same account, start a new booking, then enter the code on your booking or Pay page before you pay. ${escapeHtml(terms)}
     </p>
   `)
 

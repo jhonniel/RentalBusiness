@@ -136,7 +136,7 @@ async function save() {
           Feedback thank-you voucher
         </h3>
         <p class="mt-1 max-w-2xl text-sm text-stone-600">
-          Pick a voucher to use as the template. When a customer rates every question and writes a comment (at least {{ FEEDBACK_REWARD_MIN_COMMENT }} characters), they get their own one-time code with the same discount, minimum, and end date. Tip: keep the template as Draft so its own code cannot be used at checkout. The template's Max uses is how many unique codes can be given. When they run out, or the voucher ends or is disabled, customers only see the thank-you message.
+          Pick a voucher to use as the template. When a customer rates every question and writes a comment (at least {{ FEEDBACK_REWARD_MIN_COMMENT }} characters), they get their own one-time code with the same discount and minimum, bound to their account. Tip: keep the template as Draft so its own code cannot be used at checkout. The template's Max uses is how many unique codes can be given. Thank-you codes are never first-time-only (feedback customers already rented). When codes run out, or the template ends or is disabled, customers only see the thank-you message.
         </p>
       </div>
       <USwitch

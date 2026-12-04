@@ -240,7 +240,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `20261028010000_rental_feedback_lock.sql` adds trigger `rental_feedback_requests_lock_submitted`: once `submitted_at` is set, updates raise an error (even for the service role), except landing visibility toggles allowed by `20261204120000_feedback_landing_visibility.sql`. Delete is revoked, and trigger `rental_feedback_requests_block_after_submission` rejects new links for a booking that already has an answer, so each booking records exactly one answer.
 - `hide_from_landing` (`20261204120000_feedback_landing_visibility.sql`, default false): when true, the submitted answer is omitted from `GET /api/feedback/showcase` on the homepage.
 - `reward_eligible` (`20261028030000_feedback_reward_eligible.sql`, default true): set by the admin when sending; false means this feedback cannot earn the thank-you voucher.
-- `reward_voucher_id` → `vouchers` (`20261028020000_feedback_reward_voucher.sql`): the customer's own single-use thank-you voucher.
+- `reward_voucher_id` → `vouchers` (`20261028020000_feedback_reward_voucher.sql`): the customer's own single-use thank-you voucher (`owner_profile_id` = the renter, `first_time_only` = false, `max_redemptions` = 1).
 - `reward_source_voucher_id` → `vouchers` (`20261028030000_feedback_reward_eligible.sql`): the template voucher the code was copied from. Trigger `rental_feedback_requests_limit_reward_codes` locks the template and refuses a new code once the count of rows for it reaches the template Max uses.
 - Service role only; no anon or authenticated grants.
 

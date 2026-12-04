@@ -433,7 +433,17 @@ export async function saveFeedbackRewardSettings(event: H3Event, client: Client,
   return getFeedbackRewardSettings(client)
 }
 
-async function createUniqueRewardCode(client: Client, template: RewardVoucherRow, rentalCode: string) {
+async function createUniqueRewardCode(
+  client: Client,
+  template: RewardVoucherRow,
+  rentalCode: string,
+  ownerProfileId: number,
+) {
+  const today = calendarDateInZone()
+  // Keep the template end date when it is still valid; otherwise leave open-ended
+  // so a thank-you code is not born already expired relative to starts_on.
+  const endsOn = template.ends_on && template.ends_on >= today ? template.ends_on : null
+
   for (let attempt = 0; attempt < 5; attempt += 1) {
     try {
       const created = await insertVoucher(client, {
@@ -443,9 +453,12 @@ async function createUniqueRewardCode(client: Client, template: RewardVoucherRow
         discount_value: template.discount_value,
         max_redemptions: 1,
         min_subtotal: template.min_subtotal,
-        starts_on: calendarDateInZone(),
-        ends_on: template.ends_on,
+        starts_on: today,
+        ends_on: endsOn,
         status: 'active',
+        // Thank-you codes are for people who already rented — never first-time-only.
+        first_time_only: false,
+        owner_profile_id: ownerProfileId,
       })
       const row = await findVoucherByCode(client, created.code)
       return row ? { id: row.id, uuid: created.uuid, code: created.code } : null
@@ -501,7 +514,9 @@ export async function submitPublicFeedback(event: H3Event, client: Client, uuid:
   const template = request.reward_eligible !== false && rewardState.open && rewardState.voucher && earnsFeedbackReward(rewardState.settings, comment)
     ? rewardState.voucher
     : null
-  let voucher = template ? await createUniqueRewardCode(client, template, identity.code) : null
+  let voucher = template
+    ? await createUniqueRewardCode(client, template, identity.code, identity.customer_id)
+    : null
 
   const base = { answers: matched.answers, comment, average_rating: averageRating }
   let saved: FeedbackRequestRow
