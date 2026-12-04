@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
-import type { AdminFeedbackList, AdminFeedbackListItem, AdminRentalFeedback, FeedbackRewardSettingsResponse, PublicFeedbackForm, SentFeedbackLink } from '../../types/feedback'
+import type { AdminFeedbackList, AdminFeedbackListItem, AdminRentalFeedback, FeedbackRewardSettingsResponse, PublicFeedbackForm, PublicLandingFeedback, PublicLandingFeedbackList, SentFeedbackLink } from '../../types/feedback'
+import { maskPersonName } from '../../utils/person'
 import type { AdminFeedbackListQuery, SendFeedbackLinkInput, SubmitFeedbackInput } from '../../utils/feedback-validation'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { feedbackRequestEmail, feedbackRewardEmail, rentalThankYouEmail } from '../../utils/email-templates'
@@ -45,7 +46,9 @@ import {
   listProductCategories,
   listRentalSummariesByIds,
   listRewardVouchersByIds,
+  listSubmittedFeedbackForLanding,
   saveFeedbackSubmission,
+  updateFeedbackLandingVisibility,
   type RewardVoucherRow,
   type FeedbackRequestRow,
 } from '../repositories/feedback.repository'
@@ -278,6 +281,7 @@ export async function listAdminFeedback(client: Client, query: AdminFeedbackList
       comment: row.comment,
       answers: rowAnswers(row),
       rewardCode: row.reward_voucher_id ? vouchers.get(row.reward_voucher_id)?.code ?? null : null,
+      hideFromLanding: Boolean(row.hide_from_landing),
     }
   })
 
@@ -298,6 +302,37 @@ export async function listAdminFeedback(client: Client, query: AdminFeedbackList
     page: query.page,
     pageSize: query.pageSize,
     total: filtered.length,
+  }
+}
+
+export async function listPublicLandingFeedback(client: Client): Promise<PublicLandingFeedbackList> {
+  const rows = await listSubmittedFeedbackForLanding(client)
+  if (rows === 'missing' || rows === 'unready') {
+    return { items: [] }
+  }
+
+  const rentals = await listRentalSummariesByIds(client, rows.map(row => row.rental_id))
+  const items: PublicLandingFeedback[] = rows.map((row) => {
+    const rental = rentals.get(row.rental_id)
+    const products = [...new Set(row.questions.map(question => question.product).filter((name): name is string => Boolean(name)))]
+    return {
+      uuid: row.uuid,
+      displayName: maskPersonName(rental?.customerName || 'Customer'),
+      averageRating: row.average_rating === null ? null : Number(row.average_rating),
+      comment: row.comment?.trim() || null,
+      products,
+      submittedAt: row.submitted_at!,
+    }
+  })
+
+  return { items }
+}
+
+export async function setFeedbackLandingVisibility(client: Client, uuid: string, hideFromLanding: boolean) {
+  const row = await updateFeedbackLandingVisibility(client, uuid, hideFromLanding)
+  return {
+    uuid: row.uuid,
+    hideFromLanding: Boolean(row.hide_from_landing),
   }
 }
 

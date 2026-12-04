@@ -43,6 +43,68 @@ watch(pending, (value) => {
 
 onBeforeUnmount(() => clearTimeout(slowReplyTimer))
 
+const LAUNCHER_IDLE_MS = 10_000
+const launcherVisible = ref(true)
+let launcherHideTimer: ReturnType<typeof setTimeout> | undefined
+
+function scheduleLauncherHide() {
+  clearTimeout(launcherHideTimer)
+  if (props.variant !== 'float' || open.value || !import.meta.client) {
+    return
+  }
+  launcherHideTimer = setTimeout(() => {
+    if (!open.value) {
+      launcherVisible.value = false
+    }
+  }, LAUNCHER_IDLE_MS)
+}
+
+function bumpLauncher() {
+  if (props.variant !== 'float' || !import.meta.client) {
+    return
+  }
+  launcherVisible.value = true
+  scheduleLauncherHide()
+}
+
+watch(open, (isOpen) => {
+  if (props.variant !== 'float') {
+    return
+  }
+  if (isOpen) {
+    clearTimeout(launcherHideTimer)
+    launcherVisible.value = true
+    return
+  }
+  bumpLauncher()
+})
+
+onMounted(() => {
+  if (props.variant !== 'float' || !import.meta.client) {
+    return
+  }
+  bumpLauncher()
+  const opts: AddEventListenerOptions = { passive: true, capture: true }
+  window.addEventListener('scroll', bumpLauncher, opts)
+  window.addEventListener('wheel', bumpLauncher, opts)
+  window.addEventListener('touchstart', bumpLauncher, opts)
+  window.addEventListener('pointerdown', bumpLauncher, opts)
+  window.addEventListener('keydown', bumpLauncher, opts)
+})
+
+onBeforeUnmount(() => {
+  clearTimeout(launcherHideTimer)
+  if (!import.meta.client) {
+    return
+  }
+  const opts: AddEventListenerOptions = { capture: true }
+  window.removeEventListener('scroll', bumpLauncher, opts)
+  window.removeEventListener('wheel', bumpLauncher, opts)
+  window.removeEventListener('touchstart', bumpLauncher, opts)
+  window.removeEventListener('pointerdown', bumpLauncher, opts)
+  window.removeEventListener('keydown', bumpLauncher, opts)
+})
+
 const siteOrigin = useRequestURL().origin
 
 function messageParts(content: string) {
@@ -374,8 +436,14 @@ const panelClass = computed(() => {
         v-if="variant === 'float'"
         type="button"
         class="chat-support-launcher pointer-events-auto flex size-14 items-center justify-center rounded-full bg-[#12201a] text-white shadow-[0_12px_30px_rgb(18_32_26_/_32%)]"
-        :class="[open ? 'chat-support-launcher-open' : '', fullScreen ? 'hidden' : '']"
+        :class="[
+          open ? 'chat-support-launcher-open' : '',
+          fullScreen ? 'hidden' : '',
+          launcherVisible ? '' : 'chat-support-launcher-idle',
+        ]"
         :aria-expanded="open"
+        :aria-hidden="launcherVisible ? undefined : 'true'"
+        :tabindex="launcherVisible ? undefined : -1"
         :aria-label="open ? 'Close chat support' : 'Open chat support'"
         @click="toggleOpen"
       >

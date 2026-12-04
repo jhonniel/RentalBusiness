@@ -24,6 +24,11 @@ export const adminFeedbackListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 })
 
+export const adminFeedbackLandingVisibilitySchema = z.object({
+  hideFromLanding: z.boolean(),
+}).strict()
+
 export type AdminFeedbackListQuery = z.infer<typeof adminFeedbackListQuerySchema>
+export type AdminFeedbackLandingVisibilityInput = z.infer<typeof adminFeedbackLandingVisibilitySchema>
 export type SendFeedbackLinkInput = z.infer<typeof sendFeedbackLinkSchema>
 export type SubmitFeedbackInput = z.infer<typeof submitFeedbackSchema>

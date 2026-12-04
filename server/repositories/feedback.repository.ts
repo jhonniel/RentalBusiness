@@ -13,7 +13,18 @@ const REWARD_SELECT = `${BASE_SELECT}, reward_voucher_id`
 const REWARD_TOKEN_SELECT = `${REWARD_SELECT}, token`
 const FEEDBACK_SELECT = `${REWARD_SELECT}, reward_eligible, reward_source_voucher_id`
 const FEEDBACK_TOKEN_SELECT = `${FEEDBACK_SELECT}, token`
-const SELECT_FALLBACKS = [FEEDBACK_TOKEN_SELECT, FEEDBACK_SELECT, REWARD_TOKEN_SELECT, REWARD_SELECT, TOKEN_SELECT, BASE_SELECT]
+const LANDING_SELECT = `${FEEDBACK_SELECT}, hide_from_landing`
+const LANDING_TOKEN_SELECT = `${FEEDBACK_TOKEN_SELECT}, hide_from_landing`
+const SELECT_FALLBACKS = [
+  LANDING_TOKEN_SELECT,
+  LANDING_SELECT,
+  FEEDBACK_TOKEN_SELECT,
+  FEEDBACK_SELECT,
+  REWARD_TOKEN_SELECT,
+  REWARD_SELECT,
+  TOKEN_SELECT,
+  BASE_SELECT,
+]
 
 function isMissingColumn(error: { code?: string } | null) {
   return error?.code === '42703' || error?.code === 'PGRST204'
@@ -46,6 +57,7 @@ export interface FeedbackRequestRow {
   reward_voucher_id?: number | null
   reward_eligible?: boolean
   reward_source_voucher_id?: number | null
+  hide_from_landing?: boolean
 }
 
 function table(client: Client) {
@@ -204,6 +216,67 @@ export async function insertFeedbackRequest(client: Client, values: {
     ...(data as unknown as FeedbackRequestRow),
     token: values.token ?? (data as unknown as FeedbackRequestRow).token ?? null,
   }
+}
+
+export async function updateFeedbackLandingVisibility(client: Client, uuid: string, hideFromLanding: boolean) {
+  const { data, error } = await table(client)
+    .update({ hide_from_landing: hideFromLanding })
+    .eq('uuid', uuid)
+    .not('submitted_at', 'is', null)
+    .select(LANDING_SELECT)
+    .maybeSingle()
+  if (isMissingColumn(error)) {
+    throw new AppError(
+      'Paste the feedback landing visibility SQL in Supabase to control who appears on the homepage.',
+      409,
+      ERROR_CODES.CONFLICT,
+      { cause: error },
+    )
+  }
+  if (isMissingFeedbackTable(error)) {
+    throw new AppError(FEEDBACK_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+  }
+  if (error) {
+    if (error.code === '23514') {
+      throw new AppError('Only submitted feedback can be shown or hidden on the landing page.', 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    failure('We could not update landing visibility for that feedback.', error)
+  }
+  if (!data) {
+    throw new AppError('That submitted feedback was not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  return data as unknown as FeedbackRequestRow
+}
+
+export async function listSubmittedFeedbackForLanding(client: Client, limit = 40): Promise<FeedbackRequestRow[] | 'missing' | 'unready'> {
+  const { data, error } = await table(client)
+    .select(LANDING_SELECT)
+    .not('submitted_at', 'is', null)
+    .eq('hide_from_landing', false)
+    .order('submitted_at', { ascending: false })
+    .limit(limit)
+  if (isMissingFeedbackTable(error)) {
+    return 'missing'
+  }
+  if (isMissingColumn(error)) {
+    // Column not migrated yet — fall back to all submitted answers (default show).
+    const fallback = await withRewardFallback(select => table(client)
+      .select(select)
+      .not('submitted_at', 'is', null)
+      .order('submitted_at', { ascending: false })
+      .limit(limit))
+    if (isMissingFeedbackTable(fallback.error)) {
+      return 'missing'
+    }
+    if (fallback.error) {
+      return 'unready'
+    }
+    return (fallback.data ?? []) as unknown as FeedbackRequestRow[]
+  }
+  if (error) {
+    throw new AppError('We could not load customer feedback.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+  return (data ?? []) as unknown as FeedbackRequestRow[]
 }
 
 export async function saveFeedbackSubmission(client: Client, uuid: string, values: {

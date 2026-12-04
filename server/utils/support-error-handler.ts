@@ -12,7 +12,7 @@ function escapeHtml(value: string) {
 }
 
 function supportPage(statusCode: number, message: string) {
-  const title = statusCode === 404 ? 'Page not found' : 'Contact the admin'
+  const title = statusCode === 404 ? 'Page not found' : 'Contact the JRY Rentals'
   const body = statusCode === 404
     ? 'The page you are looking for does not exist or has been moved.'
     : message

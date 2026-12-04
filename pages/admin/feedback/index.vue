@@ -74,6 +74,34 @@ function toggleStarFilter(star: number) {
   rating.value = rating.value === next ? '' : next
 }
 
+const landingBusy = ref<string | null>(null)
+
+async function toggleLanding(item: AdminFeedbackListItem) {
+  if (item.status !== 'submitted' || landingBusy.value) {
+    return
+  }
+  landingBusy.value = item.uuid
+  try {
+    const next = await $fetch<{ uuid: string, hideFromLanding: boolean }>(`/api/admin/feedback/${item.uuid}/landing`, {
+      method: 'PATCH',
+      body: { hideFromLanding: !item.hideFromLanding },
+    })
+    item.hideFromLanding = next.hideFromLanding
+  }
+  catch (err) {
+    const payload = typeof err === 'object' && err && 'data' in err
+      ? (err as { data?: { message?: string } }).data
+      : null
+    useToast().add({
+      title: payload?.message || 'Could not update landing visibility.',
+      color: 'error',
+    })
+  }
+  finally {
+    landingBusy.value = null
+  }
+}
+
 const STATUS_LABELS: Record<AdminFeedbackListItem['status'], { label: string, class: string }> = {
   submitted: { label: 'Answered', class: 'bg-emerald-50 text-emerald-700' },
   sent: { label: 'Waiting', class: 'bg-sky-50 text-sky-700' },
@@ -419,6 +447,10 @@ function groups(item: AdminFeedbackListItem) {
                   class="rounded-full px-2 py-0.5 text-xs font-medium"
                   :class="STATUS_LABELS[item.status].class"
                 >{{ STATUS_LABELS[item.status].label }}</span>
+                <span
+                  v-if="item.status === 'submitted' && item.hideFromLanding"
+                  class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600"
+                >Hidden on landing</span>
               </div>
               <p class="mt-0.5 text-sm text-stone-600">
                 {{ item.customerName }} · {{ item.products.join(', ') || 'Rental' }}
@@ -457,6 +489,22 @@ function groups(item: AdminFeedbackListItem) {
           >
             “{{ item.comment }}”
           </p>
+
+          <div
+            v-if="item.status === 'submitted'"
+            class="mt-3"
+          >
+            <UButton
+              color="neutral"
+              variant="outline"
+              size="xs"
+              :loading="landingBusy === item.uuid"
+              :icon="item.hideFromLanding ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+              @click="toggleLanding(item)"
+            >
+              {{ item.hideFromLanding ? 'Show on landing' : 'Hide on landing' }}
+            </UButton>
+          </div>
 
           <template v-if="item.answers.length">
             <UButton

@@ -19,7 +19,7 @@ const title = computed(() => {
     return 'Access denied'
   }
 
-  return 'Contact the admin'
+  return 'Contact the JRY Rentals'
 })
 const description = computed(() => {
   if (isNotFound.value) {

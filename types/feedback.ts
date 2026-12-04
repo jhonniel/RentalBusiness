@@ -44,6 +44,21 @@ export interface AdminFeedbackListItem {
   comment: string | null
   answers: RentalFeedbackAnswer[]
   rewardCode: string | null
+  /** When true, hidden from the public landing showcase. Default false. */
+  hideFromLanding: boolean
+}
+
+export interface PublicLandingFeedback {
+  uuid: string
+  displayName: string
+  averageRating: number | null
+  comment: string | null
+  products: string[]
+  submittedAt: string
+}
+
+export interface PublicLandingFeedbackList {
+  items: PublicLandingFeedback[]
 }
 
 export interface AdminFeedbackDeviceSummary {

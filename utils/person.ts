@@ -14,3 +14,20 @@ export function personDisplayName(person: {
   }
   return person.email?.trim() || fallback
 }
+
+/** Public display: keep first and last letter of each word, asterisk the middle. */
+export function maskPersonName(name: string, fallback = 'Customer') {
+  const trimmed = name.trim().replace(/\s+/g, ' ')
+  if (!trimmed) {
+    return fallback
+  }
+  return trimmed.split(' ').map((part) => {
+    if (part.length <= 1) {
+      return `${part}*`
+    }
+    if (part.length === 2) {
+      return `${part[0]}*`
+    }
+    return `${part[0]}${'*'.repeat(part.length - 2)}${part[part.length - 1]}`
+  }).join(' ')
+}

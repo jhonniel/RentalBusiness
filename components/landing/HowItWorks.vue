@@ -85,6 +85,8 @@ const steps = HOW_IT_WORKS_STEPS
           </p>
         </li>
       </ol>
+
+      <CustomerFeedbackShowcase />
     </div>
   </section>
 </template>
