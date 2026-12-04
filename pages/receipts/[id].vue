@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PublicReceipt } from '~/types/receipt'
 import { formatBusinessDate, formatBusinessDateTime } from '~/utils/datetime'
-import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, FACEBOOK_URL, RECEIPT_RECEIVED_BY } from '~/utils/constants'
+import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, FACEBOOK_URL, RECEIPT_RECEIVED_BY, WEBSITE_URL } from '~/utils/constants'
 import { RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptKitItems } from '~/utils/receipt'
 
 definePageMeta({
@@ -30,9 +30,8 @@ useSiteMeta({
 })
 
 const snapshot = computed(() => receipt.value?.snapshot)
-const config = useRuntimeConfig()
-const website = computed(() => String(config.public.siteUrl || '').replace(/\/$/, ''))
-const websiteLabel = computed(() => website.value.replace(/^https?:\/\//, ''))
+const website = WEBSITE_URL
+const websiteLabel = website.replace(/^https?:\/\//, '')
 const facebookLabel = FACEBOOK_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
 const business = computed(() => {
   const current = receipt.value?.business
@@ -287,14 +286,17 @@ async function sendInvoice() {
             Received by
           </dt>
           <dd class="receipt-received-by mt-1">
-            <img
-              v-if="snapshot.receivedBySignature"
-              :src="snapshot.receivedBySignature"
-              alt="Received by signature"
-              class="receipt-signature mb-1 h-14 w-auto max-w-[12rem] object-contain object-left"
-            >
-            <span class="block font-medium text-stone-900">
-              {{ snapshot.receivedBy || RECEIPT_RECEIVED_BY }}
+            <span class="receipt-received-name relative inline-block min-w-[7rem] font-medium text-stone-900">
+              <img
+                v-if="snapshot.receivedBySignature"
+                :src="snapshot.receivedBySignature"
+                alt=""
+                aria-hidden="true"
+                class="receipt-signature pointer-events-none absolute bottom-[-0.2rem] left-0 z-[1] h-11 w-auto max-w-[12rem] object-contain object-left mix-blend-multiply"
+              >
+              <span class="relative z-0">
+                {{ snapshot.receivedBy || RECEIPT_RECEIVED_BY }}
+              </span>
             </span>
           </dd>
         </div>
@@ -432,9 +434,7 @@ async function sendInvoice() {
           class="flex justify-between gap-4"
         >
           <dt class="text-stone-600">
-            Voucher<template v-if="receipt.discounts.voucherCode">
-              {{ receipt.discounts.voucherCode }}
-            </template>
+            Voucher discount
           </dt>
           <dd class="tabular-nums text-emerald-700">
             −{{ formatMoney(receipt.discounts.voucher, snapshot.currency) }}
@@ -491,8 +491,9 @@ async function sendInvoice() {
         </p>
         <p class="mt-3 flex flex-col items-center gap-1">
           <a
-            v-if="website"
             :href="website"
+            target="_blank"
+            rel="noopener noreferrer"
             class="inline-flex items-center gap-1.5 hover:text-stone-900"
           >
             <UIcon

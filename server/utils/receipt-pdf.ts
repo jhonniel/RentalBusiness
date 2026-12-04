@@ -8,6 +8,7 @@ import {
   FACEBOOK_URL,
   INSTAGRAM_URL,
   RECEIPT_RECEIVED_BY,
+  WEBSITE_URL,
 } from '../../utils/constants'
 import { formatMoney } from '../../utils/currency'
 import { formatBusinessDate } from '../../utils/datetime'
@@ -39,13 +40,38 @@ function pngBytesFromDataUrl(value?: string | null) {
   }
 }
 
+/** Drop near-white pixels so signature ink can sit over the printed name. */
+async function transparentSignaturePng(bytes: Buffer) {
+  const { data, info } = await sharp(bytes)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+
+  for (let i = 0; i < data.length; i += info.channels) {
+    const r = data[i] ?? 0
+    const g = data[i + 1] ?? 0
+    const b = data[i + 2] ?? 0
+    if (r > 240 && g > 240 && b > 240) {
+      data[i + 3] = 0
+    }
+  }
+
+  return sharp(data, {
+    raw: {
+      width: info.width,
+      height: info.height,
+      channels: 4,
+    },
+  }).png().toBuffer()
+}
+
 export function receiptPdfFilename(receiptNumber: string) {
   const slug = receiptNumber.trim().replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80)
   return `${slug || 'jry-receipt'}-A4.pdf`
 }
 
 /** Builds the A4 acknowledgement receipt PDF used as the email attachment. */
-export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string) {
+export async function buildReceiptPdf(snapshot: ReceiptSnapshot, _siteUrl?: string) {
   const document = await PDFDocument.create()
   const font = await document.embedFont(StandardFonts.Helvetica)
   const bold = await document.embedFont(StandardFonts.HelveticaBold)
@@ -54,7 +80,7 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string
   const contentWidth = RECEIPT_A4_PAGE_WIDTH - MARGIN_X * 2
   const colGap = 24
   const colWidth = (contentWidth - colGap) / 2
-  const website = siteUrl.replace(/\/$/, '') || 'https://jryrentals.online'
+  const website = WEBSITE_URL
   const websiteLabel = website.replace(/^https?:\/\//, '')
   const facebookLabel = FACEBOOK_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
   const instagramLabel = INSTAGRAM_URL.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')
@@ -190,6 +216,8 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string
     ['Received by', snapshot.receivedBy || RECEIPT_RECEIVED_BY],
   ]
 
+  let receivedByNameBaseline: { x: number, y: number } | null = null
+
   for (let index = 0; index < meta.length; index += 2) {
     const left = meta[index]
     const right = meta[index + 1]
@@ -219,8 +247,9 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string
       rowBottom = Math.min(rowBottom, valueY)
     }
     if (right) {
+      const rightX = MARGIN_X + colWidth + colGap
       page.drawText(right[0], {
-        x: MARGIN_X + colWidth + colGap,
+        x: rightX,
         y: rowTop - 9,
         size: 8,
         font,
@@ -228,9 +257,12 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string
       })
       const rightLines = wrapWaiverPdfLines(right[1], value => bold.widthOfTextAtSize(value, 10), colWidth)
       let valueY = rowTop - 22
+      if (right[0] === 'Received by' && rightLines[0]) {
+        receivedByNameBaseline = { x: rightX, y: valueY }
+      }
       for (const line of rightLines) {
         page.drawText(line, {
-          x: MARGIN_X + colWidth + colGap,
+          x: rightX,
           y: valueY,
           size: 10,
           font: bold,
@@ -243,25 +275,23 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, siteUrl: string
     y = rowBottom - 10
   }
 
-  // Signature under Received by (A4)
+  // Overlay transparent signature ink on the Received by name.
   const signatureBytes = pngBytesFromDataUrl(snapshot.receivedBySignature)
-  if (signatureBytes?.length) {
+  if (signatureBytes?.length && receivedByNameBaseline) {
     try {
-      const opaque = await sharp(signatureBytes).flatten({ background: '#ffffff' }).png().toBuffer()
-      const image = await document.embedPng(opaque)
+      const prepared = await transparentSignaturePng(signatureBytes)
+      const image = await document.embedPng(prepared)
       const maxWidth = 150
-      const maxHeight = 48
+      const maxHeight = 42
       const scale = Math.min(maxWidth / image.width, maxHeight / image.height, 1)
       const width = image.width * scale
       const height = image.height * scale
-      ensureSpace(height + 20)
       page.drawImage(image, {
-        x: MARGIN_X + colWidth + colGap,
-        y: y - height,
+        x: receivedByNameBaseline.x,
+        y: receivedByNameBaseline.y - 6,
         width,
         height,
       })
-      y -= height + 16
     }
     catch {
       // Signature is optional on the PDF attachment.

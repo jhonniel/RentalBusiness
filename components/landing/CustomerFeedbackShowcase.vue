@@ -48,17 +48,29 @@ function shuffle<T>(list: T[]) {
 }
 
 function seedSlots() {
-  const size = Math.min(pageSize.value, items.value.length)
-  const pool = shuffle(items.value).slice(0, size)
+  const unique = new Map<string, PublicLandingFeedback>()
+  for (const item of items.value) {
+    if (!unique.has(item.uuid)) {
+      unique.set(item.uuid, item)
+    }
+  }
+  const size = Math.min(pageSize.value, unique.size)
+  const pool = shuffle([...unique.values()]).slice(0, size)
   slotItems.value = Array.from({ length: pool.length }, (_, index) => pool[index] ?? null)
   swapCursor = 0
 }
 
-function pickReplacement(currentUuid: string) {
-  const shown = new Set(slotItems.value.filter(Boolean).map(item => item!.uuid))
-  const notCurrent = items.value.filter(item => item.uuid !== currentUuid)
-  const notShown = notCurrent.filter(item => !shown.has(item.uuid))
-  const pool = notShown.length ? notShown : notCurrent
+/** Never reuse a feedback that is already visible in another slot. */
+function pickReplacement(slotIndex: number, currentUuid: string) {
+  const othersShown = new Set(
+    slotItems.value.flatMap((item, index) => {
+      if (index === slotIndex || !item) {
+        return []
+      }
+      return [item.uuid]
+    }),
+  )
+  const pool = items.value.filter(item => item.uuid !== currentUuid && !othersShown.has(item.uuid))
   if (!pool.length) {
     return null
   }
@@ -118,8 +130,8 @@ async function swapOneSlot() {
     return
   }
 
-  const next = pickReplacement(current.uuid)
-  if (!next) {
+  const next = pickReplacement(slotIndex, current.uuid)
+  if (!next || next.uuid === current.uuid || slotItems.value.some((item, index) => index !== slotIndex && item?.uuid === next.uuid)) {
     busy.value = false
     return
   }

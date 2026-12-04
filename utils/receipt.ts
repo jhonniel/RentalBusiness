@@ -98,14 +98,20 @@ export const RECEIPT_A4_PRINT_CSS = `
   .receipt-paper .receipt-qr img { width: 32mm !important; height: 32mm !important; max-width: 32mm !important; }
   .receipt-paper .receipt-received { break-inside: avoid; }
   .receipt-paper .receipt-received-by { font-weight: 600 !important; }
+  .receipt-paper .receipt-received-name { position: relative !important; display: inline-block !important; min-width: 28mm !important; }
   .receipt-paper .receipt-signature {
     display: block !important;
-    height: 18mm !important;
+    position: absolute !important;
+    left: 0 !important;
+    bottom: -0.5mm !important;
+    z-index: 1 !important;
+    height: 12mm !important;
     width: auto !important;
-    max-width: 55mm !important;
-    margin: 0 0 2mm !important;
+    max-width: 50mm !important;
+    margin: 0 !important;
     object-fit: contain !important;
-    object-position: left center !important;
+    object-position: left bottom !important;
+    mix-blend-mode: multiply !important;
   }
 }
 `

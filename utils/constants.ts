@@ -13,6 +13,8 @@ export const BUSINESS_CITY = 'Davao City'
 export const BUSINESS_COUNTRY = 'PH'
 export const BUSINESS_ADDRESS = 'Davao City, Philippines'
 export const RECEIPT_RECEIVED_BY = 'Jhonniel Ygay'
+/** Public marketing site — prefer over deploy hostnames like *.vercel.app on receipts. */
+export const WEBSITE_URL = 'https://jryrentals.online'
 export const FACEBOOK_URL = 'https://www.facebook.com/jryrentals/'
 export const FACEBOOK_MESSENGER_URL = 'https://www.facebook.com/jryrentals'
 export const INSTAGRAM_URL = 'https://www.instagram.com/jryrentals'

@@ -1987,7 +1987,7 @@ async function removeRental() {
     <UModal
       v-model:open="receiptSignOpen"
       title="Sign the receipt"
-      description="This signature is printed next to Received by on the A4 receipt."
+      description="This signature is printed over the Received by name on the A4 receipt."
       :fullscreen="receiptSignFullscreen"
       :transition="false"
       :ui="{

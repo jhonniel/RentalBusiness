@@ -223,7 +223,7 @@ export function receiptCopyEmail(receipt: Pick<PublicReceipt, 'receiptNumber' | 
           : '',
         receipt.discounts.voucher > 0
           ? slipRow(
-              receipt.discounts.voucherCode ? `Voucher ${receipt.discounts.voucherCode}` : 'Voucher',
+              'Voucher discount',
               `−${formatMoney(receipt.discounts.voucher, snapshot.currency)}`,
             )
           : '',

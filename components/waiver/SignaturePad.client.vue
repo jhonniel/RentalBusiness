@@ -126,18 +126,8 @@ function toDataUrl() {
     return ''
   }
 
-  const exportCanvas = document.createElement('canvas')
-  exportCanvas.width = canvas.width
-  exportCanvas.height = canvas.height
-  const exportCtx = exportCanvas.getContext('2d')
-  if (!exportCtx) {
-    return canvas.toDataURL('image/png')
-  }
-
-  exportCtx.fillStyle = '#ffffff'
-  exportCtx.fillRect(0, 0, exportCanvas.width, exportCanvas.height)
-  exportCtx.drawImage(canvas, 0, 0)
-  return exportCanvas.toDataURL('image/png')
+  // Keep transparency so the ink can sit over the printed name on receipts.
+  return canvas.toDataURL('image/png')
 }
 
 onMounted(() => {
