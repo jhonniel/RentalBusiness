@@ -52,6 +52,7 @@ const form = reactive({
 })
 const governmentFile = ref<File | null>(null)
 const selfieFile = ref<File | null>(null)
+const voucherCode = ref('')
 const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const pending = ref(false)
@@ -284,6 +285,21 @@ async function onSubmit() {
       catch (error) {
         toast.add({
           title: requestErrorMessage(error, 'The booking was saved, but the ID photos were not. The customer can photograph them on the waiver link.'),
+          color: 'error',
+        })
+      }
+    }
+    const code = voucherCode.value.trim()
+    if (code) {
+      try {
+        await $fetch(`/api/admin/rentals/${rental.uuid}/voucher`, {
+          method: 'POST',
+          body: { code },
+        })
+      }
+      catch (error) {
+        toast.add({
+          title: requestErrorMessage(error, 'The booking was saved, but the voucher could not be applied. You can add it on the booking page.'),
           color: 'error',
         })
       }
@@ -881,6 +897,20 @@ async function onSubmit() {
           >
             Choose equipment and dates to see the amount due.
           </p>
+          <label class="mt-4 block">
+            <span class="mb-1.5 block text-sm text-stone-700">Voucher code (optional)</span>
+            <UInput
+              v-model="voucherCode"
+              class="w-full font-mono uppercase tracking-wide"
+              icon="i-lucide-ticket"
+              placeholder="JRY-XXXXXX"
+              autocomplete="off"
+              :disabled="pending"
+            />
+            <span class="mt-1.5 block text-xs text-stone-500">
+              Applied after the booking is created. Use this customer’s thank-you or giveaway code when it belongs to them.
+            </span>
+          </label>
           <p
             v-if="quote"
             class="mt-4 text-sm"
