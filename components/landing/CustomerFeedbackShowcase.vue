@@ -4,8 +4,8 @@ import type { PublicLandingFeedback, PublicLandingFeedbackList } from '~/types/f
 
 const DESKTOP_PAGE_SIZE = 4
 const MOBILE_PAGE_SIZE = 1
-const ROTATE_MS = 2800
-const GAP_MS = 60
+const ROTATE_MS = 3200
+const GAP_MS = 40
 const DESKTOP_MQ = '(min-width: 640px)'
 
 const { data } = await useFetch<PublicLandingFeedbackList>('/api/feedback/showcase', {
@@ -82,7 +82,7 @@ function waitForLeave(index: number) {
     const timer = setTimeout(() => {
       leaveWaiters.delete(index)
       resolve()
-    }, 900)
+    }, isDesktop.value ? 900 : 650)
     leaveWaiters.set(index, () => {
       clearTimeout(timer)
       resolve()
@@ -95,7 +95,7 @@ function waitForEnter(index: number) {
     const timer = setTimeout(() => {
       enterWaiters.delete(index)
       resolve()
-    }, 850)
+    }, isDesktop.value ? 850 : 700)
     enterWaiters.set(index, () => {
       clearTimeout(timer)
       resolve()
@@ -287,6 +287,7 @@ function bubblePlacement(uuid: string) {
           v-for="(item, index) in slotItems"
           :key="`slot-${index}`"
           class="feedback-bubble-row feedback-bubble-scatter min-w-0"
+          :class="{ 'feedback-bubble-scatter--paused': busy }"
           :style="slotFloatDelay(index)"
         >
           <Transition
@@ -301,53 +302,55 @@ function bubblePlacement(uuid: string) {
               class="feedback-bubble-swap-shell"
               :style="bubblePlacement(item.uuid)"
             >
-              <article class="feedback-bubble-card flex h-[10rem] w-full flex-col rounded-[1.35rem] rounded-bl-md border border-[#12201a]/6 bg-[#eef0ef] px-4 py-3.5 text-left shadow-[0_16px_36px_rgb(18_32_26_/_16%)] sm:h-[10.25rem] sm:px-5 sm:py-4 sm:shadow-[0_14px_34px_rgb(18_32_26_/_14%)]">
-                <div class="flex shrink-0 items-start gap-3">
-                  <div
-                    class="flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold tracking-wide ring-2 ring-white/80"
-                    :class="avatarTone(item.uuid)"
-                    aria-hidden="true"
-                  >
-                    {{ avatarInitials(item.displayName) }}
-                  </div>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <p class="truncate text-sm font-semibold tracking-wide text-[#12201a]">
-                        {{ item.displayName }}
-                      </p>
-                      <div
-                        v-if="item.averageRating !== null"
-                        class="inline-flex items-center gap-1.5"
-                      >
-                        <FeedbackStarRating
-                          :model-value="item.averageRating"
-                          read-only
-                          size="sm"
-                          label="Customer rating"
-                        />
-                        <span class="text-xs font-semibold tabular-nums text-[#12201a]">
-                          {{ item.averageRating.toFixed(1) }}
-                        </span>
-                      </div>
+              <div class="feedback-bubble-shadow">
+                <article class="feedback-bubble-card feedback-bubble-card--scratch flex h-[10rem] w-full flex-col bg-[#eef0ef] px-4 py-3.5 text-left sm:h-[10.25rem] sm:px-5 sm:py-4">
+                  <div class="flex shrink-0 items-start gap-3">
+                    <div
+                      class="flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold tracking-wide ring-2 ring-white/80"
+                      :class="avatarTone(item.uuid)"
+                      aria-hidden="true"
+                    >
+                      {{ avatarInitials(item.displayName) }}
                     </div>
-                    <p class="mt-0.5 truncate text-[11px] font-medium text-[#5b6b64]">
-                      {{ productLabel(item) }}
-                    </p>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p class="truncate text-sm font-semibold tracking-wide text-[#12201a]">
+                          {{ item.displayName }}
+                        </p>
+                        <div
+                          v-if="item.averageRating !== null"
+                          class="inline-flex items-center gap-1.5"
+                        >
+                          <FeedbackStarRating
+                            :model-value="item.averageRating"
+                            read-only
+                            size="sm"
+                            label="Customer rating"
+                          />
+                          <span class="text-xs font-semibold tabular-nums text-[#12201a]">
+                            {{ item.averageRating.toFixed(1) }}
+                          </span>
+                        </div>
+                      </div>
+                      <p class="mt-0.5 truncate text-[11px] font-medium text-[#5b6b64]">
+                        {{ productLabel(item) }}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <p
-                  v-if="item.comment"
-                  class="mt-2.5 line-clamp-2 text-sm leading-6 text-[#3b4a44]"
-                >
-                  {{ item.comment }}
-                </p>
-                <p
-                  v-else
-                  class="mt-2.5 line-clamp-2 text-sm leading-6 text-[#5b6b64]"
-                >
-                  Rated their rental experience.
-                </p>
-              </article>
+                  <p
+                    v-if="item.comment"
+                    class="mt-2.5 line-clamp-2 text-sm leading-6 text-[#3b4a44]"
+                  >
+                    {{ item.comment }}
+                  </p>
+                  <p
+                    v-else
+                    class="mt-2.5 line-clamp-2 text-sm leading-6 text-[#5b6b64]"
+                  >
+                    Rated their rental experience.
+                  </p>
+                </article>
+              </div>
             </div>
           </Transition>
         </div>
