@@ -30,6 +30,7 @@ const partialAmount = ref('')
 const receiptSignOpen = ref(false)
 const receiptSignError = ref('')
 const receiptSignPad = ref<{ toDataUrl: () => string, hasSignature: () => boolean, clear: () => void } | null>(null)
+const receiptSignFullscreen = useMediaQuery('(max-width: 639px)')
 const deleteOpen = ref(false)
 const deletePending = ref(false)
 const cancelOpen = ref(false)
@@ -1987,29 +1988,38 @@ async function removeRental() {
       v-model:open="receiptSignOpen"
       title="Sign the receipt"
       description="This signature is printed next to Received by on the A4 receipt."
+      :fullscreen="receiptSignFullscreen"
+      :transition="false"
       :ui="{
-        content: 'w-[calc(100%-1.5rem)] max-w-lg',
-        body: 'space-y-4',
+        content: receiptSignFullscreen
+          ? 'flex flex-col'
+          : 'w-[calc(100vw-2rem)] max-w-lg max-h-[calc(100dvh-2rem)]',
+        header: 'shrink-0',
+        body: 'min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain',
+        footer: 'shrink-0 border-t border-stone-200',
       }"
     >
       <template #body>
         <p class="text-sm text-stone-600">
           Sign as <span class="font-medium text-stone-900">{{ RECEIPT_RECEIVED_BY }}</span>, then record the payment.
         </p>
-        <div class="rounded-xl border border-stone-200 bg-stone-50 p-3">
+        <div class="min-w-0 rounded-xl border border-stone-200 bg-stone-50 p-2 sm:p-3">
           <SignaturePad ref="receiptSignPad" />
         </div>
         <p
           v-if="receiptSignError"
           class="text-sm text-red-700"
+          role="alert"
         >
           {{ receiptSignError }}
         </p>
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <UButton
             color="neutral"
             variant="ghost"
-            class="justify-center"
+            class="w-full justify-center sm:w-auto"
             :disabled="paying"
             @click="receiptSignOpen = false"
           >
@@ -2017,7 +2027,7 @@ async function removeRental() {
           </UButton>
           <UButton
             icon="i-lucide-pen-line"
-            class="justify-center"
+            class="w-full justify-center sm:w-auto"
             :loading="paying"
             @click="markPaid"
           >

@@ -179,25 +179,27 @@ async function disableVoucher(voucher: PublicVoucher) {
           icon="i-lucide-ticket"
           label="Vouchers"
           :value="String(data?.total ?? '—')"
-          :hint="search || status ? 'Matching your filters' : 'All vouchers'"
+          :hint="search || status ? 'Matching your filters' : 'All voucher records'"
         />
         <AdminStat
-          icon="i-lucide-circle-check"
-          label="Active"
-          :value="String(data?.items.filter(voucher => voucher.displayStatus === 'active').length ?? '—')"
-          hint="On this page"
+          icon="i-lucide-gift"
+          label="Given out"
+          :value="String(data?.summary?.given ?? '—')"
+          :hint="data?.summary
+            ? `${data.summary.feedbackGiven} feedback · ${data.summary.giveawayGiven} giveaway`
+            : 'Feedback + giveaway codes'"
         />
         <AdminStat
           icon="i-lucide-receipt"
           label="Times used"
-          :value="String(data?.items.reduce((sum, voucher) => sum + voucher.redeemedCount, 0) ?? '—')"
-          hint="On this page"
+          :value="String(data?.summary?.timesUsed ?? '—')"
+          hint="Applied on bookings"
         />
         <AdminStat
-          icon="i-lucide-gift"
-          label="Feedback codes"
-          :value="String(data?.items.filter(voucher => voucher.name.startsWith('Feedback · ')).length ?? '—')"
-          hint="Thank-you codes on this page"
+          icon="i-lucide-circle-check"
+          label="Active"
+          :value="String(data?.summary?.active ?? '—')"
+          hint="Status active"
         />
       </AdminBento>
 

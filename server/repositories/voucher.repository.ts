@@ -50,6 +50,32 @@ export async function listVouchers(client: Client, filters: {
   return { rows: data ?? [], total: count ?? 0 }
 }
 
+/** Global voucher stats for the admin Vouchers page (not limited to the current page). */
+export async function summarizeAdminVouchers(client: Client) {
+  const [active, feedback, giveaway, redemptions] = await Promise.all([
+    client.from('vouchers').select('uuid', { count: 'exact', head: true }).eq('status', 'active'),
+    client.from('vouchers').select('uuid', { count: 'exact', head: true }).like('name', 'Feedback ·%'),
+    client.from('vouchers').select('uuid', { count: 'exact', head: true }).like('name', 'Giveaway ·%'),
+    client.from('voucher_redemptions').select('uuid', { count: 'exact', head: true }),
+  ])
+
+  if (active.error || feedback.error || giveaway.error || redemptions.error) {
+    throw new AppError('We could not load voucher totals.', 500, ERROR_CODES.INTERNAL_ERROR, {
+      cause: active.error || feedback.error || giveaway.error || redemptions.error,
+    })
+  }
+
+  const feedbackGiven = feedback.count ?? 0
+  const giveawayGiven = giveaway.count ?? 0
+  return {
+    active: active.count ?? 0,
+    feedbackGiven,
+    giveawayGiven,
+    given: feedbackGiven + giveawayGiven,
+    timesUsed: redemptions.count ?? 0,
+  }
+}
+
 export async function findVoucherByUuid(client: Client, uuid: string) {
   const { data, error } = await client
     .from('vouchers')

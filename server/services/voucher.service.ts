@@ -34,6 +34,7 @@ import {
   insertRedemption,
   insertVoucher,
   listVouchers,
+  summarizeAdminVouchers,
   updateVoucherByUuid,
 } from '../repositories/voucher.repository'
 import { findOpenPaymentByRentalId, updatePaymentByUuid } from '../repositories/payment.repository'
@@ -53,18 +54,22 @@ export async function listAdminVouchers(client: Client, query: {
   pageSize: number
 }) {
   const from = (query.page - 1) * query.pageSize
-  const { rows, total } = await listVouchers(client, {
-    search: sanitizeSearch(query.search),
-    status: query.status,
-    from,
-    to: from + query.pageSize - 1,
-  })
+  const [{ rows, total }, summary] = await Promise.all([
+    listVouchers(client, {
+      search: sanitizeSearch(query.search),
+      status: query.status,
+      from,
+      to: from + query.pageSize - 1,
+    }),
+    summarizeAdminVouchers(client),
+  ])
 
   return {
     items: rows.map(toPublicVoucher),
     page: query.page,
     pageSize: query.pageSize,
     total,
+    summary,
   }
 }
 

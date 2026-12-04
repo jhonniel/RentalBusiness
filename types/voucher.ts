@@ -25,9 +25,23 @@ export interface PublicRentalVoucher {
   discountAmount: number
 }
 
+export interface VoucherListSummary {
+  /** Vouchers with status `active` (all pages). */
+  active: number
+  /** Personal thank-you codes minted from feedback (`Feedback · …`). */
+  feedbackGiven: number
+  /** Personal giveaway prize codes (`Giveaway · …`). */
+  giveawayGiven: number
+  /** Feedback + giveaway codes given out. */
+  given: number
+  /** Rows in `voucher_redemptions` (times a code was applied to a booking). */
+  timesUsed: number
+}
+
 export interface VoucherListResponse {
   items: PublicVoucher[]
   page: number
   pageSize: number
   total: number
+  summary?: VoucherListSummary
 }
