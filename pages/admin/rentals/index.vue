@@ -8,6 +8,7 @@ import { personDisplayName } from '~/utils/person'
 import { isAdminRentalLate } from '~/utils/rental'
 import { formatPickupClock } from '~/utils/rental-window'
 import { canModifyAdminRental, canOpenAdminContinue } from '~/utils/waiver-invite'
+import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 
 definePageMeta({
   layout: 'admin',
@@ -520,11 +521,12 @@ async function removeRental(uuid: string) {
           : 'Copy the open link, or create a new one (the old link stops working).')
         : 'Choose if this feedback earns the thank-you voucher, then create the link.'"
       :fullscreen="false"
+      :transition="false"
       :ui="{
-        content: 'w-[calc(100%-1.5rem)] max-w-lg max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] rounded-xl',
+        content: modalContentFit('max-w-lg'),
         header: 'shrink-0 pr-12',
         body: 'min-h-0 overflow-y-auto overscroll-contain',
-        footer: 'shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4',
+        footer: MODAL_FOOTER_SAFE,
       }"
     >
       <template #body>

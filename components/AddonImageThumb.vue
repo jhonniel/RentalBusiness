@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { modalContentFit } from '~/utils/modal-ui'
+
 const props = defineProps<{
   name: string
   imageUrl: string | null | undefined
@@ -32,7 +34,9 @@ const sizeClass = computed(() => props.size === 'md' ? 'size-10' : 'size-8')
     <UModal
       v-model:open="open"
       :title="name"
-      :ui="{ content: 'sm:max-w-lg' }"
+      :fullscreen="false"
+      :transition="false"
+      :ui="{ content: modalContentFit('max-w-lg') }"
     >
       <template #body>
         <img

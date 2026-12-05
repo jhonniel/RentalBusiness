@@ -2,6 +2,7 @@
 import type { PublicPrivacyPolicy } from '~/types/privacy'
 import type { PublicTerms } from '~/types/terms'
 import { formatBusinessDate } from '~/utils/datetime'
+import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -42,11 +43,12 @@ function onAgree() {
       : 'Read this document, then agree to continue.'
     "
     :fullscreen="false"
+    :transition="false"
     :ui="{
-      content: 'w-[calc(100vw-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] rounded-xl',
+      content: modalContentFit('max-w-2xl'),
       header: 'shrink-0 pr-12',
-      body: 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
-      footer: 'shrink-0 !flex-col-reverse !items-stretch gap-2 sm:!flex-row sm:!items-center sm:!justify-end pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4',
+      body: 'min-h-0 max-h-[min(60dvh,28rem)] overflow-y-auto overscroll-contain',
+      footer: `${MODAL_FOOTER_SAFE} !flex-col-reverse !items-stretch gap-2 sm:!flex-row sm:!items-center sm:!justify-end`,
     }"
   >
     <template #body>

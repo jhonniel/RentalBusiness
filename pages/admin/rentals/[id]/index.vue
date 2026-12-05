@@ -10,6 +10,7 @@ import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
 import { renderWaiverBody } from '~/utils/waiver'
 import { personDisplayName } from '~/utils/person'
 import { canModifyAdminRental, canOpenAdminContinue, canResetAdminWaiver, canSendWaiverInvite } from '~/utils/waiver-invite'
+import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 
 definePageMeta({
   layout: 'admin',
@@ -1996,11 +1997,11 @@ async function removeRental() {
       :transition="false"
       :ui="{
         content: receiptSignFullscreen
-          ? 'flex flex-col'
-          : 'w-[calc(100vw-2rem)] max-w-lg max-h-[calc(100dvh-2rem)]',
+          ? 'flex flex-col inset-0 m-0 h-full max-h-none w-full max-w-none rounded-none'
+          : modalContentFit('max-w-lg'),
         header: 'shrink-0',
         body: 'min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain',
-        footer: 'shrink-0 border-t border-stone-200',
+        footer: `${MODAL_FOOTER_SAFE} border-t border-stone-200`,
       }"
     >
       <template #body>

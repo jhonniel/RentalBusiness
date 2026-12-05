@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { FACEBOOK_URL } from '~/utils/constants'
+import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 
 const open = defineModel<boolean>('open', { required: true })
 
@@ -112,11 +113,12 @@ onBeforeUnmount(() => {
     title="Message us to confirm your booking"
     description="Your payment is noted. Message our Facebook page so the shop can confirm this booking."
     :fullscreen="false"
+    :transition="false"
     :ui="{
-      content: 'w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] rounded-xl',
+      content: modalContentFit('max-w-md'),
       header: 'shrink-0 pr-12',
       body: 'min-h-0 overflow-y-auto overscroll-contain',
-      footer: 'shrink-0 !flex-col !items-stretch gap-2 sm:!flex-row pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4',
+      footer: `${MODAL_FOOTER_SAFE} !flex-col !items-stretch gap-2 sm:!flex-row`,
     }"
   >
     <template #body>

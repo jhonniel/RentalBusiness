@@ -45,15 +45,26 @@ export default defineAppConfig({
       },
     },
     modal: {
+      // Disable scale transition — it overwrites transform and breaks -translate centering.
+      defaultVariants: {
+        transition: false,
+      },
       slots: {
-        // inset + m-auto centers without transform (scale animations break -translate centering).
-        content: 'max-sm:inset-0 max-sm:m-auto max-sm:h-fit max-sm:w-[calc(100%-1.5rem)] max-sm:max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] max-sm:translate-x-0 max-sm:translate-y-0',
+        // All non-fullscreen modals: center with inset + m-auto so they fit on phones.
+        content: 'inset-0 m-auto h-fit max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] w-[calc(100%-1.5rem)] sm:w-full !translate-x-0 !translate-y-0 !top-0 !left-0 !right-0 !bottom-0 rounded-xl',
         header: 'shrink-0 items-start pe-12',
         wrapper: 'min-w-0',
         body: 'min-h-0 overflow-y-auto overscroll-contain',
-        footer: 'shrink-0',
+        footer: 'shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4',
         title: 'text-pretty',
         description: 'text-pretty',
+      },
+      variants: {
+        fullscreen: {
+          true: {
+            content: 'inset-0 m-0 h-full max-h-none w-full max-w-none translate-x-0 translate-y-0 rounded-none',
+          },
+        },
       },
     },
     slideover: {
