@@ -244,9 +244,20 @@ export function toPublicAsset(row: AssetRow): PublicEquipmentAsset {
 
 const RENTAL_LABEL_STATUSES = new Set(['available', 'reserved', 'rented'])
 
-export function labelRentedAssets<T extends { status: string, product: { uuid: string } }>(
+export type AssetAssignmentHold = {
+  assetUuid: string
+  productUuid: string
+  returnAt: string
+}
+
+/**
+ * Prefer active registered-device assignments when painting "rented".
+ * Remaining product-qty holds still fall onto the next eligible assets.
+ */
+export function labelRentedAssets<T extends { uuid?: string, status: string, product: { uuid: string }, rental?: { returnAt: string } | null }>(
   assets: T[],
   holds: { productUuid: string, quantity: number, returnAt: string }[],
+  assignedHolds: AssetAssignmentHold[] = [],
 ): T[] {
   const returns = new Map<string, string[]>()
   for (const hold of holds) {
@@ -261,14 +272,51 @@ export function labelRentedAssets<T extends { status: string, product: { uuid: s
     dates.sort()
   }
 
-  return assets.map((asset) => {
+  const assignedByAsset = new Map(assignedHolds.map(hold => [hold.assetUuid, hold]))
+
+  const consumeHold = (productUuid: string, preferredReturnAt?: string) => {
+    const dates = returns.get(productUuid)
+    if (!dates?.length) {
+      return
+    }
+    if (preferredReturnAt) {
+      const index = dates.indexOf(preferredReturnAt)
+      if (index >= 0) {
+        dates.splice(index, 1)
+        return
+      }
+    }
+    dates.shift()
+  }
+
+  // Pass 1: honor registered-device assignments and consume matching product holds.
+  const labeled = assets.map((asset) => {
+    if (!RENTAL_LABEL_STATUSES.has(asset.status)) {
+      return { ...asset, rental: null as { returnAt: string } | null, assigned: false }
+    }
+
+    const assigned = asset.uuid ? assignedByAsset.get(asset.uuid) : undefined
+    if (assigned) {
+      consumeHold(assigned.productUuid, assigned.returnAt)
+      return { ...asset, rental: { returnAt: assigned.returnAt }, assigned: true }
+    }
+
+    return { ...asset, rental: null as { returnAt: string } | null, assigned: false }
+  })
+
+  // Pass 2: leftover product-qty holds fall onto the next unassigned eligible units.
+  return labeled.map(({ assigned, ...asset }) => {
+    if (assigned || asset.rental || !RENTAL_LABEL_STATUSES.has(asset.status)) {
+      return asset
+    }
+
     const dates = returns.get(asset.product.uuid)
-    if (!dates?.length || !RENTAL_LABEL_STATUSES.has(asset.status)) {
-      return { ...asset, rental: null }
+    if (!dates?.length) {
+      return asset
     }
 
     const returnAt = dates.shift()
-    return returnAt ? { ...asset, rental: { returnAt } } : { ...asset, rental: null }
+    return returnAt ? { ...asset, rental: { returnAt } } : asset
   })
 }
 

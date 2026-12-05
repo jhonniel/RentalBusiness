@@ -41,8 +41,12 @@ function onAgree() {
       ? `Version ${document.version} · Effective ${formatBusinessDate(document.effectiveDate)} · Last updated ${formatBusinessDate(document.lastUpdated)}`
       : 'Read this document, then agree to continue.'
     "
+    :fullscreen="false"
     :ui="{
-      content: 'sm:max-w-2xl',
+      content: 'w-[calc(100vw-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] rounded-xl',
+      header: 'shrink-0 pr-12',
+      body: 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+      footer: 'shrink-0 !flex-col-reverse !items-stretch gap-2 sm:!flex-row sm:!items-center sm:!justify-end pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4',
     }"
   >
     <template #body>
@@ -67,26 +71,24 @@ function onAgree() {
     </template>
 
     <template #footer>
-      <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <UButton
-          type="button"
-          color="neutral"
-          variant="ghost"
-          class="rounded-xl"
-          @click="open = false"
-        >
-          Close
-        </UButton>
-        <UButton
-          type="button"
-          color="neutral"
-          class="rounded-xl"
-          :disabled="disabled || pending || loadError || !document"
-          @click="onAgree"
-        >
-          {{ agreed ? 'Agreed' : agreeLabel }}
-        </UButton>
-      </div>
+      <UButton
+        type="button"
+        color="neutral"
+        variant="ghost"
+        class="w-full justify-center rounded-xl sm:w-auto"
+        @click="open = false"
+      >
+        Close
+      </UButton>
+      <UButton
+        type="button"
+        color="neutral"
+        class="w-full justify-center rounded-xl sm:w-auto"
+        :disabled="disabled || pending || loadError || !document"
+        @click="onAgree"
+      >
+        {{ agreed ? 'Agreed' : agreeLabel }}
+      </UButton>
     </template>
   </UModal>
 </template>

@@ -39,7 +39,6 @@ import {
   listActiveAssignmentsForAssets,
   listActiveAssignmentsForRental,
   listAssignmentDeviceRanks,
-  listAssignmentsForRental,
   listBlockingAssignmentsWithRentals,
   listRegisteredDevices,
   REGISTERED_DEVICE_SETUP_MESSAGE,
@@ -342,12 +341,13 @@ export async function getRentalAssignedDevices(client: Client, rentalIdentifier:
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const { rows, ready } = await listAssignmentsForRental(client, row.id)
+  // Management UI only needs currently assigned units. Released history was
+  // keeping devices in this list and hiding them from "Add devices".
+  const { rows, ready } = await listActiveAssignmentsForRental(client, row.id)
   if (!ready) {
     return { items: [] as PublicRegisteredDevice[], ready: false }
   }
 
-  // Dedupe by asset — keep latest assignment row for display, include released history for past bookings.
   const byAsset = new Map<number, (typeof rows)[number]>()
   for (const assignment of rows) {
     if (!byAsset.has(assignment.equipment_asset_id)) {

@@ -58,6 +58,65 @@ export async function listCurrentRentalHolds(client: Client, now = new Date().to
   })
 }
 
+/** Active registered-device assignments for inventory "rented" labeling. */
+export async function listActiveAssetAssignmentHolds(client: Client, now = new Date().toISOString()) {
+  const { data, error } = await client
+    .from('rental_asset_assignments')
+    .select(`
+      equipment_assets!inner (
+        uuid,
+        products ( uuid )
+      ),
+      rental_requests!inner (
+        return_at,
+        pickup_at,
+        status
+      )
+    `)
+    .is('released_at', null)
+
+  if (error) {
+    // Assignments table may be missing until migrations run — fall back to product-qty labels.
+    return [] as Array<{ assetUuid: string, productUuid: string, returnAt: string }>
+  }
+
+  const nowMs = Date.parse(now)
+  const holding = new Set<string>(RENTED_NOW_STATUSES)
+
+  return (data ?? []).flatMap((row) => {
+    const asset = Array.isArray(row.equipment_assets) ? row.equipment_assets[0] : row.equipment_assets
+    const rental = Array.isArray(row.rental_requests) ? row.rental_requests[0] : row.rental_requests
+    const product = asset
+      ? (Array.isArray(asset.products) ? asset.products[0] : asset.products)
+      : null
+
+    if (!asset?.uuid || !product?.uuid || !rental?.return_at || !rental.status) {
+      return []
+    }
+    if (!holding.has(rental.status)) {
+      return []
+    }
+
+    const returnMs = Date.parse(rental.return_at)
+    if (!Number.isFinite(returnMs) || returnMs <= nowMs) {
+      return []
+    }
+
+    if (rental.pickup_at) {
+      const pickupMs = Date.parse(rental.pickup_at)
+      if (Number.isFinite(pickupMs) && pickupMs > nowMs) {
+        return []
+      }
+    }
+
+    return [{
+      assetUuid: asset.uuid as string,
+      productUuid: product.uuid as string,
+      returnAt: rental.return_at as string,
+    }]
+  })
+}
+
 export async function listAssets(client: Client, filters: {
   search?: string
   status?: EquipmentStatus

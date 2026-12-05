@@ -584,7 +584,13 @@ async function copyValue(value: string, label: string) {
         v-model:open="qrOpen"
         :title="selectedMethod.name"
         description="Scan this QR code with your banking or e-wallet app."
-        :ui="{ content: 'sm:max-w-md' }"
+        :fullscreen="false"
+        :ui="{
+          content: 'w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] rounded-xl',
+          header: 'shrink-0 pr-12',
+          body: 'min-h-0 overflow-y-auto overscroll-contain',
+          footer: 'shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4',
+        }"
       >
         <template #body>
           <div class="flex flex-col items-center gap-4">

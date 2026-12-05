@@ -111,38 +111,42 @@ onBeforeUnmount(() => {
     v-model:open="open"
     title="Message us to confirm your booking"
     description="Your payment is noted. Message our Facebook page so the shop can confirm this booking."
-    :ui="{ content: 'sm:max-w-md' }"
+    :fullscreen="false"
+    :ui="{
+      content: 'w-[calc(100vw-2rem)] max-w-md max-h-[calc(100dvh-2rem)] rounded-xl',
+      header: 'shrink-0 pr-12',
+      body: 'min-h-0 overflow-y-auto overscroll-contain',
+      footer: 'shrink-0 !flex-col !items-stretch gap-2 sm:!flex-row pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4',
+    }"
   >
     <template #body>
-      <div class="space-y-4">
-        <p class="text-sm leading-6 text-[#3b4a44]">
-          Send us a message on our Facebook page with your booking code
-          <span class="font-semibold text-[#12201a]">{{ bookingCode }}</span>
-          and a screenshot of your payment.
-        </p>
-        <div class="flex flex-col gap-2 sm:flex-row">
-          <UButton
-            :to="FACEBOOK_URL"
-            target="_blank"
-            rel="noopener noreferrer"
-            size="lg"
-            icon="i-lucide-facebook"
-            class="w-full justify-center rounded-full bg-[#1877f2] hover:bg-[#166fe5] sm:flex-1"
-          >
-            Message us on Facebook
-          </UButton>
-          <UButton
-            color="neutral"
-            variant="outline"
-            size="lg"
-            icon="i-lucide-copy"
-            class="w-full justify-center rounded-full sm:w-auto"
-            @click="emit('copy')"
-          >
-            Copy code
-          </UButton>
-        </div>
-      </div>
+      <p class="text-sm leading-6 text-[#3b4a44]">
+        Send us a message on our Facebook page with your booking code
+        <span class="font-semibold text-[#12201a]">{{ bookingCode }}</span>
+        and a screenshot of your payment.
+      </p>
+    </template>
+    <template #footer>
+      <UButton
+        :to="FACEBOOK_URL"
+        target="_blank"
+        rel="noopener noreferrer"
+        size="lg"
+        icon="i-lucide-facebook"
+        class="w-full justify-center rounded-full bg-[#1877f2] hover:bg-[#166fe5] sm:flex-1"
+      >
+        Message us on Facebook
+      </UButton>
+      <UButton
+        color="neutral"
+        variant="outline"
+        size="lg"
+        icon="i-lucide-copy"
+        class="w-full justify-center rounded-full sm:w-auto"
+        @click="emit('copy')"
+      >
+        Copy code
+      </UButton>
     </template>
   </UModal>
 </template>

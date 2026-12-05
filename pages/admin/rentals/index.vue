@@ -519,9 +519,12 @@ async function removeRental(uuid: string) {
           ? (feedbackLink.sent ? 'We emailed this link to the customer. You can also copy it and send it on Messenger.' : 'No email was sent. Copy this link and send it to the customer.')
           : 'Copy the open link, or create a new one (the old link stops working).')
         : 'Choose if this feedback earns the thank-you voucher, then create the link.'"
+      :fullscreen="false"
       :ui="{
-        content: 'w-[calc(100%-1.5rem)] max-w-lg max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)]',
-        body: 'min-h-0 flex-1 overflow-y-auto overscroll-contain',
+        content: 'w-[calc(100%-1.5rem)] max-w-lg max-h-[calc(100dvh-env(safe-area-inset-top)-env(safe-area-inset-bottom)-1.5rem)] rounded-xl',
+        header: 'shrink-0 pr-12',
+        body: 'min-h-0 overflow-y-auto overscroll-contain',
+        footer: 'shrink-0 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-4',
       }"
     >
       <template #body>

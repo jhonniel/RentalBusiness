@@ -34,7 +34,7 @@ import {
   updateProductByUuid,
   updateProductImageByUuid,
 } from '../repositories/product.repository'
-import { insertAsset, listAssets, listCurrentRentalHolds, updateAssetByUuid } from '../repositories/equipment.repository'
+import { insertAsset, listActiveAssetAssignmentHolds, listAssets, listCurrentRentalHolds, updateAssetByUuid } from '../repositories/equipment.repository'
 import { compressImageForStorage } from '../utils/image-compress'
 import { getProductAddonOffers, getProductLinkedAddonUuids } from './addon.service'
 
@@ -410,11 +410,14 @@ export async function getInventory(client: Client, query: {
     productId = product.id
   }
 
-  const holds = await listCurrentRentalHolds(client)
+  const [holds, assignedHolds] = await Promise.all([
+    listCurrentRentalHolds(client),
+    listActiveAssetAssignmentHolds(client),
+  ])
   const rentedProductIds = query.status === 'rented'
     ? [...new Set(holds.map(hold => hold.productId))]
     : undefined
-  if (query.status === 'rented' && !rentedProductIds?.length) {
+  if (query.status === 'rented' && !rentedProductIds?.length && !assignedHolds.length) {
     return {
       items: [],
       page: query.page,
@@ -432,7 +435,7 @@ export async function getInventory(client: Client, query: {
     from,
     to: from + query.pageSize - 1,
   })
-  const items = labelRentedAssets(rows.map(toPublicAsset), holds)
+  const items = labelRentedAssets(rows.map(toPublicAsset), holds, assignedHolds)
     .filter(asset => query.status !== 'rented' || asset.rental || asset.status === 'rented')
 
   return {

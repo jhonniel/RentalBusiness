@@ -123,6 +123,10 @@ const devicesSectionEl = ref<HTMLElement | null>(null)
 const devicesSectionInView = ref(false)
 
 watch(assignableDevices, (list) => {
+  // Skip empty refreshes so a selected device is not wiped mid-load.
+  if (!list.length && (assignableCatalog.value?.items?.length || 0) > 0) {
+    return
+  }
   const allowed = new Set(list.map(device => device.uuid))
   selectedToAssign.value = selectedToAssign.value.filter(uuid => allowed.has(uuid))
 })

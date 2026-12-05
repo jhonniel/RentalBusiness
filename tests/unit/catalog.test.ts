@@ -266,9 +266,9 @@ describe('catalog mappers', () => {
 
   it('labels only the rented quantity and leaves damaged units unchanged', () => {
     const [rented, spare, damaged] = labelRentedAssets([
-      { status: 'available', product: { uuid: 'starlink' } },
-      { status: 'available', product: { uuid: 'starlink' } },
-      { status: 'damaged', product: { uuid: 'starlink' } },
+      { uuid: 'a', status: 'available', product: { uuid: 'starlink' } },
+      { uuid: 'b', status: 'available', product: { uuid: 'starlink' } },
+      { uuid: 'c', status: 'damaged', product: { uuid: 'starlink' } },
     ], [{
       productUuid: 'starlink',
       quantity: 1,
@@ -278,5 +278,25 @@ describe('catalog mappers', () => {
     expect(rented.rental?.returnAt).toBe('2026-10-06T06:00:00.000Z')
     expect(spare.rental).toBeNull()
     expect(damaged.rental).toBeNull()
+  })
+
+  it('labels the assigned registered device instead of the first asset on the list', () => {
+    const [first, assigned, spare] = labelRentedAssets([
+      { uuid: 'first', status: 'available', product: { uuid: 'starlink' } },
+      { uuid: 'chosen', status: 'available', product: { uuid: 'starlink' } },
+      { uuid: 'spare', status: 'available', product: { uuid: 'starlink' } },
+    ], [{
+      productUuid: 'starlink',
+      quantity: 1,
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }], [{
+      assetUuid: 'chosen',
+      productUuid: 'starlink',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }])
+
+    expect(first.rental).toBeNull()
+    expect(assigned.rental?.returnAt).toBe('2026-10-06T06:00:00.000Z')
+    expect(spare.rental).toBeNull()
   })
 })
