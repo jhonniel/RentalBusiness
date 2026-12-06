@@ -21,7 +21,8 @@ export interface PublicMaintenanceStatus {
 }
 
 export interface MaintenanceChatAction {
-  kind: 'book' | 'view'
+  /** `reply` sends `to` as the next chat message (confirm / change chips). */
+  kind: 'book' | 'view' | 'reply'
   label: string
   to: string
 }

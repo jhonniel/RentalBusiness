@@ -8,6 +8,7 @@ export const EMAIL_TEMPLATES = {
   RENTAL_RECEIVED: 'rental.received',
   RENTAL_CONFIRMED: 'rental.confirmed',
   RENTAL_WAIVER_INVITE: 'rental.waiver.invite',
+  CHAT_BOOKING_ACCESS: 'chat.booking.access',
   RENTAL_FEEDBACK_REQUEST: 'rental.feedback.request',
   RENTAL_THANK_YOU: 'rental.thank_you',
   FEEDBACK_REWARD: 'rental.feedback.reward',

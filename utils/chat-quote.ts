@@ -546,11 +546,28 @@ function matchKitSlugs(query: string, catalog: ChatKit[] = []) {
 }
 
 export function chatQuestionContext(messages: Array<{ role: string, content: string }>) {
+  // Keep enough user turns for guided book (email → name → phone → confirm/change).
   return messages
     .filter(message => message.role === 'user')
-    .slice(-4)
+    .slice(-12)
     .map(message => message.content)
     .join('\n')
+}
+
+/** User text plus recent guided assistant prompts so short replies stay in-book. */
+export function chatGuidedConversationContext(messages: Array<{ role: string, content: string }>) {
+  const recent = messages.slice(-12)
+  const userText = recent
+    .filter(message => message.role === 'user')
+    .map(message => message.content)
+    .join('\n')
+  const guidedPrompts = recent
+    .filter(message => message.role === 'assistant')
+    .map(message => message.content)
+    .filter(content => /\b(first and last name|reply with your email|email address you want|11-digit mobile|what mobile number|please review your booking|sure — what|confirm details|booking details)\b/i.test(content))
+    .map(content => content.slice(0, 240))
+    .join('\n')
+  return [userText, guidedPrompts].filter(Boolean).join('\n')
 }
 
 export function parseChatQuoteIntent(question: string, today: string, catalog: ChatKit[] = []): ChatQuoteIntent {
@@ -688,7 +705,12 @@ export function wantsChatLink(text: string) {
 
 export function chatActionLinks(actions: ChatBookingAction[], origin: string) {
   const base = origin.replace(/\/$/, '')
-  return actions.map(action => `${action.label}: ${base}${action.to}`).join('\n')
+  return actions.map((action) => {
+    if (action.kind === 'reply') {
+      return `${action.label}: reply "${action.to}"`
+    }
+    return `${action.label}: ${base}${action.to}`
+  }).join('\n')
 }
 
 export function formatChatQuoteAnswer(quote: RentalQuote, cta: 'button' | 'link' = 'button') {
@@ -704,14 +726,29 @@ export function formatChatQuoteAnswer(quote: RentalQuote, cta: 'button' | 'link'
   const units = quote.quantity > 1 ? ` for ${unitsLabel(quote.quantity)}` : ''
 
   if (quote.canFulfill) {
-    return `${quote.product.name} is available${units} from ${window} (${dayLabel}) — those dates are not booked. You can book it. The rental is ${rental}. The amount to pay is ${due}, including a ${deposit} deposit. ${cta === 'link' ? 'Open the link below' : 'Tap the button below'} to book with these details.`
+    return [
+      `Yes — ${quote.product.name} is available${units}.`,
+      `Dates: ${window} (${dayLabel})`,
+      `Rental: ${rental}`,
+      `Deposit: ${deposit}`,
+      `Total to pay: ${due}`,
+    ].join('\n\n')
   }
 
   if (quote.quantity > 1 && quote.available > 0) {
-    return `Only ${unitsLabel(quote.available)} of ${quote.product.name} ${quote.available === 1 ? 'is' : 'are'} free from ${window} (${dayLabel}); you asked for ${unitsLabel(quote.quantity)}. You can book ${quote.available === 1 ? 'that unit' : 'those units'} with the ${below} below or try other dates.`
+    return [
+      `Only ${unitsLabel(quote.available)} of ${quote.product.name} ${quote.available === 1 ? 'is' : 'are'} free from ${window} (${dayLabel}).`,
+      `You asked for ${unitsLabel(quote.quantity)}.`,
+      `You can book ${quote.available === 1 ? 'that unit' : 'those units'} with the ${below} below, or try other dates.`,
+    ].join('\n\n')
   }
 
-  return `${quote.product.name} is not available from ${window} (${dayLabel}) — those dates are already booked or blocked. If it frees up, the rental would be ${rental}. The amount to pay would be ${due}, including a ${deposit} deposit. Choose other dates with the ${below} below.`
+  return [
+    `${quote.product.name} is not available from ${window} (${dayLabel}).`,
+    `Those dates are already booked or blocked.`,
+    `If it frees up, the rental would be ${rental} with a ${deposit} deposit (total ${due}).`,
+    `Choose other dates with the ${below} below.`,
+  ].join('\n\n')
 }
 
 export function formatChatAvailabilityWindow(kit: {

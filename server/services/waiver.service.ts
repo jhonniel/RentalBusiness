@@ -310,12 +310,12 @@ export async function resetAdminRentalWaiver(
   return getAdminRental(client, rental.uuid)
 }
 
-export async function sendAdminWaiverInvite(
+async function mintWaiverInvite(
   event: H3Event,
   client: Client,
-  profileId: number,
   identifier: string,
   input: SendWaiverInviteInput,
+  createdBy: number | null,
 ) {
   const rental = await getAdminRental(client, identifier)
   if (!canSendGuestRentalLink(rental)) {
@@ -344,7 +344,7 @@ export async function sendAdminWaiverInvite(
     token_hash: hashWaiverInviteToken(token),
     email,
     expires_at: waiverInviteExpiresAt(),
-    created_by: profileId,
+    created_by: createdBy,
   })
   const waiverUrl = waiverInviteUrl(siteOrigin(), invite.uuid, token)
   const customerName = [customer.first_name, customer.last_name].filter(Boolean).join(' ') || 'there'
@@ -375,7 +375,7 @@ export async function sendAdminWaiverInvite(
     action: 'waiver.invite.send',
     entity: 'rental_waiver_invites',
     entityId: invite.uuid,
-    next: { rentalCode: rental.code, email, sent },
+    next: { rentalCode: rental.code, email, sent, source: createdBy == null ? 'chat' : 'admin' },
   })
 
   return {
@@ -384,6 +384,26 @@ export async function sendAdminWaiverInvite(
     sent,
     waiverUrl,
   }
+}
+
+export async function sendAdminWaiverInvite(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  input: SendWaiverInviteInput,
+) {
+  return mintWaiverInvite(event, client, identifier, input, profileId)
+}
+
+/** Guest / public chat waiver invite — no admin profile on created_by. */
+export async function sendChatWaiverInvite(
+  event: H3Event,
+  client: Client,
+  identifier: string,
+  input: SendWaiverInviteInput,
+) {
+  return mintWaiverInvite(event, client, identifier, input, null)
 }
 
 export async function getPublicWaiverInvite(client: Client, uuid: string, token: string) {

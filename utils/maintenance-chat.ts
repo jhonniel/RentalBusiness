@@ -24,6 +24,8 @@ export interface MaintenanceChatContext {
   faqFacts?: string
   siteFacts?: string
   policyExcerpts?: string
+  /** Facts already established in this chat thread (kit, dates, contact, booking ID). */
+  memoryFacts?: string
 }
 
 interface KnowledgeEntry {
@@ -124,7 +126,10 @@ export function maintenanceAssistantPrompt(context: MaintenanceChatContext) {
     context.faqFacts
       ? `FAQS written by the shop. When a question matches one, answer with that FAQ in your own short words and keep its facts exactly. Do not repeat the question or write "Q:" or "A:". Live catalog, availability, and prices still come from the sections above:\n${context.faqFacts}`
       : '',
-    'Reasoning: read the full chat. Short follow-ups like "tomorrow", "how much", or "what is included" inherit the kit and dates already named. If the need is clear but no kit is named, recommend only bookable kits from LIVE CATALOG (never Available soon / not open for booking yet). Prefer Starlink for internet or remote work, DJI Air for aerial or drone footage, Osmo 360 for 360 or immersive video, and say why in one short clause. If the best match is Available soon, say so briefly and recommend a bookable alternative instead, or ask them to message Facebook for timing. If two bookable kits could fit, name both and ask one clarifying question. Compare kits only with facts from LIVE CATALOG. Never invent gear, prices, or accessories.',
+    context.memoryFacts
+      ? `CONVERSATION MEMORY from this chat thread (visitor and assistant). Continue from these facts instead of restarting. Never invent a booking ID or waiver URL — only reuse values already here or newly given this turn: ${context.memoryFacts}`
+      : 'CONVERSATION MEMORY is empty for this turn; learn kit, dates, contact, and booking ID from the messages as the chat continues.',
+    'Reasoning: read the full chat and CONVERSATION MEMORY. Short follow-ups like "tomorrow", "how much", "send my waiver", or "what is included" inherit the kit, dates, and booking ID already named. If the need is clear but no kit is named, recommend only bookable kits from LIVE CATALOG (never Available soon / not open for booking yet). Prefer Starlink for internet or remote work, DJI Air for aerial or drone footage, Osmo 360 for 360 or immersive video, and say why in one short clause. If the best match is Available soon, say so briefly and recommend a bookable alternative instead, or ask them to message Facebook for timing. If two bookable kits could fit, name both and ask one clarifying question. Compare kits only with facts from LIVE CATALOG. Never invent gear, prices, accessories, booking codes, or waiver links.',
     'Mention how many units the shop has only when the visitor asks how many or wants more than one; never in lists or general answers. Never mention long-stay discounts, or weekly and monthly prices. Rent is charged per day.',
     'Write plain text only. No markdown, asterisks, bullet lists, or headings.',
     context.buttons?.length
@@ -132,7 +137,7 @@ export function maintenanceAssistantPrompt(context: MaintenanceChatContext) {
       : 'No buttons are shown under your reply, so never mention a button. To book, the visitor opens a kit from the equipment page and taps Book.',
     'If the visitor asks for a link, say "Here is the link:" and stop; the system adds the exact link after your reply. Never write URLs yourself and never say you cannot share links.',
     `Contact: ${BUSINESS_EMAIL}, Facebook ${FACEBOOK_URL}, and Instagram ${INSTAGRAM_URL}. After a booking is sent, the customer messages Facebook or Instagram with the booking code to confirm it.`,
-    'Booking: choose equipment, check that the dates are free, sign in and send the request, sign the waiver, upload a government ID and a selfie, pay the rent plus the deposit by the QR code on the booking, message Facebook or Instagram to confirm, then pickup, meetup, or delivery. Return is the same clock time on the return date. Crossed-out days are fully booked. When a signed-in visitor asks to book after dates are clear, the system asks which email should receive kit login credentials, then can save a draft on their account and return waiver, ID, and payment links for that booking code — never invent a booking code or email. Final payment opens after the shop confirms.',
+    'Booking: choose equipment, check that the dates are free, sign the waiver, upload a government ID and a selfie, pay the rent plus the deposit by the QR code on the booking, message Facebook or Instagram with the booking code to proceed, then pickup, meetup, or delivery. Return is the same clock time on the return date. Crossed-out days are fully booked. Guests can book in chat without signing in first: phrases like "book me a Starlink" start guided book. The system requires a real email, asks which bookable kit and dates (never Available soon), then on confirm saves a draft, returns the waiver link and Booking ID for Facebook, and emails a one-time login password (new email) or magic sign-in link (existing account) — never invent or show passwords, booking codes, or waiver URLs. Name and phone are optional in chat. When a shop admin asks to book for a customer, that admin path still applies.',
     'Refund: the down payment paid to confirm a booking is not refundable once the rental is booked. A security deposit is separate from the down payment.',
     'Visitors can ask the PHP price for any equipment in the live catalog, or ask if it is free. If they name equipment and dates, say whether those exact dates are free or already booked, using the live quote. If they name equipment but no dates, use LIVE AVAILABILITY and list the booked days; every other day in that window is free. Never guess a free or booked day.',
     context.liveFacts

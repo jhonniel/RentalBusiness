@@ -14,12 +14,111 @@ const props = withDefaults(defineProps<{
 const live = computed(() => props.mode === 'live')
 const suggestions = ref<string[]>(chatStarterSuggestions(live.value))
 
-const messages = ref<MaintenanceChatMessage[]>([{
+const CHAT_HISTORY_KEY = computed(() => `jry-chat-messages-v3-${props.mode}`)
+const CHAT_HISTORY_MAX = 12
+const CHAT_HISTORY_CONTENT_MAX = 4000
+
+const defaultWelcome = (): MaintenanceChatMessage => ({
   role: 'assistant',
   content: live.value
-    ? `Hi — I'm the ${APP_NAME} assistant. Tell me the kit and dates — if you are signed in, say "book this", share the email for kit credentials, and I will save the draft with waiver, ID, and payment links.`
+    ? `Hi — I'm the ${APP_NAME} assistant. Tell me the kit and dates — say "I want to book", share your email, and I will save the draft with the waiver link and Booking ID for Facebook.`
     : `Hi — I'm the ${APP_NAME} assistant. The website is in maintenance, but I can still help pick a kit, explain booking, and show how to reach us.`,
-}])
+})
+
+function isSafeReplyAction(to: string) {
+  const value = to.trim()
+  return value.length > 0
+    && value.length <= 200
+    && !value.includes('<')
+    && !/^https?:\/\//i.test(value)
+    && !value.startsWith('//')
+}
+
+function isSafeChatActionTo(to: string) {
+  if (to.startsWith('/') && !to.startsWith('//')) {
+    return true
+  }
+  try {
+    const url = new URL(to)
+    if (url.protocol !== 'https:') {
+      return false
+    }
+    return url.hostname.includes('facebook.com')
+      || url.hostname.includes('jryrentals')
+      || url.pathname.includes('/waivers/sign/')
+  }
+  catch {
+    return false
+  }
+}
+
+function isSafeChatAction(action: { kind?: string, label?: string, to?: string }) {
+  if (!action || typeof action.label !== 'string' || typeof action.to !== 'string') {
+    return false
+  }
+  if (action.kind === 'reply') {
+    return isSafeReplyAction(action.to)
+  }
+  if (action.kind === 'book' || action.kind === 'view') {
+    return isSafeChatActionTo(action.to)
+  }
+  return false
+}
+
+function readStoredMessages(): MaintenanceChatMessage[] | null {
+  if (!import.meta.client) {
+    return null
+  }
+  try {
+    const raw = sessionStorage.getItem(CHAT_HISTORY_KEY.value)
+    if (!raw) {
+      return null
+    }
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed) || !parsed.length) {
+      return null
+    }
+    const cleaned = parsed
+      .filter((item): item is MaintenanceChatMessage => (
+        Boolean(item)
+        && typeof item === 'object'
+        && (item.role === 'user' || item.role === 'assistant')
+        && typeof item.content === 'string'
+        && item.content.trim().length > 0
+      ))
+      .map(item => ({
+        role: item.role,
+        content: item.content.slice(0, CHAT_HISTORY_CONTENT_MAX),
+        actions: Array.isArray(item.actions)
+          ? item.actions.filter(action => isSafeChatAction(action))
+          : undefined,
+      }))
+      .slice(-CHAT_HISTORY_MAX)
+    return cleaned.length ? cleaned : null
+  }
+  catch {
+    return null
+  }
+}
+
+function persistMessages(list: MaintenanceChatMessage[]) {
+  if (!import.meta.client) {
+    return
+  }
+  try {
+    const payload = list.slice(-CHAT_HISTORY_MAX).map(message => ({
+      role: message.role,
+      content: message.content,
+      actions: message.actions,
+    }))
+    sessionStorage.setItem(CHAT_HISTORY_KEY.value, JSON.stringify(payload))
+  }
+  catch {
+    // Ignore quota / private-mode failures.
+  }
+}
+
+const messages = ref<MaintenanceChatMessage[]>(readStoredMessages() ?? [defaultWelcome()])
 const draft = ref('')
 const pending = ref(false)
 const formError = ref('')
@@ -40,6 +139,10 @@ watch(pending, (value) => {
     }, 3000)
   }
 })
+
+watch(messages, (value) => {
+  persistMessages(value)
+}, { deep: true })
 
 onBeforeUnmount(() => clearTimeout(slowReplyTimer))
 
@@ -123,6 +226,12 @@ function messageParts(content: string) {
     })
 }
 
+/** Split assistant replies into paragraphs so booking confirmations stay readable. */
+function messageParagraphs(content: string) {
+  const parts = content.split(/\n{2,}/).map(part => part.trim()).filter(Boolean)
+  return parts.length ? parts : [content]
+}
+
 function scrollToEnd() {
   nextTick(() => {
     if (list.value) {
@@ -167,7 +276,7 @@ async function send(text = draft.value) {
     messages.value.push({
       role: 'assistant',
       content: payload.reply,
-      actions: (payload.actions ?? []).filter(action => action.to.startsWith('/') && !action.to.startsWith('//')),
+      actions: (payload.actions ?? []).filter(action => isSafeChatAction(action)),
     })
     const next = (payload.suggestions ?? [])
       .filter(item => typeof item === 'string' && item.trim() && item.length <= 120)
@@ -301,48 +410,62 @@ const panelClass = computed(() => {
               class="flex flex-col gap-2"
               :class="item.role === 'user' ? 'items-end' : 'items-start'"
             >
-              <p
-                class="max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm leading-6"
+              <div
+                class="max-w-[85%] space-y-2 rounded-2xl px-3 py-2 text-sm leading-6"
                 :class="item.role === 'user'
                   ? 'bg-[#12201a] text-white'
                   : 'bg-[#f3f5f4] text-[#3b4a44]'"
               >
-                <template
-                  v-for="(part, partIndex) in messageParts(item.content)"
-                  :key="partIndex"
+                <p
+                  v-for="(paragraph, paragraphIndex) in messageParagraphs(item.content)"
+                  :key="paragraphIndex"
+                  class="whitespace-pre-line"
                 >
-                  <NuxtLink
-                    v-if="part.to"
-                    :to="part.to"
-                    class="font-medium break-all underline underline-offset-2"
-                    :class="item.role === 'user' ? 'text-white' : 'text-[#1877f2]'"
-                    @click="followAction"
-                  >{{ part.text }}</NuxtLink><a
-                    v-else-if="part.href"
-                    :href="part.href"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class="font-medium break-all underline underline-offset-2"
-                    :class="item.role === 'user' ? 'text-white' : 'text-[#1877f2]'"
-                  >{{ part.text }}</a><template v-else>
-                    {{ part.text }}
-                  </template>{{ part.trailing }}
-                </template>
-              </p>
+                  <template
+                    v-for="(part, partIndex) in messageParts(paragraph)"
+                    :key="partIndex"
+                  >
+                    <NuxtLink
+                      v-if="part.to"
+                      :to="part.to"
+                      class="font-medium break-all underline underline-offset-2"
+                      :class="item.role === 'user' ? 'text-white' : 'text-[#1877f2]'"
+                      @click="followAction"
+                    >{{ part.text }}</NuxtLink><a
+                      v-else-if="part.href"
+                      :href="part.href"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="font-medium break-all underline underline-offset-2"
+                      :class="item.role === 'user' ? 'text-white' : 'text-[#1877f2]'"
+                    >{{ part.text }}</a><template v-else>{{ part.text }}</template>{{ part.trailing }}
+                  </template>
+                </p>
+              </div>
               <div
                 v-if="item.actions?.length"
                 class="flex max-w-[85%] flex-wrap gap-2"
               >
                 <UButton
                   v-for="action in item.actions"
-                  :key="action.to"
-                  :to="action.to"
+                  :key="`${action.kind}-${action.to}`"
+                  :type="action.kind === 'reply' ? 'button' : undefined"
+                  :to="action.kind === 'reply' ? undefined : action.to"
                   size="sm"
-                  :color="action.kind === 'book' ? 'primary' : 'neutral'"
-                  :variant="action.kind === 'book' ? 'solid' : 'outline'"
-                  :icon="action.kind === 'book' ? 'i-lucide-calendar-check' : 'i-lucide-arrow-up-right'"
+                  :color="action.kind === 'book' || (action.kind === 'reply' && /confirm/i.test(action.label))
+                    ? 'primary'
+                    : 'neutral'"
+                  :variant="action.kind === 'book' || (action.kind === 'reply' && /confirm/i.test(action.label))
+                    ? 'solid'
+                    : 'outline'"
+                  :icon="action.kind === 'reply'
+                    ? (/confirm/i.test(action.label) ? 'i-lucide-check' : 'i-lucide-pencil')
+                    : action.kind === 'book'
+                      ? 'i-lucide-calendar-check'
+                      : 'i-lucide-arrow-up-right'"
                   class="rounded-full"
-                  @click="followAction"
+                  :disabled="action.kind === 'reply' && pending"
+                  @click="action.kind === 'reply' ? (pending ? undefined : send(action.to)) : followAction()"
                 >
                   {{ action.label }}
                 </UButton>

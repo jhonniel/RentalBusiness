@@ -1,8 +1,11 @@
 import { z } from 'zod'
 
+/** Assistant booking replies (waiver URLs, preview) exceed 500; keep aligned with chat history cap. */
+export const MAINTENANCE_CHAT_CONTENT_MAX = 4000
+
 export const maintenanceChatMessageSchema = z.object({
   role: z.enum(['user', 'assistant']),
-  content: z.string().trim().min(1, 'Add a message.').max(500),
+  content: z.string().trim().min(1, 'Add a message.').max(MAINTENANCE_CHAT_CONTENT_MAX),
 }).strict()
 
 export const maintenanceChatInputSchema = z.object({

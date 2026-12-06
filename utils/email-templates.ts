@@ -525,6 +525,69 @@ export function waiverInviteEmail(input: {
   }
 }
 
+/** Chat guest booking: one-time password or magic link — never include secrets in the public chat UI. */
+export function chatBookingAccessEmail(input: {
+  customerName: string
+  rentalCode: string
+  startsOn: string
+  endsOn: string
+  email: string
+  loginUrl: string
+  waiverUrl: string | null
+  tempPassword?: string | null
+  magicLinkUrl?: string | null
+}) {
+  const name = input.customerName.trim() || 'there'
+  const accessBlock = input.tempPassword
+    ? `<p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+        Sign in at
+        <a href="${escapeHtml(input.loginUrl)}" style="color:#325348;">${escapeHtml(input.loginUrl)}</a>
+        with email <strong>${escapeHtml(input.email)}</strong> and this one-time password:
+      </p>
+      <p style="margin:0 0 16px;font-size:18px;font-weight:700;letter-spacing:0.04em;">${escapeHtml(input.tempPassword)}</p>
+      <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+        After you sign in, open your profile and change this password to one only you know.
+      </p>`
+    : input.magicLinkUrl
+      ? `<p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+          You already have a JRY Rentals account on this email. Use this one-time sign-in link, then change your password if you want:
+        </p>
+        <p style="margin:0 0 24px;">
+          <a href="${escapeHtml(input.magicLinkUrl)}" style="display:inline-block;background:#0f1c17;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;">
+            Sign in to my account
+          </a>
+        </p>`
+      : `<p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+          Sign in at
+          <a href="${escapeHtml(input.loginUrl)}" style="color:#325348;">${escapeHtml(input.loginUrl)}</a>
+          or use Forgot password if you need a new one.
+        </p>`
+
+  const waiverBlock = input.waiverUrl
+    ? `<p style="margin:16px 0 0;color:#57534e;line-height:1.6;">
+        Sign your waiver here:
+        <a href="${escapeHtml(input.waiverUrl)}" style="color:#325348;word-break:break-all;">${escapeHtml(input.waiverUrl)}</a>
+      </p>`
+    : ''
+
+  const html = layout(`Your JRY booking ${input.rentalCode}`, `
+    <p style="margin:0 0 16px;font-size:16px;">Hi ${escapeHtml(name)},</p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      Your chat booking <strong>${escapeHtml(input.rentalCode)}</strong> is saved for
+      ${escapeHtml(formatBusinessDate(input.startsOn))} to ${escapeHtml(formatBusinessDate(input.endsOn))}.
+      Send that Booking ID to the JRY Rentals Facebook page so we can help you finish.
+    </p>
+    ${accessBlock}
+    ${waiverBlock}
+    ${bookingSocialFooter(publicOrigin())}
+  `)
+
+  return {
+    subject: `Your ${APP_NAME} booking ${input.rentalCode} — login details`,
+    html,
+  }
+}
+
 export function feedbackRequestEmail(input: {
   customerName: string
   rentalCode: string

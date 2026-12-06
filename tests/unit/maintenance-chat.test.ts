@@ -44,6 +44,13 @@ describe('maintenance chat', () => {
     expect(maintenanceChatInputSchema.safeParse({
       messages: [{ role: 'user', content: 'Hi', id: 1 }],
     }).success).toBe(false)
+
+    expect(maintenanceChatInputSchema.safeParse({
+      messages: [
+        { role: 'assistant', content: `${'x'.repeat(600)}\nhttp://localhost:3000/waivers/sign/test?token=abc` },
+        { role: 'user', content: 'yes, all correct' },
+      ],
+    }).success).toBe(true)
   })
 
   it('keeps the chat API open during maintenance', () => {

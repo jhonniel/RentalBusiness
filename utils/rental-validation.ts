@@ -108,6 +108,21 @@ export const createAdminRentalSchema = addDateWindowChecks(z.object({
   email: z.string().trim().email('Enter a valid email.').max(160).optional().or(z.literal('')),
 }).strict())
 
+/** Public JRY chat guest booking — email required; no placeholder guest addresses. */
+export const createChatGuestRentalSchema = addWindowChecks(z.object({
+  productUuid: z.string().uuid().optional(),
+  productSlug: z.string().trim().max(80).regex(/^[a-z0-9-]+$/, 'Choose a valid product.').optional(),
+  ...rentalWindow,
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  firstName: z.string().trim().max(80).optional().or(z.literal('')),
+  lastName: z.string().trim().max(80).optional().or(z.literal('')),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+  email: z.string().trim().email('Enter a valid email.').max(160),
+}).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
+  message: 'Choose a product.',
+  path: ['productUuid'],
+}))
+
 export const createCommissionerRentalSchema = addWindowChecks(z.object({
   productUuid: z.string().uuid('Choose equipment.'),
   ...rentalWindow,
@@ -217,6 +232,7 @@ export const updateWaiverInviteScheduleSchema = addWindowChecks(z.object({
 
 export type CreateRentalInput = z.infer<typeof createRentalSchema>
 export type CreateAdminRentalInput = z.infer<typeof createAdminRentalSchema>
+export type CreateChatGuestRentalInput = z.infer<typeof createChatGuestRentalSchema>
 export type CreateCommissionerRentalInput = z.infer<typeof createCommissionerRentalSchema>
 export type ContinueAdminRentalInput = z.infer<typeof continueAdminRentalSchema>
 export type AssignAdminCommissionerInput = z.infer<typeof assignAdminCommissionerSchema>

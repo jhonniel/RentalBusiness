@@ -252,8 +252,9 @@ describe('chat links on request', () => {
     expect(chatActionLinks(actions, 'https://jryrentals.com/')).toBe(
       'Book Starlink Mini: https://jryrentals.com/rentals/new?product=starlink-mini&startsOn=2026-09-20&endsOn=2026-09-22&pickupTime=09%3A00&quantity=1',
     )
-    expect(formatChatQuoteAnswer(quote(), 'link')).toContain('Open the link below to book')
+    expect(formatChatQuoteAnswer(quote(), 'link')).toContain('Yes —')
     expect(formatChatQuoteAnswer(quote(), 'link')).not.toContain('button')
+    expect(formatChatQuoteAnswer(quote(), 'link')).not.toContain('book that for me')
     expect(formatChatQuoteAnswer(quote({ canFulfill: false, available: 0 }), 'link')).toContain('with the link below')
   })
 })
@@ -297,13 +298,13 @@ describe('chat quote answer', () => {
     const available = formatChatQuoteAnswer(quote())
     expect(available).toContain('Starlink Mini is available')
     expect(available).toContain('₱4,500.00')
-    expect(available).toContain('button below')
+    expect(available).not.toContain('button below')
+    expect(available).not.toContain('book that for me')
+    expect(available.split('\n\n').length).toBeGreaterThanOrEqual(4)
     expect(available).not.toMatch(/\bSL-MINI\b/)
     expect(available).not.toContain('11111111')
 
     const booked = formatChatQuoteAnswer(quote({ canFulfill: false, available: 0 }))
-    expect(available).toContain('those dates are not booked')
-    expect(available).toContain('You can book it')
     expect(booked).toContain('is not available')
     expect(booked).toContain('already booked or blocked')
     expect(booked).toContain('₱4,500.00')

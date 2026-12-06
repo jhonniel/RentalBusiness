@@ -10,6 +10,7 @@ import {
   chatBookingPath,
   chatDatesPrompt,
   chatKitPrompt,
+  chatGuidedConversationContext,
   chatQuestionContext,
   chatQuoteRange,
   formatChatAvailabilityWindow,
@@ -26,15 +27,61 @@ import {
   type ChatKit,
 } from '../../utils/chat-quote'
 import {
+  chatAdminShopAskDatesReply,
+  chatAdminShopAskKitReply,
+  chatAdminShopBookingActions,
+  chatAdminShopConfirmReply,
+  chatAdminShopCreatedReply,
   chatAskEmailReply,
-  chatBookingSignInActions,
+  chatFacebookHandoffLine,
+  chatGuidedAskDatesReply,
+  chatGuidedAskEmailReply,
+  chatGuidedAskKitReply,
+  chatGuidedAskLastNameReply,
+  chatGuidedAskNameReply,
+  chatGuidedAskNewEmailReply,
+  chatGuidedAskNewPhoneReply,
+  chatGuidedAskPhoneReply,
+  chatGuidedAskWhatToChangeReply,
+  chatGuidedAvailabilityProceedReply,
+  chatGuidedBookingActions,
+  chatGuidedConfirmActions,
+  chatGuidedConfirmReply,
+  chatGuidedCreatedReply,
+  chatGuidedInvalidEmailReply,
   chatMissingNameReply,
   chatRentalHandoffActions,
   chatRentalHandoffReply,
   chatSignInToBookReply,
+  extractAdminShopBookContact,
+  extractEmailFromText,
+  extractGuidedChatBookContact,
+  extractGuidedGivenName,
+  extractInvalidEmailAttempt,
+  extractPersonNameFromText,
+  extractPhoneFromText,
+  guidedChatBookMissing,
+  parseAdminShopBookIntent,
   parseChatBookingHandoffIntent,
+  isGuidedChatBookMemoryContinue,
+  parseGuidedChangeRequest,
+  parseGuidedChatBookIntent,
   resolveChatCredentialsEmail,
+  sliceTextAfterLastChange,
+  wantsChangeGuidedEmail,
+  wantsChangeGuidedPhone,
 } from '../../utils/chat-booking'
+import {
+  extractChatMemory,
+  formatChatMemoryFacts,
+  mergeChatMemoryIntoQuestion,
+  type ChatMemory,
+} from '../../utils/chat-memory'
+import { DEFAULT_PICKUP_TIME } from '../../utils/rental-window'
+import { requireAdminClient } from '../utils/admin'
+import { createAdminRental } from './admin-rental.service'
+import { createChatGuestRental } from './chat-guest-rental.service'
+import { sendAdminWaiverInvite } from './waiver.service'
 import { addCalendarDays } from '../../utils/expense'
 import { AppError } from '../utils/errors'
 import { assertRateLimit } from '../utils/rate-limit'
@@ -442,6 +489,631 @@ async function tryChatUser(event: H3Event) {
   }
 }
 
+async function tryChatAdmin(event: H3Event) {
+  try {
+    return await requireAdminClient(event)
+  }
+  catch {
+    return null
+  }
+}
+
+async function answerGuidedChatBookHandoff(
+  event: H3Event,
+  client: SupabaseClient<Database>,
+  question: string,
+  lastMessage: string,
+  catalog: ChatKit[],
+  products: CatalogProduct[],
+  comingSoonSlugs: Set<string>,
+  memory: ChatMemory | null = null,
+  userQuestion = question,
+  guidedConversation = question,
+): Promise<LiveQuoteAnswer | null> {
+  // After a booking ID is already in this chat, waiver/next-step asks belong to the handoff path.
+  const followUpOnly = parseChatBookingHandoffIntent(lastMessage, lastMessage)
+  if (memory?.rentalCode && followUpOnly.kind === 'next_steps') {
+    return null
+  }
+
+  const auth = await tryChatUser(event)
+  const profile = auth?.profile
+    ? {
+        firstName: auth.profile.firstName || memory?.firstName,
+        lastName: auth.profile.lastName || memory?.lastName,
+        phone: auth.profile.phone || memory?.phone,
+        email: auth.profile.email || memory?.email,
+      }
+    : memory
+      ? {
+          firstName: memory.firstName,
+          lastName: memory.lastName,
+          phone: memory.phone,
+          email: memory.email,
+        }
+      : null
+  const contact = extractGuidedChatBookContact(question, profile)
+  const lastEmail = extractEmailFromText(lastMessage)
+  const lastPhone = extractPhoneFromText(lastMessage)
+  const nameChangePending = /\bchange (the |my |that |this )?name\b/i.test(userQuestion)
+  // Only read names from the latest user turn / text after "change the name" (ignore assistant examples & memory kit lines).
+  const nameAfterChange = sliceTextAfterLastChange(userQuestion, 'name')
+  const parsedName = extractPersonNameFromText(lastMessage)
+    || (nameChangePending ? extractPersonNameFromText(nameAfterChange) : null)
+  const givenOnly = extractGuidedGivenName(lastMessage)
+  const changeField = parseGuidedChangeRequest(lastMessage)
+  const changingEmail = changeField === 'email' || wantsChangeGuidedEmail(lastMessage)
+  const changingPhone = changeField === 'phone' || wantsChangeGuidedPhone(lastMessage)
+  const changingName = changeField === 'name'
+  const changingDates = changeField === 'dates'
+  const changingKit = changeField === 'kit'
+
+  // Prefer the latest turn for corrections; "change my email" without a new address clears the slot.
+  if (changingEmail) {
+    contact.email = lastEmail || extractEmailFromText(sliceTextAfterLastChange(userQuestion, 'email')) || ''
+  }
+  else if (lastEmail) {
+    contact.email = lastEmail
+  }
+  else if (memory?.email && !contact.email) {
+    contact.email = memory.email
+  }
+
+  if (changingPhone) {
+    contact.phone = lastPhone || extractPhoneFromText(sliceTextAfterLastChange(userQuestion, 'phone')) || ''
+  }
+  else if (lastPhone) {
+    contact.phone = lastPhone
+  }
+  else if (memory?.phone && !contact.phone) {
+    contact.phone = memory.phone
+  }
+
+  if (nameChangePending) {
+    // Drop any name typed before "change the name". Support "jhan" then "Dela Cruz" across turns.
+    const afterLines = nameAfterChange
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => (
+        Boolean(line)
+        && !extractEmailFromText(line)
+        && !extractPhoneFromText(line)
+        && !/^(starlink|from |to \d{4}-\d{2}-\d{2})/i.test(line)
+      ))
+    contact.firstName = ''
+    contact.lastName = ''
+    contact.nameFromProfile = false
+    contact.nameDeferred = false
+    if (afterLines.length === 1) {
+      const only = afterLines[0]!
+      const full = extractPersonNameFromText(only) || extractPersonNameFromText(`my name is ${only}`)
+      if (full) {
+        contact.firstName = full.firstName
+        contact.lastName = full.lastName
+      }
+      else {
+        contact.firstName = extractGuidedGivenName(only) || ''
+      }
+    }
+    else if (afterLines.length >= 2) {
+      const first = extractGuidedGivenName(afterLines[0]!)
+        || extractPersonNameFromText(afterLines[0]!)?.firstName
+        || ''
+      const rest = afterLines.slice(1).join(' ').trim()
+      const restFull = extractPersonNameFromText(rest)
+      contact.firstName = first
+      contact.lastName = restFull ? `${restFull.firstName} ${restFull.lastName}`.trim() : rest
+    }
+  }
+  else if (parsedName) {
+    contact.firstName = parsedName.firstName
+    contact.lastName = parsedName.lastName
+    contact.nameFromProfile = false
+    contact.nameDeferred = false
+  }
+  else if (givenOnly) {
+    // Bare "jhan" must always update the name step (do not keep a stale full name from earlier turns).
+    if (contact.firstName && !contact.lastName) {
+      contact.lastName = givenOnly
+    }
+    else {
+      contact.firstName = givenOnly
+      contact.lastName = ''
+    }
+    contact.nameFromProfile = false
+    contact.nameDeferred = false
+  }
+  else if (memory?.firstName && memory?.lastName && (!contact.firstName || !contact.lastName)) {
+    contact.firstName = memory.firstName
+    contact.lastName = memory.lastName
+    contact.nameFromProfile = true
+  }
+
+  // Prefer remembered kit/dates when the short follow-up no longer repeats them.
+  const today = calendarDateInZone()
+  const bookableCatalog = catalog.filter(kit => !comingSoonSlugs.has(kit.slug))
+  const quoteIntent = parseChatQuoteIntent(question, today, bookableCatalog)
+  const lastQuoteIntent = parseChatQuoteIntent(lastMessage, today, bookableCatalog)
+  const lastHasKit = Boolean(lastQuoteIntent.slugs[0])
+  const lastHasWhen = Boolean(lastQuoteIntent.startsOn || lastQuoteIntent.endsOn || lastQuoteIntent.days)
+
+  let productSlug = quoteIntent.slugs[0] || memory?.productSlug || null
+  if (changingKit && !lastHasKit) {
+    productSlug = null
+  }
+
+  const hasWhen = Boolean(
+    quoteIntent.startsOn
+    || quoteIntent.endsOn
+    || quoteIntent.days
+    || memory?.startsOn
+  )
+  const rangeIntent = {
+    ...quoteIntent,
+    action: 'quote' as const,
+    startsOn: quoteIntent.startsOn || memory?.startsOn || today,
+    endsOn: quoteIntent.endsOn || memory?.endsOn || null,
+    days: quoteIntent.days,
+    slugs: quoteIntent.slugs.length ? quoteIntent.slugs : (productSlug ? [productSlug] : []),
+  }
+  let range = productSlug && hasWhen && !(changingDates && !lastHasWhen)
+    ? chatQuoteRange(rangeIntent, today)
+    : null
+  if (changingDates && !lastHasWhen) {
+    range = null
+  }
+
+  const pickupTime = range ? (chatPickupTime(range.startsOn) || DEFAULT_PICKUP_TIME) : null
+  const slots = {
+    contact,
+    productSlug: productSlug && !comingSoonSlugs.has(productSlug) ? productSlug : null,
+    kitName: productSlug ? (kitName(catalog, productSlug) ?? memory?.kitName ?? null) : null,
+    startsOn: range?.startsOn ?? null,
+    endsOn: range?.endsOn ?? null,
+    pickupTime,
+    quantity: range?.quantity || memory?.quantity || 1,
+  }
+  const missing = guidedChatBookMissing(slots)
+  const slotsReady = missing === null
+  const forceActive = isGuidedChatBookMemoryContinue(lastMessage, memory, guidedConversation)
+  const intent = parseGuidedChatBookIntent(lastMessage, guidedConversation, slotsReady, { forceActive })
+  if (!intent.active) {
+    return null
+  }
+
+  const bookableNames = products.filter(product => !product.comingSoon).map(product => product.name)
+
+  if (changeField === 'ask' && slotsReady) {
+    return {
+      reply: chatGuidedAskWhatToChangeReply(),
+      actions: chatGuidedConfirmActions(),
+      topic: 'guided-book',
+      productName: slots.kitName,
+    }
+  }
+
+  if (productSlug && comingSoonSlugs.has(productSlug)) {
+    const name = kitName(catalog, productSlug) || productSlug
+    return {
+      reply: `${name} is available soon and cannot be booked yet. Choose a kit that is open for booking.`,
+      actions: [],
+      topic: 'coming-soon',
+      productName: name,
+    }
+  }
+
+  if (missing === 'kit') {
+    return {
+      reply: changingKit
+        ? 'Which kit should I switch this booking to?'
+        : chatGuidedAskKitReply(bookableNames),
+      actions: [],
+      topic: 'guided-book',
+    }
+  }
+
+  if (missing === 'dates' || !range || !pickupTime) {
+    return {
+      reply: changingDates
+        ? `Which new pickup and return dates for ${slots.kitName || productSlug || 'that kit'}?`
+        : chatGuidedAskDatesReply(slots.kitName || productSlug || 'that kit'),
+      actions: [],
+      topic: 'guided-book',
+      productName: slots.kitName,
+    }
+  }
+
+  if (isPastBusinessDate(range.startsOn, today)) {
+    return {
+      reply: chatPastDateReply(range.startsOn, today),
+      actions: [],
+      topic: 'past-date',
+      productName: slots.kitName,
+    }
+  }
+
+  const product = products.find(row => row.slug === productSlug && !row.comingSoon)
+  if (!product) {
+    return {
+      reply: chatGuidedAskKitReply(bookableNames),
+      actions: [],
+      topic: 'guided-book',
+    }
+  }
+
+  // Incomplete name always wins over email/phone prompts (fixes "jhan" looping on ask-email).
+  if (contact.firstName && !contact.lastName) {
+    return {
+      reply: chatGuidedAskLastNameReply(contact.firstName),
+      actions: [],
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+
+  if ((changeField === 'name' || nameChangePending) && (!contact.firstName || !contact.lastName)) {
+    return {
+      reply: 'Sure — what first and last name should I use? Reply like: my name is Juan Dela Cruz.',
+      actions: [],
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+
+  // Kit + dates known: show availability, rental, and deposit, then collect email → name → phone.
+  if (missing === 'email' || missing === 'name' || missing === 'phone') {
+    if (missing === 'email') {
+      const invalidAttempt = extractInvalidEmailAttempt(lastMessage)
+      if (changingEmail && !lastEmail) {
+        return {
+          reply: invalidAttempt
+            ? chatGuidedInvalidEmailReply(invalidAttempt)
+            : chatGuidedAskNewEmailReply(),
+          actions: [],
+          topic: 'guided-book',
+          productName: product.name,
+        }
+      }
+      if (invalidAttempt && !lastEmail) {
+        return {
+          reply: chatGuidedInvalidEmailReply(invalidAttempt),
+          actions: [],
+          topic: 'guided-book',
+          productName: product.name,
+        }
+      }
+      // Already asked for email / they said book again → short prompt only (no availability loop).
+      const alreadyAskedEmail = /\b(reply with your email|email address you want|if you want to proceed, reply with your email)\b/i.test(guidedConversation)
+      if (alreadyAskedEmail || /\bbook(ed)?\b/i.test(lastMessage)) {
+        return {
+          reply: chatGuidedAskEmailReply(),
+          actions: [],
+          topic: 'guided-book',
+          productName: product.name,
+        }
+      }
+      // First time we have kit+dates but no email yet: show price then ask email.
+      try {
+        const quoted = await quoteRental(client, {
+          productSlug: product.slug,
+          startsOn: range.startsOn,
+          endsOn: range.endsOn,
+          pickupTime,
+          quantity: range.quantity || 1,
+          addons: [],
+        })
+        return {
+          reply: chatGuidedAvailabilityProceedReply(quoted),
+          actions: [],
+          topic: quoted.canFulfill ? 'guided-book' : 'quote-unavailable',
+          productName: product.name,
+        }
+      }
+      catch (error) {
+        if (error instanceof AppError) {
+          return {
+            reply: `${error.userMessage} ${chatGuidedAskEmailReply()}`,
+            actions: [],
+            topic: 'guided-book',
+            productName: product.name,
+          }
+        }
+        return {
+          reply: chatGuidedAskEmailReply(),
+          actions: [],
+          topic: 'guided-book',
+          productName: product.name,
+        }
+      }
+    }
+
+    if (missing === 'name') {
+      return {
+        reply: nameChangePending
+          ? 'What first and last name should I use? Reply like: my name is Juan Dela Cruz.'
+          : chatGuidedAskNameReply(contact.email),
+        actions: [],
+        topic: 'guided-book',
+        productName: product.name,
+      }
+    }
+
+    if (changingPhone && !lastPhone) {
+      return {
+        reply: chatGuidedAskNewPhoneReply(),
+        actions: [],
+        topic: 'guided-book',
+        productName: product.name,
+      }
+    }
+
+    return {
+      reply: chatGuidedAskPhoneReply(),
+      actions: [],
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+
+  // Slots complete: show a preview until the guest confirms.
+  if (intent.kind !== 'create') {
+    let lineTotal: number | null = null
+    let depositAmount: number | null = null
+    let days: number | null = null
+    try {
+      const quoted = await quoteRental(client, {
+        productSlug: product.slug,
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        quantity: range.quantity || 1,
+        addons: [],
+      })
+      lineTotal = quoted.lineTotal
+      depositAmount = quoted.depositAmount
+      days = quoted.days
+      if (!quoted.canFulfill) {
+        return {
+          reply: chatGuidedAvailabilityProceedReply(quoted),
+          actions: [],
+          topic: 'quote-unavailable',
+          productName: product.name,
+        }
+      }
+    }
+    catch {
+      // Preview without live pricing if quote fails.
+    }
+
+    return {
+      reply: chatGuidedConfirmReply({
+        kitName: product.name,
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        contact,
+        lineTotal,
+        depositAmount,
+        days,
+      }),
+      actions: chatGuidedConfirmActions(),
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+
+  try {
+    const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
+    assertRateLimit(`chat-guest-rental:${ip}`, 5, 60 * 60_000)
+    assertRateLimit(`chat-guest-rental-email:${contact.email}`, 5, 60 * 60_000)
+
+    const created = await createChatGuestRental(event, {
+      productSlug: product.slug,
+      startsOn: range.startsOn,
+      endsOn: range.endsOn,
+      pickupTime,
+      quantity: range.quantity || 1,
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      phone: contact.phone,
+      email: contact.email,
+      notes: '',
+    })
+
+    return {
+      reply: chatGuidedCreatedReply({
+        code: created.rental.code,
+        kitName: product.name,
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        waiverUrl: created.waiverUrl,
+        emailSent: created.emailSent,
+        loginEmailSent: created.loginEmailSent,
+        loginKind: created.loginKind,
+        email: created.email,
+      }),
+      actions: chatGuidedBookingActions(created.waiverUrl),
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+  catch (error) {
+    if (error instanceof AppError) {
+      return {
+        reply: error.userMessage,
+        actions: [],
+        topic: 'guided-book',
+        productName: product.name,
+      }
+    }
+    return {
+      reply: 'I could not save that booking just now. Try again, or message us on Facebook.',
+      actions: chatGuidedBookingActions(null),
+      topic: 'guided-book',
+      productName: product.name,
+    }
+  }
+}
+
+async function answerAdminShopBookHandoff(
+  event: H3Event,
+  admin: Awaited<ReturnType<typeof tryChatAdmin>>,
+  question: string,
+  lastMessage: string,
+  catalog: ChatKit[],
+  products: CatalogProduct[],
+  comingSoonSlugs: Set<string>,
+): Promise<LiveQuoteAnswer | null> {
+  if (!admin) {
+    return null
+  }
+
+  const today = calendarDateInZone()
+  const quoteIntent = parseChatQuoteIntent(question, today, catalog)
+  const productSlug = quoteIntent.slugs[0] || null
+  const hasWhen = Boolean(quoteIntent.startsOn || quoteIntent.endsOn || quoteIntent.days)
+  const range = productSlug && hasWhen
+    ? chatQuoteRange({
+        ...quoteIntent,
+        action: 'quote',
+        startsOn: quoteIntent.startsOn || today,
+      }, today)
+    : null
+  const slotsReady = Boolean(productSlug && range && !comingSoonSlugs.has(productSlug))
+  const intent = parseAdminShopBookIntent(lastMessage, question, slotsReady)
+  if (!intent.active) {
+    return null
+  }
+
+  const productName = productSlug ? kitName(catalog, productSlug) : null
+
+  if (!productSlug) {
+    return {
+      reply: chatAdminShopAskKitReply(),
+      actions: [],
+      topic: 'admin-shop-book',
+    }
+  }
+
+  if (comingSoonSlugs.has(productSlug)) {
+    return {
+      reply: `${productName || productSlug} is available soon and cannot be booked yet.`,
+      actions: [{ kind: 'view', label: `View ${productName || productSlug}`, to: `/products/${productSlug}` }],
+      topic: 'coming-soon',
+      productName,
+    }
+  }
+
+  if (!range) {
+    return {
+      reply: chatAdminShopAskDatesReply(productName || productSlug),
+      actions: [],
+      topic: 'admin-shop-book',
+      productName,
+    }
+  }
+
+  if (isPastBusinessDate(range.startsOn, today)) {
+    return {
+      reply: chatPastDateReply(range.startsOn, today),
+      actions: [],
+      topic: 'past-date',
+      productName,
+    }
+  }
+
+  const pickupTime = chatPickupTime(range.startsOn) || DEFAULT_PICKUP_TIME
+  const contact = extractAdminShopBookContact(question)
+  const product = products.find(row => row.slug === productSlug)
+  if (!product?.uuid) {
+    return {
+      reply: `I could not resolve ${productName || productSlug} to a catalog product. Open New booking in Admin, or name another kit.`,
+      actions: [{ kind: 'view', label: 'New booking', to: '/admin/rentals/new' }],
+      topic: 'admin-shop-book',
+      productName,
+    }
+  }
+
+  if (intent.kind === 'collect' || intent.kind === 'confirm') {
+    return {
+      reply: chatAdminShopConfirmReply({
+        kitName: product.name,
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        contact,
+      }),
+      actions: [],
+      topic: 'admin-shop-book',
+      productName: product.name,
+    }
+  }
+
+  try {
+    assertRateLimit(`chat-admin-rental:${admin.profile.uuid}`, 10, 60_000)
+    const rental = await createAdminRental(event, admin.client, admin.profileId, {
+      productUuid: product.uuid,
+      startsOn: range.startsOn,
+      endsOn: range.endsOn,
+      pickupTime,
+      quantity: range.quantity || 1,
+      notes: '',
+      firstName: contact.firstName,
+      lastName: contact.lastName,
+      phone: contact.phone,
+      email: contact.email,
+      addons: [],
+    })
+
+    let waiverUrl: string | null = null
+    let emailSent = false
+    try {
+      const invite = await sendAdminWaiverInvite(event, admin.client, admin.profileId, rental.uuid, {
+        email: contact.email || undefined,
+      })
+      waiverUrl = invite.waiverUrl
+      emailSent = invite.sent
+    }
+    catch {
+      waiverUrl = null
+      emailSent = false
+    }
+
+    return {
+      reply: chatAdminShopCreatedReply({
+        code: rental.code,
+        kitName: product.name,
+        startsOn: range.startsOn,
+        endsOn: range.endsOn,
+        pickupTime,
+        waiverUrl,
+        emailSent,
+        email: contact.email || null,
+      }),
+      actions: chatAdminShopBookingActions(rental.uuid),
+      topic: 'admin-shop-book',
+      productName: product.name,
+    }
+  }
+  catch (error) {
+    if (error instanceof AppError) {
+      return {
+        reply: error.userMessage,
+        actions: [{ kind: 'view', label: 'New booking', to: '/admin/rentals/new' }],
+        topic: 'admin-shop-book',
+        productName: product.name,
+      }
+    }
+    return {
+      reply: 'I could not create that booking just now. Use New booking in Admin, or try again.',
+      actions: [{ kind: 'view', label: 'New booking', to: '/admin/rentals/new' }],
+      topic: 'admin-shop-book',
+      productName: product.name,
+    }
+  }
+}
+
 async function loadOwnHandoffRental(client: SupabaseClient<Database>, code: string | null) {
   if (code) {
     try {
@@ -478,6 +1150,7 @@ async function answerChatBookingHandoff(
   lastMessage: string,
   catalog: ChatKit[],
   comingSoonSlugs: Set<string>,
+  memory: ChatMemory | null = null,
 ): Promise<LiveQuoteAnswer | null> {
   const intent = parseChatBookingHandoffIntent(lastMessage, question)
   if (intent.kind === 'none') {
@@ -500,22 +1173,58 @@ async function answerChatBookingHandoff(
         quantity: range.quantity,
       })
     : null
+  const rememberedCode = intent.code || memory?.rentalCode || null
 
   if (!auth) {
+    // Guests may still ask for next steps when memory has a booking ID from this chat.
+    if (intent.kind === 'next_steps' && memory?.rentalCode) {
+      const waiver = memory.waiverUrl
+      return {
+        reply: [
+          `Booking ID: ${memory.rentalCode}.`,
+          waiver ? `Waiver link to finish: ${waiver}` : 'Open the waiver link from my earlier message, or message Facebook with your Booking ID.',
+          chatFacebookHandoffLine(memory.rentalCode),
+        ].join(' '),
+        actions: chatGuidedBookingActions(waiver),
+        topic: 'booking-handoff',
+        productName: memory.kitName,
+      }
+    }
+    // Guest "book this" is handled in guided chat (email / name / phone in-thread). Fall through.
+    if (intent.kind === 'create') {
+      return {
+        reply: chatGuidedAskEmailReply(),
+        actions: [],
+        topic: 'guided-book',
+        productName: quoteIntent.slugs[0] ? kitName(catalog, quoteIntent.slugs[0]) : null,
+      }
+    }
     return {
       reply: chatSignInToBookReply(),
-      actions: chatBookingSignInActions(bookPath),
-      topic: 'booking-handoff',
+      actions: [],
+      topic: 'guided-book',
       productName: quoteIntent.slugs[0] ? kitName(catalog, quoteIntent.slugs[0]) : null,
     }
   }
 
   if (intent.kind === 'next_steps') {
-    const rental = await loadOwnHandoffRental(auth.client, intent.code)
+    const rental = await loadOwnHandoffRental(auth.client, rememberedCode)
     if (!rental) {
+      if (memory?.rentalCode && memory.waiverUrl) {
+        return {
+          reply: [
+            `Booking ID: ${memory.rentalCode}.`,
+            `Waiver link to finish: ${memory.waiverUrl}`,
+            chatFacebookHandoffLine(memory.rentalCode),
+          ].join(' '),
+          actions: chatGuidedBookingActions(memory.waiverUrl),
+          topic: 'booking-handoff',
+          productName: memory.kitName,
+        }
+      }
       return {
-        reply: intent.code
-          ? `I could not find booking ${intent.code} on your account. Check the code or open My rentals.`
+        reply: rememberedCode
+          ? `I could not find booking ${rememberedCode} on your account. Check the code or open My rentals.`
           : 'I do not see an open booking on your account yet. Tell me the kit and dates, then say "book this".',
         actions: bookPath
           ? [{ kind: 'book', label: 'Open booking form', to: bookPath }]
@@ -637,11 +1346,14 @@ async function answerChatBookingHandoff(
 
 export async function answerMaintenanceChat(event: H3Event, input: MaintenanceChatInput) {
   const status = await getPublicMaintenanceSafe()
-  const question = chatQuestionContext(input.messages)
   const lastMessage = input.messages[input.messages.length - 1]?.content || ''
   const asked = input.messages.filter(message => message.role === 'user').map(message => message.content)
   let liveFacts = ''
   let knowledge: ChatKnowledge | null = null
+  let isAdminSession = false
+  let memory: ChatMemory | null = null
+  let question = chatQuestionContext(input.messages)
+  const linkMode = wantsChatLink(lastMessage)
   const followUps = (topic: ChatTopic, productName?: string | null) => chatFollowUpSuggestions({
     topic,
     question: lastMessage,
@@ -649,8 +1361,8 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     products: knowledge?.products ?? [],
     productName,
     faqQuestions: (knowledge?.faqs ?? STARTER_FAQS).map(faq => faq.question),
+    isAdmin: isAdminSession,
   })
-  const linkMode = wantsChatLink(lastMessage)
   const withLinks = (answer: { reply: string, actions: ChatBookingAction[], suggestions: string[] }) => {
     if (!linkMode || status.enabled) {
       return answer
@@ -671,10 +1383,60 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     const catalog = knowledge?.products.length
       ? knowledge.products.map(product => ({ slug: product.slug, name: product.name }))
       : await loadChatKits(client)
+    memory = extractChatMemory(input.messages, catalog)
+    const userQuestion = chatQuestionContext(input.messages)
+    const guidedConversation = chatGuidedConversationContext(input.messages)
+    question = mergeChatMemoryIntoQuestion(question, memory, lastMessage)
     const comingSoonSlugs = new Set(knowledge?.products.filter(product => product.comingSoon).map(product => product.slug) ?? [])
+    const adminAuth = status.enabled ? null : await tryChatAdmin(event)
+    isAdminSession = Boolean(adminAuth)
 
     if (!status.enabled) {
-      const handoff = await answerChatBookingHandoff(event, question, lastMessage, catalog, comingSoonSlugs)
+      const adminHandoff = await answerAdminShopBookHandoff(
+        event,
+        adminAuth,
+        question,
+        lastMessage,
+        catalog,
+        knowledge?.products ?? [],
+        comingSoonSlugs,
+      )
+      if (adminHandoff) {
+        return withLinks({
+          reply: adminHandoff.reply,
+          actions: adminHandoff.actions,
+          suggestions: followUps(adminHandoff.topic, adminHandoff.productName),
+        })
+      }
+
+      const guided = await answerGuidedChatBookHandoff(
+        event,
+        client,
+        question,
+        lastMessage,
+        catalog,
+        knowledge?.products ?? [],
+        comingSoonSlugs,
+        memory,
+        userQuestion,
+        guidedConversation,
+      )
+      if (guided) {
+        return withLinks({
+          reply: guided.reply,
+          actions: guided.actions,
+          suggestions: followUps(guided.topic, guided.productName),
+        })
+      }
+
+      const handoff = await answerChatBookingHandoff(
+        event,
+        question,
+        lastMessage,
+        catalog,
+        comingSoonSlugs,
+        memory,
+      )
       if (handoff) {
         return withLinks({
           reply: handoff.reply,
@@ -701,7 +1463,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   }
 
   const products = knowledge?.products ?? []
-  // Short follow-ups inherit kit/need cues from the recent user messages.
+  // Short follow-ups inherit kit/need cues from the recent user messages + memory.
   const lookupText = lastMessage.trim().length < 48 ? question : lastMessage
   const sections = rankSiteSections(lookupText, knowledge?.siteSections ?? [], { productNames: products.map(product => product.name) })
   const context = {
@@ -715,6 +1477,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     siteFacts: siteOverviewFacts({ policies: mentionsPolicy(lookupText, sections) }),
     policyExcerpts: siteSectionFacts(lookupText, chatPolicyExcerpts(lookupText, sections)),
     today: calendarDateInZone(),
+    memoryFacts: memory ? formatChatMemoryFacts(memory) : '',
   }
   const recommendation = recommendFromNeed(lookupText, products)
   const actions = status.enabled
@@ -744,7 +1507,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     reply: reply ? withoutEchoedLabels(reply, actions, [lastMessage, ...(faq ? [faq.faq.question] : [])]) : fallback,
     actions,
     suggestions: followUps(
-      recommendation ? 'product' : 'general',
+      recommendation ? 'ask-kit' : 'general',
       recommendation?.products[0]?.name,
     ),
   })
