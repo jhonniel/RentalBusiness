@@ -14,15 +14,15 @@ const props = withDefaults(defineProps<{
 const live = computed(() => props.mode === 'live')
 const suggestions = ref<string[]>(chatStarterSuggestions(live.value))
 
-const CHAT_HISTORY_KEY = computed(() => `jry-chat-messages-v3-${props.mode}`)
+const CHAT_HISTORY_KEY = computed(() => `jry-chat-messages-v4-${props.mode}`)
 const CHAT_HISTORY_MAX = 12
 const CHAT_HISTORY_CONTENT_MAX = 4000
 
 const defaultWelcome = (): MaintenanceChatMessage => ({
   role: 'assistant',
   content: live.value
-    ? `Hi — I'm the ${APP_NAME} assistant. Tell me the kit and dates — say "I want to book", share your email, and I will save the draft with the waiver link and Booking ID for Facebook.`
-    : `Hi — I'm the ${APP_NAME} assistant. The website is in maintenance, but I can still help pick a kit, explain booking, and show how to reach us.`,
+    ? `Hi — I'm the ${APP_NAME} assistant. Tell me the equipment and dates, then say you want to book. Share your email, name, and mobile, confirm the details, and I will save the draft with your waiver link and Booking ID.`
+    : `Hi — I'm the ${APP_NAME} assistant. The website is in maintenance, but I can still help pick equipment, explain booking, and show how to reach us.`,
 })
 
 function isSafeReplyAction(to: string) {
