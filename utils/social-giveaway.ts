@@ -4,6 +4,8 @@ import { calendarDateInZone } from './datetime'
 export const SOCIAL_GIVEAWAY_SETTING_KEY = 'social_giveaway'
 export const SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY = 'jry-giveaway-vid'
 export const SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY = 'jry-giveaway-claim'
+/** Session flag: the claim token of the prize this visitor already scratched open. */
+export const SOCIAL_GIVEAWAY_SCRATCHED_STORAGE_KEY = 'jry-giveaway-scratched'
 export const DEFAULT_CLAIM_TTL_HOURS = 24
 export const DEFAULT_WIN_CHANCE_PERCENT = 10
 export const DEFAULT_MAX_WINNERS_PER_DAY = 3

@@ -38,12 +38,14 @@ export default defineNuxtConfig({
       meta: [
         { name: 'theme-color', content: '#0f1c17' },
         { name: 'format-detection', content: 'telephone=no' },
-        { name: 'description', content: 'Rent cameras, drones, and Starlink in Davao City. Book online with JRY Rentals.' },
+        { name: 'description', content: 'Rent Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Check available dates and book online with JRY Rentals.' },
         { property: 'og:site_name', content: 'JRY Rentals' },
       ],
       link: [
-        { rel: 'icon', type: 'image/png', href: '/logo.png' },
-        { rel: 'apple-touch-icon', href: '/logo.png' },
+        { rel: 'icon', href: '/favicon.ico', sizes: 'any' },
+        { rel: 'icon', type: 'image/png', sizes: '32x32', href: '/favicon-32.png' },
+        { rel: 'icon', type: 'image/png', sizes: '16x16', href: '/favicon-16.png' },
+        { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' },
         { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
         { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
         { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&display=swap' },
@@ -80,6 +82,9 @@ export default defineNuxtConfig({
     groqModel: process.env.GROQ_MODEL || process.env.NUXT_GROQ_MODEL || 'openai/gpt-oss-20b',
     public: {
       siteUrl: process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000',
+      // Ownership codes for Google Search Console and Bing Webmaster Tools (public, shown on the home page).
+      googleSiteVerification: process.env.NUXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '',
+      bingSiteVerification: process.env.NUXT_PUBLIC_BING_SITE_VERIFICATION || '',
       supabaseUrl: publicSupabaseUrl,
       supabaseAnonKey: publicSupabaseKey,
     },

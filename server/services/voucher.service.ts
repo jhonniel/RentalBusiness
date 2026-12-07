@@ -9,6 +9,7 @@ import { amountDue } from '../../utils/rental'
 import {
   normalizeVoucherCode,
   quoteVoucherDiscount,
+  toOwnedVoucher,
   toPublicVoucher,
   voucherIsRedeemable,
 } from '../../utils/voucher'
@@ -33,10 +34,12 @@ import {
   incrementVoucherRedemption,
   insertRedemption,
   insertVoucher,
+  listActiveVouchersByOwner,
   listVouchers,
   summarizeAdminVouchers,
   updateVoucherByUuid,
 } from '../repositories/voucher.repository'
+import { listRewardVoucherIdsByCustomer } from '../repositories/feedback.repository'
 import { findOpenPaymentByRentalId, updatePaymentByUuid } from '../repositories/payment.repository'
 import { getOwnRental } from './rental.service'
 import { toPublicRental } from '../../utils/rental'
@@ -71,6 +74,19 @@ export async function listAdminVouchers(client: Client, query: {
     total,
     summary,
   }
+}
+
+/**
+ * The signed-in customer's own personal codes, for their profile.
+ * Customers cannot read `vouchers` themselves, so this uses the service-role client
+ * and filters by the caller's profile id resolved on the server.
+ */
+export async function listOwnVouchers(profileId: number) {
+  const admin = getSupabaseAdminClient()
+  // Thank-you codes given before vouchers carried an owner are found through the customer's bookings.
+  const earnedIds = await listRewardVoucherIdsByCustomer(admin, profileId)
+  const rows = await listActiveVouchersByOwner(admin, profileId, earnedIds)
+  return { items: rows.map(row => toOwnedVoucher(row)) }
 }
 
 export async function saveAdminVoucher(event: H3Event, client: Client, input: VoucherInput, uuid?: string) {

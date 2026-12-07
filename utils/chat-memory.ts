@@ -1,4 +1,5 @@
 import {
+  asksForGuestName,
   extractEmailFromText,
   extractGuidedGivenName,
   extractPersonNameFromText,
@@ -10,7 +11,8 @@ import {
 } from './chat-booking'
 import type { ChatKit } from './chat-quote'
 import { calendarDateInZone, formatBookingDate } from './datetime'
-import { parseChatQuoteIntent } from './chat-quote'
+import { CHAT_QUOTE_MAX_DAYS, parseChatQuoteIntent } from './chat-quote'
+import { addCalendarDays } from './expense'
 
 export interface ChatMemory {
   productSlug: string | null
@@ -78,12 +80,17 @@ export function extractChatMemory(
   if (intent.endsOn) {
     memory.endsOn = intent.endsOn
   }
+  else if (intent.startsOn && intent.days) {
+    // "Friday for 2 days": keep the whole window, so a later short reply does not shrink it to one day.
+    memory.endsOn = addCalendarDays(intent.startsOn, Math.min(CHAT_QUOTE_MAX_DAYS, intent.days))
+  }
   if (intent.quantity > 1) {
     memory.quantity = intent.quantity
   }
 
   // Contact only from visitor turns (assistant examples must not become "their" email/name).
   // Booking ID / waiver may come from assistant replies.
+  let previousAssistant = ''
   for (const message of messages) {
     if (message.role === 'user') {
       const email = extractEmailFromText(message.content)
@@ -105,23 +112,28 @@ export function extractChatMemory(
         memory.firstName = null
         memory.lastName = null
       }
-      const name = extractPersonNameFromText(message.content)
+      // An unlabelled name only counts when it answers the name question or comes with contact details.
+      const answersName = asksForGuestName(previousAssistant)
+      const name = extractPersonNameFromText(message.content, { bare: answersName || Boolean(email || phone) })
       if (name) {
         memory.firstName = name.firstName
         memory.lastName = name.lastName
       }
       else if (memory.firstName && !memory.lastName) {
-        const lastOnly = extractGuidedGivenName(message.content)
+        const lastOnly = answersName ? extractGuidedGivenName(message.content) : null
         if (lastOnly) {
           memory.lastName = lastOnly
         }
       }
       else {
-        const given = extractGuidedGivenName(message.content)
+        const given = answersName ? extractGuidedGivenName(message.content) : null
         if (given && !memory.firstName) {
           memory.firstName = given
         }
       }
+    }
+    else {
+      previousAssistant = message.content
     }
     const code = extractRentalCodeFromText(message.content)
     if (code) {

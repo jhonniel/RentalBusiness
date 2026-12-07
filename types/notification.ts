@@ -1,3 +1,5 @@
+import type { VerifiedTier } from '~/utils/customer-badges'
+
 export interface PublicNotification {
   uuid: string
   type: string
@@ -21,6 +23,12 @@ export interface AdminCustomer {
   email: string | null
   walkIn?: boolean
   phone: string | null
+  /** Two or more real bookings. Shown on the avatar. */
+  returningClient: boolean
+  /** At least one booking the shop approved. Shown after the name. */
+  verifiedClient: boolean
+  /** Colour of the verified badge, from the customer's booking count. Null when not verified. */
+  verifiedTier: VerifiedTier | null
   rentalCount: number
   createdAt: string
   linkedCommissioner?: { uuid: string, firstName: string, lastName: string } | null

@@ -33,6 +33,9 @@ import {
   chatAdminShopConfirmReply,
   chatAdminShopCreatedReply,
   chatAskEmailReply,
+  chatBookHereActions,
+  isChatPriceReply,
+  isGuidedReviewPrompt,
   chatFacebookHandoffLine,
   chatGuidedAskDatesReply,
   chatGuidedAskEmailReply,
@@ -56,6 +59,7 @@ import {
   extractAdminShopBookContact,
   extractEmailFromText,
   extractGuidedChatBookContact,
+  asksForGuestName,
   extractGuidedGivenName,
   extractInvalidEmailAttempt,
   extractPersonNameFromText,
@@ -77,6 +81,19 @@ import {
   mergeChatMemoryIntoQuestion,
   type ChatMemory,
 } from '../../utils/chat-memory'
+import {
+  applyChatUnderstanding,
+  hasChatDateCue,
+  chatUnderstandingNameIn,
+  chatUnderstandingPrompt,
+  chatUnderstandingTranscript,
+  overlayChatUnderstanding,
+  parseChatUnderstanding,
+  reconcileChatUnderstanding,
+  shouldUnderstandChat,
+  type ChatUnderstanding,
+  type ChatUnderstandingKit,
+} from '../../utils/chat-understanding'
 import { DEFAULT_PICKUP_TIME } from '../../utils/rental-window'
 import { requireAdminClient } from '../utils/admin'
 import { createAdminRental } from './admin-rental.service'
@@ -168,8 +185,43 @@ async function requestChatCompletion(
   input: MaintenanceChatInput,
   prompt: string,
 ): Promise<string | null | 'model-unavailable' | 'rate-limited'> {
+  const content = await requestFreeAi(baseUrl, apiKey, model, {
+    messages: [
+      { role: 'system', content: prompt },
+      ...input.messages.map(message => ({
+        role: message.role,
+        content: message.content,
+      })),
+    ],
+    temperature: 0.15,
+    maxTokens: 550,
+    reasoningEffort: 'medium',
+    timeoutMs: 18_000,
+  })
+  if (content === 'model-unavailable' || content === 'rate-limited') {
+    return content
+  }
+  return content ? plainChatText(content) || null : null
+}
+
+interface FreeAiRequest {
+  messages: Array<{ role: string, content: string }>
+  temperature: number
+  maxTokens: number
+  reasoningEffort: 'low' | 'medium'
+  timeoutMs: number
+  /** Ask for a JSON object instead of prose. */
+  json?: boolean
+}
+
+async function requestFreeAi(
+  baseUrl: string,
+  apiKey: string,
+  model: string,
+  request: FreeAiRequest,
+): Promise<string | null | 'model-unavailable' | 'rate-limited'> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), 18_000)
+  const timer = setTimeout(() => controller.abort(), request.timeoutMs)
 
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
@@ -180,16 +232,11 @@ async function requestChatCompletion(
       },
       body: JSON.stringify({
         model,
-        temperature: 0.15,
-        max_tokens: 550,
-        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: 'medium' } : {}),
-        messages: [
-          { role: 'system', content: prompt },
-          ...input.messages.map(message => ({
-            role: message.role,
-            content: message.content,
-          })),
-        ],
+        temperature: request.temperature,
+        max_tokens: request.maxTokens,
+        ...(model.startsWith('openai/gpt-oss') ? { reasoning_effort: request.reasoningEffort } : {}),
+        ...(request.json ? { response_format: { type: 'json_object' } } : {}),
+        messages: request.messages,
       }),
       signal: controller.signal,
     })
@@ -208,8 +255,7 @@ async function requestChatCompletion(
     }
 
     const payload = await response.json() as ChatCompletionResponse
-    const content = plainChatText(payload.choices?.[0]?.message?.content ?? '')
-    return content || null
+    return payload.choices?.[0]?.message?.content?.trim() || null
   }
   catch {
     return null
@@ -217,6 +263,77 @@ async function requestChatCompletion(
   finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Asks the free AI what booking the visitor means (kit, dates, quantity, name) when the wording is
+ * loose or not in English. It never creates anything: every value is re-checked by
+ * `parseChatUnderstanding`, and the guided steps still price, preview, and wait for a confirmation.
+ */
+async function understandChatTurn(
+  input: MaintenanceChatInput,
+  context: {
+    today: string
+    lastMessage: string
+    userText: string
+    memory: ChatMemory | null
+    catalog: ChatKit[]
+    products: CatalogProduct[]
+    faqs: PublicFaq[]
+  },
+): Promise<ChatUnderstanding | null> {
+  const { apiKey, baseUrl, model } = groqConfig()
+  if (!isUsableSecret(apiKey)) {
+    return null
+  }
+  const lastAssistant = [...input.messages].reverse().find(message => message.role === 'assistant')?.content ?? ''
+  if (!shouldUnderstandChat(context.lastMessage, lastAssistant) || isFaqQuestion(context.lastMessage, context.faqs, context.catalog)) {
+    return null
+  }
+
+  const kits: ChatUnderstandingKit[] = context.catalog.map((kit) => {
+    const product = context.products.find(row => row.slug === kit.slug)
+    return {
+      ...kit,
+      comingSoon: Boolean(product?.comingSoon),
+      hint: [product?.category?.name, product?.shortDescription].filter(Boolean).join('; ') || null,
+    }
+  })
+  const request: FreeAiRequest = {
+    messages: [
+      { role: 'system', content: chatUnderstandingPrompt({ today: context.today, kits }) },
+      { role: 'user', content: chatUnderstandingTranscript(input.messages) },
+    ],
+    temperature: 0,
+    maxTokens: 700,
+    reasoningEffort: 'medium',
+    timeoutMs: 9_000,
+    json: true,
+  }
+
+  const models = [...new Set([model, FREE_CHAT_AI.model, ...FREE_CHAT_AI.fallbackModels])]
+  for (const candidate of models) {
+    const result = await requestFreeAi(baseUrl, apiKey, candidate, request)
+    if (result === 'model-unavailable' || result === 'rate-limited') {
+      continue
+    }
+    const parsed = result ? parseChatUnderstanding(result, { today: context.today, kits, userText: context.userText }) : null
+    return parsed
+      ? reconcileChatUnderstanding(parsed, {
+          lastMessage: context.lastMessage,
+          userText: context.userText,
+          memory: context.memory,
+          today: context.today,
+          catalog: context.catalog,
+        })
+      : null
+  }
+  return null
+}
+
+/** The built-in reading of the chat with the AI reading laid over it. */
+function readQuoteIntent(question: string, today: string, catalog: ChatKit[], understanding: ChatUnderstanding | null) {
+  return overlayChatUnderstanding(parseChatQuoteIntent(question, today, catalog), understanding)
 }
 
 function plainChatText(value: string) {
@@ -304,9 +421,10 @@ async function liveAvailabilityFacts(
   client: SupabaseClient<Database>,
   question: string,
   catalog: ChatKit[],
+  understanding: ChatUnderstanding | null = null,
 ) {
   const today = calendarDateInZone()
-  const intent = parseChatQuoteIntent(question, today, catalog)
+  const intent = readQuoteIntent(question, today, catalog, understanding)
   const slugs = intent.slugs.length
     ? intent.slugs
     : catalog.map(kit => kit.slug).slice(0, 8)
@@ -348,9 +466,10 @@ async function answerLiveQuote(
   catalog: ChatKit[],
   comingSoonSlugs: Set<string>,
   cta: 'button' | 'link' = 'button',
+  understanding: ChatUnderstanding | null = null,
 ): Promise<LiveQuoteAnswer | null> {
   const today = calendarDateInZone()
-  const intent = parseChatQuoteIntent(question, today, catalog)
+  const intent = readQuoteIntent(question, today, catalog, understanding)
   const hasDates = Boolean(intent.startsOn || intent.endsOn || intent.days)
   if (intent.action === 'none' || (!hasDates && /\bhow many\b/i.test(question))) {
     return null
@@ -463,10 +582,13 @@ async function answerLiveQuote(
     }
   }
 
+  // One kit, free on those dates: let the visitor finish the booking without leaving the chat.
+  const bookHere = replies.length === 1 && anyAvailable ? chatBookHereActions() : []
+
   return replies.length
     ? {
       reply: replies.join('\n\n'),
-      actions: actions.slice(0, 3),
+      actions: [...bookHere, ...actions].slice(0, 3),
       topic: anyAvailable ? 'quote-available' : 'quote-unavailable',
       productName: quotedName ?? firstName,
     } satisfies LiveQuoteAnswer
@@ -509,7 +631,16 @@ async function answerGuidedChatBookHandoff(
   memory: ChatMemory | null = null,
   userQuestion = question,
   guidedConversation = question,
+  options: {
+    /** AI reading of this turn, already reconciled with the built-in reader. */
+    understanding?: ChatUnderstanding | null
+    /** The assistant's previous message, to know whether the review was shown. */
+    lastAssistant?: string
+    /** A recent reply already gave the price for this kit and dates. */
+    priceShown?: boolean
+  } = {},
 ): Promise<LiveQuoteAnswer | null> {
+  const understanding = options.understanding ?? null
   // After a booking ID is already in this chat, waiver/next-step asks belong to the handoff path.
   const followUpOnly = parseChatBookingHandoffIntent(lastMessage, lastMessage)
   if (memory?.rentalCode && followUpOnly.kind === 'next_steps') {
@@ -538,9 +669,14 @@ async function answerGuidedChatBookHandoff(
   const nameChangePending = /\bchange (the |my |that |this )?name\b/i.test(userQuestion)
   // Only read names from the latest user turn / text after "change the name" (ignore assistant examples & memory kit lines).
   const nameAfterChange = sliceTextAfterLastChange(userQuestion, 'name')
-  const parsedName = extractPersonNameFromText(lastMessage)
+  // An unlabelled "Juan Dela Cruz" or "Jhan" is a name only when it answers the name question
+  // (or comes with an email or phone), so "the internet one" is never saved as a person.
+  const answersName = asksForGuestName(options.lastAssistant ?? '') || nameChangePending
+  const parsedName = extractPersonNameFromText(lastMessage, { bare: answersName || Boolean(lastEmail || lastPhone) })
     || (nameChangePending ? extractPersonNameFromText(nameAfterChange) : null)
-  const givenOnly = extractGuidedGivenName(lastMessage)
+    // "This is Maria Santos" and other wording the name pattern misses, when typed in this message.
+    || chatUnderstandingNameIn(understanding, lastMessage)
+  const givenOnly = answersName ? extractGuidedGivenName(lastMessage) : null
   const changeField = parseGuidedChangeRequest(lastMessage)
   const changingEmail = changeField === 'email' || wantsChangeGuidedEmail(lastMessage)
   const changingPhone = changeField === 'phone' || wantsChangeGuidedPhone(lastMessage)
@@ -632,10 +768,13 @@ async function answerGuidedChatBookHandoff(
   // Prefer remembered kit/dates when the short follow-up no longer repeats them.
   const today = calendarDateInZone()
   const bookableCatalog = catalog.filter(kit => !comingSoonSlugs.has(kit.slug))
-  const quoteIntent = parseChatQuoteIntent(question, today, bookableCatalog)
+  const quoteIntent = readQuoteIntent(question, today, bookableCatalog, understanding)
   const lastQuoteIntent = parseChatQuoteIntent(lastMessage, today, bookableCatalog)
+  const aiReadsThisTurn = understanding && understanding.intent !== 'other' ? understanding : null
   const lastHasKit = Boolean(lastQuoteIntent.slugs[0])
+    || Boolean(aiReadsThisTurn?.productSlug && aiReadsThisTurn.productSlug !== memory?.productSlug)
   const lastHasWhen = Boolean(lastQuoteIntent.startsOn || lastQuoteIntent.endsOn || lastQuoteIntent.days)
+    || Boolean((aiReadsThisTurn?.startsOn || aiReadsThisTurn?.days) && hasChatDateCue(lastMessage))
 
   let productSlug = quoteIntent.slugs[0] || memory?.productSlug || null
   if (changingKit && !lastHasKit) {
@@ -675,11 +814,20 @@ async function answerGuidedChatBookHandoff(
   }
   const missing = guidedChatBookMissing(slots)
   const slotsReady = missing === null
-  const forceActive = isGuidedChatBookMemoryContinue(lastMessage, memory, guidedConversation)
-  const intent = parseGuidedChatBookIntent(lastMessage, guidedConversation, slotsReady, { forceActive })
-  if (!intent.active) {
+  // The AI can start a booking from loose wording ("pa-reserve ko", "set that up for me"),
+  // but not once this chat already holds a saved Booking ID.
+  const aiWantsBook = understanding?.intent === 'book' && !memory?.rentalCode
+  const forceActive = aiWantsBook || isGuidedChatBookMemoryContinue(lastMessage, memory, guidedConversation)
+  const parsedIntent = parseGuidedChatBookIntent(lastMessage, guidedConversation, slotsReady, { forceActive })
+  if (!parsedIntent.active) {
     return null
   }
+  // Nothing is saved until the visitor has seen the review: a "yes" or "ok" inside a first
+  // message that happens to carry every detail shows the review instead of creating the booking.
+  const reviewShown = isGuidedReviewPrompt(options.lastAssistant ?? '')
+  const intent = parsedIntent.kind === 'create' && !reviewShown
+    ? { ...parsedIntent, kind: 'confirm' as const }
+    : parsedIntent
 
   const bookableNames = products.filter(product => !product.comingSoon).map(product => product.name)
 
@@ -784,7 +932,8 @@ async function answerGuidedChatBookHandoff(
       }
       // Already asked for email / they said book again → short prompt only (no availability loop).
       const alreadyAskedEmail = /\b(reply with your email|email address you want|if you want to proceed, reply with your email)\b/i.test(guidedConversation)
-      if (alreadyAskedEmail || /\bbook(ed)?\b/i.test(lastMessage)) {
+      // The price was just shown and this message changes neither kit nor dates → only ask for the email.
+      if ((alreadyAskedEmail || (options.priceShown && !lastHasKit)) && !lastHasWhen) {
         return {
           reply: chatGuidedAskEmailReply(),
           actions: [],
@@ -964,13 +1113,14 @@ async function answerAdminShopBookHandoff(
   catalog: ChatKit[],
   products: CatalogProduct[],
   comingSoonSlugs: Set<string>,
+  understanding: ChatUnderstanding | null = null,
 ): Promise<LiveQuoteAnswer | null> {
   if (!admin) {
     return null
   }
 
   const today = calendarDateInZone()
-  const quoteIntent = parseChatQuoteIntent(question, today, catalog)
+  const quoteIntent = readQuoteIntent(question, today, catalog, understanding)
   const productSlug = quoteIntent.slugs[0] || null
   const hasWhen = Boolean(quoteIntent.startsOn || quoteIntent.endsOn || quoteIntent.days)
   const range = productSlug && hasWhen
@@ -1151,6 +1301,7 @@ async function answerChatBookingHandoff(
   catalog: ChatKit[],
   comingSoonSlugs: Set<string>,
   memory: ChatMemory | null = null,
+  understanding: ChatUnderstanding | null = null,
 ): Promise<LiveQuoteAnswer | null> {
   const intent = parseChatBookingHandoffIntent(lastMessage, question)
   if (intent.kind === 'none') {
@@ -1159,7 +1310,7 @@ async function answerChatBookingHandoff(
 
   const auth = await tryChatUser(event)
   const today = calendarDateInZone()
-  const quoteIntent = parseChatQuoteIntent(question, today, catalog)
+  const quoteIntent = readQuoteIntent(question, today, catalog, understanding)
   const range = quoteIntent.action === 'quote'
     ? chatQuoteRange(quoteIntent, today)
     : null
@@ -1386,6 +1537,19 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     memory = extractChatMemory(input.messages, catalog)
     const userQuestion = chatQuestionContext(input.messages)
     const guidedConversation = chatGuidedConversationContext(input.messages)
+    const assistantReplies = input.messages.filter(message => message.role === 'assistant').map(message => message.content)
+    const understanding = await understandChatTurn(input, {
+      today: calendarDateInZone(),
+      lastMessage,
+      userText: userQuestion,
+      memory,
+      catalog,
+      products: knowledge?.products ?? [],
+      faqs: knowledge?.faqs ?? STARTER_FAQS,
+    }).catch(() => null)
+    if (understanding) {
+      memory = applyChatUnderstanding(memory, understanding, catalog)
+    }
     question = mergeChatMemoryIntoQuestion(question, memory, lastMessage)
     const comingSoonSlugs = new Set(knowledge?.products.filter(product => product.comingSoon).map(product => product.slug) ?? [])
     const adminAuth = status.enabled ? null : await tryChatAdmin(event)
@@ -1400,6 +1564,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         catalog,
         knowledge?.products ?? [],
         comingSoonSlugs,
+        understanding,
       )
       if (adminHandoff) {
         return withLinks({
@@ -1420,6 +1585,11 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         memory,
         userQuestion,
         guidedConversation,
+        {
+          understanding,
+          lastAssistant: assistantReplies.at(-1) ?? '',
+          priceShown: assistantReplies.slice(-2).some(isChatPriceReply),
+        },
       )
       if (guided) {
         return withLinks({
@@ -1436,6 +1606,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         catalog,
         comingSoonSlugs,
         memory,
+        understanding,
       )
       if (handoff) {
         return withLinks({
@@ -1448,7 +1619,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
 
     const quoted = isFaqQuestion(lastMessage, knowledge?.faqs ?? STARTER_FAQS, catalog)
       ? null
-      : await answerLiveQuote(client, question, catalog, comingSoonSlugs, linkMode ? 'link' : 'button')
+      : await answerLiveQuote(client, question, catalog, comingSoonSlugs, linkMode ? 'link' : 'button', understanding)
     if (quoted) {
       return withLinks({
         reply: quoted.reply,
@@ -1456,7 +1627,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         suggestions: followUps(quoted.topic, quoted.productName),
       })
     }
-    liveFacts = await liveAvailabilityFacts(client, question, catalog)
+    liveFacts = await liveAvailabilityFacts(client, question, catalog, understanding)
   }
   catch {
     // Availability lookup is optional; fall back to knowledge or free AI.

@@ -193,15 +193,6 @@ onBeforeUnmount(() => {
   enterWaiters.clear()
 })
 
-const AVATAR_TONES = [
-  'bg-[#12201a] text-white',
-  'bg-[#2f4a3d] text-white',
-  'bg-[#4a6b5a] text-white',
-  'bg-[#1d3a55] text-white',
-  'bg-[#5b4636] text-white',
-  'bg-[#3d4f6b] text-white',
-] as const
-
 function productLabel(item: PublicLandingFeedback) {
   if (!item.products.length) {
     return 'Rental'
@@ -210,23 +201,6 @@ function productLabel(item: PublicLandingFeedback) {
     return item.products[0]!
   }
   return `${item.products[0]} +${item.products.length - 1}`
-}
-
-function avatarInitials(name: string) {
-  const parts = name.replace(/\*/g, '').trim().split(/\s+/).filter(Boolean)
-  if (!parts.length) {
-    return 'C'
-  }
-  const letters = parts.slice(0, 2).map(part => part[0]?.toUpperCase() || '').join('')
-  return letters || 'C'
-}
-
-function avatarTone(uuid: string) {
-  let hash = 0
-  for (let i = 0; i < uuid.length; i += 1) {
-    hash = (hash + uuid.charCodeAt(i) * (i + 1)) % AVATAR_TONES.length
-  }
-  return AVATAR_TONES[hash] ?? AVATAR_TONES[0]
 }
 
 function seedNumber(text: string) {
@@ -305,17 +279,23 @@ function bubblePlacement(uuid: string) {
               <div class="feedback-bubble-shadow">
                 <article class="feedback-bubble-card feedback-bubble-card--scratch flex h-[10rem] w-full flex-col bg-[#eef0ef] px-4 py-3.5 text-left sm:h-[10.25rem] sm:px-5 sm:py-4">
                   <div class="flex shrink-0 items-start gap-3">
-                    <div
-                      class="flex size-10 shrink-0 items-center justify-center rounded-full text-xs font-semibold tracking-wide ring-2 ring-white/80"
-                      :class="avatarTone(item.uuid)"
-                      aria-hidden="true"
-                    >
-                      {{ avatarInitials(item.displayName) }}
-                    </div>
+                    <!-- Seeded from the customer's account so it is the same face as on their account. -->
+                    <AccountAvatar
+                      :uuid="item.customerUuid ?? item.uuid"
+                      :name="item.displayName"
+                      :returning-client="item.returningClient"
+                      size="md"
+                      class="ring-2 ring-white/80"
+                    />
                     <div class="min-w-0 flex-1">
                       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p class="truncate text-sm font-semibold tracking-wide text-[#12201a]">
-                          {{ item.displayName }}
+                        <p class="flex min-w-0 items-center gap-1 text-sm font-semibold tracking-wide text-[#12201a]">
+                          <span class="truncate">{{ item.displayName }}</span>
+                          <VerifiedBadge
+                            :verified="item.verifiedClient"
+                            :tier="item.verifiedTier"
+                            size="sm"
+                          />
                         </p>
                         <div
                           v-if="item.averageRating !== null"

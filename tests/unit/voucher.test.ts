@@ -3,7 +3,10 @@ import { applyVoucherSchema, voucherInputSchema } from '../../utils/voucher-vali
 import {
   generateVoucherCode,
   normalizeVoucherCode,
+  ownedVoucherSource,
+  ownedVoucherState,
   quoteVoucherDiscount,
+  toOwnedVoucher,
   toPublicRentalVoucher,
   voucherDisplayStatus,
   voucherIsRedeemable,
@@ -98,5 +101,54 @@ describe('rental voucher mapper', () => {
       discountAmount: 350,
     })
     expect(toPublicRentalVoucher([])).toBeNull()
+  })
+})
+
+describe('personal vouchers on the profile', () => {
+  const row = {
+    uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    code: 'JRY-THANKS',
+    name: 'Feedback · JRY-20261127-00063 (from JRY-TEMPLATE)',
+    discount_type: 'percent' as const,
+    discount_value: 10,
+    max_redemptions: 1,
+    redeemed_count: 0,
+    min_subtotal: 500,
+    starts_on: '2026-12-01',
+    ends_on: '2026-12-31',
+    status: 'active' as const,
+    first_time_only: false,
+    owner_profile_id: 41,
+    created_at: '2026-12-01T00:00:00.000Z',
+  }
+
+  it('shows the code and discount but never the internal name, owner id, or template code', () => {
+    const voucher = toOwnedVoucher(row, '2026-12-07')
+    expect(voucher).toEqual({
+      uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      code: 'JRY-THANKS',
+      label: '10% off your next rental',
+      minSubtotal: 500,
+      endsOn: '2026-12-31',
+      source: 'feedback',
+      state: 'available',
+      createdAt: '2026-12-01T00:00:00.000Z',
+    })
+    expect(JSON.stringify(voucher)).not.toContain('JRY-TEMPLATE')
+    expect(JSON.stringify(voucher)).not.toContain('41')
+  })
+
+  it('marks a code used once redeemed and expired after its last day', () => {
+    expect(ownedVoucherState(row, '2026-12-31')).toBe('available')
+    expect(ownedVoucherState(row, '2027-01-01')).toBe('expired')
+    expect(ownedVoucherState({ ...row, redeemed_count: 1 }, '2026-12-07')).toBe('used')
+    expect(ownedVoucherState({ ...row, redeemed_count: 1 }, '2027-01-01')).toBe('used')
+    expect(ownedVoucherState({ ...row, ends_on: null }, '2030-01-01')).toBe('available')
+  })
+
+  it('tells feedback thank-you codes from giveaway prizes', () => {
+    expect(ownedVoucherSource('Feedback · JRY-1 (from X)')).toBe('feedback')
+    expect(ownedVoucherSource('Giveaway · Follow and win')).toBe('giveaway')
+    expect(ownedVoucherSource('Welcome')).toBe('other')
   })
 })

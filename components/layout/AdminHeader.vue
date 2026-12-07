@@ -34,9 +34,18 @@ const { profile, logout } = useAuth()
     <div class="flex min-w-0 items-center gap-1.5 text-xs text-stone-500 sm:gap-3">
       <NuxtLink
         to="/admin/account"
-        class="hidden max-w-48 truncate hover:text-stone-800 sm:inline"
+        class="inline-flex min-w-0 max-w-56 items-center gap-2 rounded-full hover:text-stone-800"
       >
-        {{ profile?.email }}
+        <AccountAvatar
+          :uuid="profile?.uuid"
+          :email="profile?.email"
+          :first-name="profile?.firstName"
+          :last-name="profile?.lastName"
+          size="sm"
+        />
+        <span class="hidden max-w-40 truncate sm:inline">
+          {{ profile?.email }}
+        </span>
       </NuxtLink>
       <span class="hidden md:inline">Asia/Manila</span>
       <span class="rounded-full bg-stone-100 px-2 py-1">PHP</span>

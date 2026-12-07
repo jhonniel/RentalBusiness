@@ -1277,6 +1277,12 @@ function printQr() {
           </p>
         </section>
       </div>
+
+      <AdminPromoQrCodes
+        class="border-t border-stone-200 pt-6"
+        :social-links="items.filter(link => link.isActive)"
+        :social-button-color="pageButtonColor"
+      />
     </template>
 
     <AdminConfirmModal
@@ -1321,15 +1327,16 @@ function printQr() {
 
 <style>
 /* Only when this page’s QR card is present — never blank other pages (e.g. receipts). */
+/* While one promotion QR is printing (body.promo-qr-printing), its own sheet takes over instead. */
 @media print {
-  body:has(.social-qr-card) * {
+  body:has(.social-qr-card):not(.promo-qr-printing) * {
     visibility: hidden !important;
   }
-  body:has(.social-qr-card) .social-qr-card,
-  body:has(.social-qr-card) .social-qr-card * {
+  body:has(.social-qr-card):not(.promo-qr-printing) .social-qr-card,
+  body:has(.social-qr-card):not(.promo-qr-printing) .social-qr-card * {
     visibility: visible !important;
   }
-  body:has(.social-qr-card) .social-qr-card {
+  body:has(.social-qr-card):not(.promo-qr-printing) .social-qr-card {
     position: absolute;
     left: 50%;
     top: 20%;

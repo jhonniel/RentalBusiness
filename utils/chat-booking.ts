@@ -323,6 +323,12 @@ const NAME_STOP = new Set([
   'ok', 'okay', 'sure', 'yep', 'yeah', 'all', 'correct', 'good', 'right', 'confirm',
   'confirmed', 'change', 'something', 'details', 'proceed', 'agree', 'finish',
 ])
+/**
+ * Date wording is never a person's name ("a week from this Friday, 2 days").
+ * Month names and Filipino day names stay out: April, May, June, Domingo, and Sabado are real names.
+ */
+const NAME_DATE_WORD_RE = /\b(mon|tues|wednes|thurs|fri|satur|sun)day\b|\b(tues?|wed|thur?s?|fri|sat|week|weeks|weekend|day|days|night|nights|month|months|next|until|till|tonight|tmrw|bukas|ugma|karon|ngayon|hangtod|hanggang|semana|sunod|susunod)\b/i
+
 export function isAdminShopBookConversation(lastMessage: string, conversation = lastMessage) {
   return SHOP_BOOK_RE.test(lastMessage) || SHOP_BOOK_RE.test(conversation)
 }
@@ -340,7 +346,19 @@ export function extractPhoneFromText(text: string) {
   return phone
 }
 
-export function extractPersonNameFromText(text: string): { firstName: string, lastName: string } | null {
+/** The assistant's question that a bare "Juan Dela Cruz" or "Jhan" answers. */
+export function asksForGuestName(text: string) {
+  return /\b(first and last name|your last name)\b/i.test(text)
+}
+
+/**
+ * `bare: false` keeps only labelled names ("my name is …"), for replies that were not answering
+ * the name question — otherwise "the internet one" would be read as a person.
+ */
+export function extractPersonNameFromText(
+  text: string,
+  options: { bare?: boolean } = {},
+): { firstName: string, lastName: string } | null {
   // Confirm / change chips must never be scraped as a customer name ("yes, all correct" → all/correct).
   const trimmed = text.trim()
   if (
@@ -367,6 +385,10 @@ export function extractPersonNameFromText(text: string): { firstName: string, la
     }
   }
 
+  if (options.bare === false) {
+    return null
+  }
+
   // Bare "Juan Dela Cruz" reply when chat asked for a name (2–4 name tokens only).
   const loose = cleaned.replace(/[^a-zA-Z'.-\s]/g, ' ').replace(/\s+/g, ' ').trim()
   const looseParts = loose.split(/\s+/).filter(part => part && !NAME_STOP.has(part.toLowerCase()))
@@ -375,6 +397,8 @@ export function extractPersonNameFromText(text: string): { firstName: string, la
     && looseParts.length <= 4
     && looseParts.every(part => /^[A-Za-z][A-Za-z'.-]*$/.test(part))
     && !/\b(book|reserve|rent|tomorrow|today|starlink|drone)\b/i.test(loose)
+    && !NAME_DATE_WORD_RE.test(loose)
+    && !/\d/.test(cleaned)
   ) {
     return {
       firstName: looseParts[0]!,
@@ -391,7 +415,7 @@ export function extractGuidedGivenName(text: string): string | null {
   if (!/^[A-Za-z][A-Za-z'.-]{0,39}$/.test(trimmed)) {
     return null
   }
-  if (NAME_STOP.has(trimmed.toLowerCase())) {
+  if (NAME_STOP.has(trimmed.toLowerCase()) || NAME_DATE_WORD_RE.test(trimmed)) {
     return null
   }
   if (isGuidedChatBookConfirm(trimmed) || wantsChangeGuidedDetails(trimmed)) {
@@ -552,6 +576,22 @@ export type GuidedChangeField = 'kit' | 'dates' | 'email' | 'name' | 'phone' | '
 
 export const GUIDED_CONFIRM_MESSAGE = 'yes, all correct'
 export const GUIDED_CHANGE_MESSAGE = 'I want to change something'
+export const GUIDED_BOOK_HERE_MESSAGE = 'Book this for me'
+
+/** Shown under an available quote so the visitor can finish the booking inside the chat. */
+export function chatBookHereActions(): MaintenanceChatAction[] {
+  return [{ kind: 'reply', label: 'Book here in chat', to: GUIDED_BOOK_HERE_MESSAGE }]
+}
+
+/** The review the visitor must see before a booking is saved. */
+export function isGuidedReviewPrompt(text: string) {
+  return /please review your booking details/i.test(text)
+}
+
+/** A reply that already told the visitor the price for the kit and dates. */
+export function isChatPriceReply(text: string) {
+  return /\btotal to pay\b/i.test(text)
+}
 
 export function isGuidedChatBookConversation(lastMessage: string, conversation = lastMessage) {
   if (isAdminShopBookConversation(lastMessage, conversation)) {
@@ -578,7 +618,7 @@ export function isGuidedChatBookConversation(lastMessage: string, conversation =
   // Keep collecting after we already asked for email/name/phone/preview (short replies like "jhan").
   if (
     hasBookingContext
-    && /\b(first and last name|reply with your email|email address you want|11-digit mobile|what mobile number|please review your booking|sure — what|confirm details)\b/i.test(conversation)
+    && /\b(first and last name|reply with your email|email address you want|11-digit mobile|what mobile number|please review your booking|sure — what|confirm details|which kit would you like to book|which pickup and return dates)\b/i.test(conversation)
   ) {
     return true
   }

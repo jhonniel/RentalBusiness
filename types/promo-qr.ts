@@ -1,0 +1,93 @@
+import type { PublicSocialAdVoucher, PublicSocialLink } from './social-link'
+
+export type PromoQrTheme = 'clean' | 'bold' | 'night' | 'poster'
+export type PromoQrTextAlign = 'center' | 'left'
+export type PromoQrButtonShape = 'pill' | 'rounded' | 'square'
+
+/** One voucher in a random giveaway and its chance of being picked, in percent. */
+export interface PromoQrGiveawayEntry {
+  voucherUuid: string
+  chancePercent: number
+}
+
+/**
+ * Random voucher giveaway on the public page. It never names the vouchers:
+ * the visitor's voucher only comes from `/api/promo/[code]/giveaway`.
+ */
+export interface PublicPromoQrGiveaway {
+  /** Social Media buttons the visitor must open before a voucher is drawn. Empty: no rule. */
+  requiredLinks: PublicSocialLink[]
+}
+
+/** `GET` and `POST /api/promo/[code]/giveaway`. */
+export interface PromoQrGiveawayResult {
+  /** none: not drawn yet. drawn: `voucher` is this visitor's voucher. unavailable: nothing to give right now. */
+  status: 'none' | 'drawn' | 'unavailable'
+  voucher: PublicSocialAdVoucher | null
+  message?: string
+}
+
+/** What the public promotion page needs to draw itself. */
+export interface PublicPromoQr {
+  code: string
+  badge: string | null
+  headline: string
+  message: string | null
+  highlights: string[]
+  imageUrl: string | null
+  buttonLabel: string | null
+  buttonUrl: string | null
+  voucher: PublicSocialAdVoucher | null
+  /** Giveaway mode: the voucher code stays hidden until the visitor scratches the popup card. */
+  scratchVoucher: boolean
+  /** Random voucher giveaway. When set, `voucher` is null and the page asks the server for one. */
+  giveaway: PublicPromoQrGiveaway | null
+  theme: PromoQrTheme
+  accentColor: string
+  textAlign: PromoQrTextAlign
+  buttonShape: PromoQrButtonShape
+  /** Active Social Media buttons, only when the admin chose to show them. */
+  socialLinks: PublicSocialLink[]
+  socialButtonColor: string
+}
+
+export interface AdminPromoQrGiveawayVoucher extends PromoQrGiveawayEntry {
+  /** Null when the voucher no longer exists. */
+  code: string | null
+  name: string | null
+  /** For example "10% OFF". */
+  label: string | null
+  /** False when the voucher is disabled, expired, or used up: it is skipped in the draw. */
+  available: boolean
+}
+
+export interface AdminPromoQrGiveaway {
+  vouchers: AdminPromoQrGiveawayVoucher[]
+  requiredLinkUuids: string[]
+}
+
+export interface AdminPromoQr extends Omit<PublicPromoQr, 'socialLinks' | 'socialButtonColor' | 'giveaway'> {
+  uuid: string
+  giveaway: AdminPromoQrGiveaway | null
+  /** Admin-only label, never sent to the public page. */
+  name: string
+  pageUrl: string
+  showSocialLinks: boolean
+  isActive: boolean
+  disabledAt: string | null
+  createdAt: string | null
+  updatedAt: string | null
+}
+
+export interface AdminPromoQrListResponse {
+  items: AdminPromoQr[]
+  /** Active vouchers a promotion may use. Feedback vouchers and personal codes are left out. */
+  vouchers: PublicSocialAdVoucher[]
+  ready: boolean
+  /** False until the scratch-to-reveal SQL is applied; the giveaway switch stays off until then. */
+  scratchReady: boolean
+  /** False until the random giveaway SQL is applied. */
+  giveawayReady: boolean
+  /** Most promotion QR codes the shop can keep. */
+  limit: number
+}

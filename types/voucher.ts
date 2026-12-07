@@ -1,4 +1,5 @@
 import type { VoucherDiscountType, VoucherStatus } from '~/utils/constants'
+import type { OwnedVoucher } from '~/utils/voucher'
 
 export interface PublicVoucher {
   uuid: string
@@ -16,6 +17,13 @@ export interface PublicVoucher {
   /** When true, only customers with no prior booking history may use this code. */
   firstTimeOnly: boolean
   createdAt: string
+}
+
+export type { OwnedVoucher }
+
+/** `GET /api/auth/vouchers`: the signed-in customer's own personal codes. */
+export interface OwnedVoucherListResponse {
+  items: OwnedVoucher[]
 }
 
 export interface PublicRentalVoucher {

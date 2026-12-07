@@ -43,9 +43,31 @@ async function handleLogout() {
           Browse equipment
         </UButton>
         <AccountNotificationBell />
-        <span class="hidden max-w-40 truncate text-sm text-[#5c6a64] lg:inline">
-          {{ profile?.firstName || 'Account' }}
-        </span>
+        <NuxtLink
+          to="/profile"
+          class="hidden items-center gap-2 rounded-full pr-1 lg:inline-flex"
+          aria-label="Open profile"
+        >
+          <AccountAvatar
+            :uuid="profile?.uuid"
+            :email="profile?.email"
+            :first-name="profile?.firstName"
+            :last-name="profile?.lastName"
+            size="sm"
+          />
+          <span class="max-w-40 truncate text-sm text-[#5c6a64]">
+            {{ profile?.firstName || 'Account' }}
+          </span>
+          <VerifiedBadge :uuid="profile?.uuid" />
+        </NuxtLink>
+        <AccountAvatar
+          class="lg:hidden"
+          :uuid="profile?.uuid"
+          :email="profile?.email"
+          :first-name="profile?.firstName"
+          :last-name="profile?.lastName"
+          size="sm"
+        />
         <UButton
           color="neutral"
           variant="outline"

@@ -1,6 +1,7 @@
 import type { VoucherDiscountType, VoucherStatus } from './constants'
 import { calendarDateInZone } from './datetime'
 import { fromMinorUnits, toMinorUnits } from './currency'
+import { feedbackRewardLabel } from './feedback-reward'
 
 const VOUCHER_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 
@@ -19,6 +20,21 @@ export interface VoucherRow {
   first_time_only?: boolean
   owner_profile_id?: number | null
   created_at: string
+}
+
+export type OwnedVoucherSource = 'feedback' | 'giveaway' | 'other'
+export type OwnedVoucherState = 'available' | 'used' | 'expired'
+
+export interface OwnedVoucher {
+  uuid: string
+  code: string
+  /** For example "10% off your next rental". */
+  label: string
+  minSubtotal: number
+  endsOn: string | null
+  source: OwnedVoucherSource
+  state: OwnedVoucherState
+  createdAt: string
 }
 
 export interface VoucherRedemptionRow {
@@ -108,6 +124,41 @@ export function toPublicVoucher(row: VoucherRow) {
     status: row.status,
     displayStatus: voucherDisplayStatus(row),
     firstTimeOnly: Boolean(row.first_time_only),
+    createdAt: row.created_at,
+  }
+}
+
+/** Where a customer's personal code came from, read from the name the server gave it. */
+export function ownedVoucherSource(name: string): OwnedVoucherSource {
+  if (name.startsWith('Feedback ·')) {
+    return 'feedback'
+  }
+  return name.startsWith('Giveaway ·') ? 'giveaway' : 'other'
+}
+
+export function ownedVoucherState(
+  row: Pick<VoucherRow, 'max_redemptions' | 'redeemed_count' | 'ends_on'>,
+  today = calendarDateInZone(),
+): OwnedVoucherState {
+  if (row.max_redemptions !== null && row.redeemed_count >= row.max_redemptions) {
+    return 'used'
+  }
+  return row.ends_on && row.ends_on < today ? 'expired' : 'available'
+}
+
+/**
+ * A personal voucher as its owner sees it on their profile.
+ * The internal name is left out: it carries the booking code and the shop's template code.
+ */
+export function toOwnedVoucher(row: VoucherRow, today = calendarDateInZone()): OwnedVoucher {
+  return {
+    uuid: row.uuid,
+    code: row.code,
+    label: feedbackRewardLabel({ discountType: row.discount_type, discountValue: Number(row.discount_value) }),
+    minSubtotal: Number(row.min_subtotal),
+    endsOn: row.ends_on,
+    source: ownedVoucherSource(row.name),
+    state: ownedVoucherState(row, today),
     createdAt: row.created_at,
   }
 }

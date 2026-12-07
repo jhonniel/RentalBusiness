@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ScratchCard from '~/components/ScratchCard.vue'
 import FeedbackStarRating from '~/components/feedback/FeedbackStarRating.vue'
 import type { PublicFeedbackForm } from '~/types/feedback'
 import type { FeedbackRewardVoucher } from '~/utils/feedback-reward'
@@ -43,6 +44,32 @@ const { formatMoney } = useCurrency()
 const shownReward = computed(() => reward.value ?? form.value?.reward ?? null)
 const offer = computed(() => form.value?.rewardOffer ?? null)
 const commentForReward = computed(() => offer.value ? Math.max(0, offer.value.minCommentLength - comment.value.trim().length) : 0)
+
+const { canvas: confettiCanvas, celebrate } = useConfettiBurst()
+
+// The voucher code hides under a scratch-off foil. Only the fact that this visitor
+// already scratched it is remembered on the device, never the code itself.
+const rewardRevealed = ref(false)
+const scratchedKey = computed(() => `jry-feedback-scratched:${uuid.value}`)
+
+onMounted(() => {
+  try {
+    rewardRevealed.value = localStorage.getItem(scratchedKey.value) === '1'
+  }
+  catch {
+    // Storage is blocked: the visitor simply scratches again.
+  }
+})
+
+function onRewardScratched() {
+  void celebrate()
+  try {
+    localStorage.setItem(scratchedKey.value, '1')
+  }
+  catch {
+    // Not remembered, which only means scratching again on the next visit.
+  }
+}
 
 async function copyReward() {
   if (!shownReward.value) {
@@ -96,6 +123,7 @@ async function submit() {
     reward.value = result.reward
     done.value = true
     window.scrollTo({ top: 0, behavior: 'smooth' })
+    void celebrate()
   }
   catch (caught) {
     const status = typeof caught === 'object' && caught && 'statusCode' in caught
@@ -170,42 +198,62 @@ async function submit() {
           v-if="shownReward"
           class="mx-auto mt-8 w-full max-w-sm rounded-2xl border-2 border-dashed border-emerald-300 bg-emerald-50/60 p-4 sm:p-5"
         >
-          <p class="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800">
-            Your thank-you voucher
+          <p class="flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-800">
+            <UIcon
+              name="i-lucide-gift"
+              class="size-4"
+            />
+            {{ rewardRevealed ? 'Your thank-you voucher' : 'You earned a voucher!' }}
           </p>
           <p class="mt-1 text-sm text-emerald-900">
             {{ shownReward.label }}
           </p>
-          <div class="mt-3 flex min-w-0 items-center justify-center gap-2">
-            <span class="min-w-0 select-all break-all rounded-lg bg-white px-3 py-2 font-mono text-lg font-bold tracking-[0.12em] text-[#12201a] shadow-sm sm:px-4 sm:text-xl sm:tracking-[0.2em]">{{ shownReward.code }}</span>
+          <p
+            v-if="!rewardRevealed"
+            class="mt-3 text-sm font-medium text-emerald-900"
+          >
+            Scratch the gold strip with your finger or mouse to reveal your discount code.
+          </p>
+          <ScratchCard
+            v-model:revealed="rewardRevealed"
+            class="mt-3"
+            hint="Scratch here"
+            @scratched="onRewardScratched"
+          >
+            <div class="flex min-h-20 items-center justify-center rounded-xl bg-white px-3 py-4 shadow-sm">
+              <span class="min-w-0 select-all break-all font-mono text-xl font-bold tracking-[0.14em] text-[#12201a] sm:text-2xl sm:tracking-[0.2em]">{{ shownReward.code }}</span>
+            </div>
+          </ScratchCard>
+          <template v-if="rewardRevealed">
             <UButton
               color="neutral"
               variant="outline"
               icon="i-lucide-copy"
               size="lg"
-              class="size-11 shrink-0 justify-center"
-              aria-label="Copy voucher code"
+              class="mt-3 min-h-11 w-full justify-center rounded-full"
               @click="copyReward"
-            />
-          </div>
-          <p
-            v-if="shownReward.endsOn"
-            class="mt-3 text-sm font-medium text-emerald-900"
-          >
-            Valid until {{ formatBusinessDate(shownReward.endsOn) }}
-          </p>
-          <p class="mt-2 text-xs leading-5 text-emerald-900/80">
-            This code is only for you and works once. Sign in with the same account, start a new booking, then enter the code on your booking or Pay page before you pay.<template v-if="shownReward.minSubtotal > 0">
-              For rentals of {{ formatMoney(shownReward.minSubtotal) }} or more.
-            </template>
-          </p>
-          <p class="mt-4 flex items-start gap-2 rounded-xl bg-white/80 px-3 py-2.5 text-left text-xs font-medium leading-5 text-[#12201a]">
-            <UIcon
-              name="i-lucide-camera"
-              class="mt-0.5 size-4 shrink-0 text-emerald-700"
-            />
-            Save this code or take a screenshot of this screen so you can use it on your next rental.
-          </p>
+            >
+              Copy code
+            </UButton>
+            <p
+              v-if="shownReward.endsOn"
+              class="mt-3 text-sm font-medium text-emerald-900"
+            >
+              Valid until {{ formatBusinessDate(shownReward.endsOn) }}
+            </p>
+            <p class="mt-2 text-xs leading-5 text-emerald-900/80">
+              This code is only for you and works once. Sign in with the same account, start a new booking, then enter the code on your booking or Pay page before you pay.<template v-if="shownReward.minSubtotal > 0">
+                For rentals of {{ formatMoney(shownReward.minSubtotal) }} or more.
+              </template>
+            </p>
+            <p class="mt-4 flex items-start gap-2 rounded-xl bg-white/80 px-3 py-2.5 text-left text-xs font-medium leading-5 text-[#12201a]">
+              <UIcon
+                name="i-lucide-camera"
+                class="mt-0.5 size-4 shrink-0 text-emerald-700"
+              />
+              Take a screenshot of this screen to keep your code. It is also saved under Your vouchers on your Profile page when you sign in.
+            </p>
+          </template>
         </div>
         <UButton
           to="/products"
@@ -339,5 +387,14 @@ async function submit() {
         </form>
       </template>
     </main>
+    <ClientOnly>
+      <Teleport to="body">
+        <canvas
+          ref="confettiCanvas"
+          class="pointer-events-none fixed inset-0 z-[80] h-dvh w-full"
+          aria-hidden="true"
+        />
+      </Teleport>
+    </ClientOnly>
   </div>
 </template>

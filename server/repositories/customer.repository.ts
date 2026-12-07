@@ -15,7 +15,7 @@ export async function listCustomers(client: Client, filters: {
   const query = (activeOnly: boolean) => {
     let builder = client
       .from('profiles')
-      .select('uuid, user_id, first_name, last_name, phone, created_at, rental_requests!rental_requests_customer_id_fkey(count)', { count: 'exact' })
+      .select('id, uuid, user_id, first_name, last_name, phone, created_at, rental_requests!rental_requests_customer_id_fkey(count)', { count: 'exact' })
       .eq('role', 'customer')
       .order('created_at', { ascending: false })
       .range(filters.from, filters.to)

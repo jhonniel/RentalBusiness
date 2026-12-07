@@ -126,17 +126,34 @@ async function onSubmit() {
 
     <AdminBento>
       <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
-        <h3 class="text-sm font-medium text-stone-900">
-          Sign-in
-        </h3>
-        <dl class="mt-4 grid gap-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center">
-          <dt class="text-stone-500">
-            Email
-          </dt>
-          <dd class="min-w-0 break-all font-medium text-stone-900">
-            {{ profile?.email || '—' }}
-          </dd>
-        </dl>
+        <div class="flex items-start gap-4">
+          <AccountAvatar
+            :uuid="profile?.uuid"
+            :email="profile?.email"
+            :first-name="profile?.firstName"
+            :last-name="profile?.lastName"
+            size="lg"
+          />
+          <div class="min-w-0 flex-1">
+            <h3 class="text-sm font-medium text-stone-900">
+              Sign-in
+            </h3>
+            <dl class="mt-4 grid gap-1 text-sm sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center">
+              <dt class="text-stone-500">
+                Email
+              </dt>
+              <dd class="min-w-0 break-all font-medium text-stone-900">
+                {{ profile?.email || '—' }}
+              </dd>
+              <dt class="text-stone-500">
+                Name
+              </dt>
+              <dd class="min-w-0 font-medium text-stone-900">
+                {{ [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || '—' }}
+              </dd>
+            </dl>
+          </div>
+        </div>
       </section>
 
       <form

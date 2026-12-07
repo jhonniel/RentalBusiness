@@ -1,6 +1,6 @@
 export const APP_NAME = 'JRY Rentals'
 export const APP_TAGLINE = 'Premium gear for your next adventure.'
-export const APP_DESCRIPTION = 'Rent cameras, drones, and Starlink in Davao City. Book online with JRY Rentals.'
+export const APP_DESCRIPTION = 'Rent Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Check available dates and book online with JRY Rentals.'
 
 export const BUSINESS_TIMEZONE = 'Asia/Manila'
 export const BUSINESS_CURRENCY = 'PHP'
@@ -10,10 +10,11 @@ export const BUSINESS_PHONE = '+639695217476'
 /** Shop inbox for new booking alerts. */
 export const RENTAL_REQUEST_NOTIFY_EMAIL = BUSINESS_EMAIL
 export const BUSINESS_CITY = 'Davao City'
+export const BUSINESS_REGION = 'Davao del Sur'
 export const BUSINESS_COUNTRY = 'PH'
 export const BUSINESS_ADDRESS = 'Davao City, Philippines'
 export const RECEIPT_RECEIVED_BY = 'Jhonniel Ygay'
-/** Public marketing site — prefer over deploy hostnames like *.vercel.app on receipts. */
+/** The shop's main address. Search engines, shared links, and receipts use it instead of deploy hostnames like *.vercel.app. */
 export const WEBSITE_URL = 'https://jryrentals.online'
 export const FACEBOOK_URL = 'https://www.facebook.com/jryrentals/'
 export const FACEBOOK_MESSENGER_URL = 'https://www.facebook.com/jryrentals'
@@ -54,6 +55,8 @@ export const BOOKED_RENTAL_STATUSES = ['paid', 'approved', 'ready_for_pickup'] a
 export const OUT_RENTAL_STATUSES = ['active', 'overdue'] as const
 export const DONE_RENTAL_STATUSES = ['returned', 'completed'] as const
 export const CANCELLED_RENTAL_STATUSES = ['cancelled', 'rejected'] as const
+/** The shop approved the booking, or it has since moved on to hand-over, return, or done. */
+export const SHOP_APPROVED_RENTAL_STATUSES = ['approved', 'ready_for_pickup', ...OUT_RENTAL_STATUSES, ...DONE_RENTAL_STATUSES] as const
 
 export const ADMIN_RENTAL_GROUPS = ['upcoming', 'active', 'done', 'cancelled'] as const
 export type AdminRentalGroup = (typeof ADMIN_RENTAL_GROUPS)[number]

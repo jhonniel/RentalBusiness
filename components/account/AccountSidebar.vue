@@ -6,6 +6,7 @@ defineProps<{
 }>()
 
 const route = useRoute()
+const { profile } = useAuth()
 
 function isActive(to?: string) {
   if (!to) {
@@ -31,6 +32,28 @@ function isActive(to?: string) {
       class="flex-1 overflow-y-auto px-3 py-4"
       aria-label="Account"
     >
+      <NuxtLink
+        to="/profile"
+        class="mb-4 flex items-center gap-3 rounded-lg px-3 py-2.5 transition-colors hover:bg-[#f3f4f3]"
+      >
+        <AccountAvatar
+          :uuid="profile?.uuid"
+          :email="profile?.email"
+          :first-name="profile?.firstName"
+          :last-name="profile?.lastName"
+          size="md"
+        />
+        <span class="min-w-0">
+          <span class="flex items-center gap-1 text-sm font-medium text-[#12201a]">
+            <span class="truncate">{{ [profile?.firstName, profile?.lastName].filter(Boolean).join(' ') || 'Your profile' }}</span>
+            <VerifiedBadge :uuid="profile?.uuid" />
+          </span>
+          <span class="block truncate text-xs text-[#7a8781]">
+            {{ profile?.email || 'Account' }}
+          </span>
+        </span>
+      </NuxtLink>
+
       <p class="px-3 pb-2 text-xs font-medium tracking-wide text-[#7a8781] uppercase">
         Account
       </p>

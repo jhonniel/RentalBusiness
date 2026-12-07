@@ -356,27 +356,41 @@ async function saveGiveaway() {
               :key="win.uuid"
               class="flex flex-wrap items-start justify-between gap-3 py-3"
             >
-              <div class="min-w-0 space-y-0.5">
-                <p class="text-stone-800">
-                  {{ win.prizeName }}
-                  <span class="text-xs capitalize text-stone-500">· {{ win.status }}</span>
-                </p>
-                <p
+              <div class="flex min-w-0 items-start gap-3">
+                <AccountAvatar
                   v-if="win.winner"
-                  class="text-xs text-stone-600"
-                >
-                  <span class="font-medium text-stone-800">
-                    {{ [win.winner.firstName, win.winner.lastName].filter(Boolean).join(' ') || 'Customer' }}
-                  </span>
-                  <span v-if="win.winner.email"> · {{ win.winner.email }}</span>
-                  <span v-if="win.winner.phone"> · {{ win.winner.phone }}</span>
-                </p>
-                <p
-                  v-else
-                  class="text-xs text-stone-500"
-                >
-                  {{ win.status === 'pending' ? 'Waiting for account claim' : 'No account linked' }}
-                </p>
+                  :uuid="win.winner.uuid"
+                  :email="win.winner.email"
+                  :first-name="win.winner.firstName"
+                  :last-name="win.winner.lastName"
+                  size="sm"
+                />
+                <div class="min-w-0 space-y-0.5">
+                  <p class="text-stone-800">
+                    {{ win.prizeName }}
+                    <span class="text-xs capitalize text-stone-500">· {{ win.status }}</span>
+                  </p>
+                  <p
+                    v-if="win.winner"
+                    class="text-xs text-stone-600"
+                  >
+                    <span class="font-medium text-stone-800">
+                      {{ [win.winner.firstName, win.winner.lastName].filter(Boolean).join(' ') || 'Customer' }}
+                    </span>
+                    <VerifiedBadge
+                      :uuid="win.winner.uuid"
+                      size="sm"
+                    />
+                    <span v-if="win.winner.email"> · {{ win.winner.email }}</span>
+                    <span v-if="win.winner.phone"> · {{ win.winner.phone }}</span>
+                  </p>
+                  <p
+                    v-else
+                    class="text-xs text-stone-500"
+                  >
+                    {{ win.status === 'pending' ? 'Waiting for account claim' : 'No account linked' }}
+                  </p>
+                </div>
               </div>
               <span class="shrink-0 font-mono text-xs text-stone-500">
                 {{ win.prizeCode || 'pending claim' }}

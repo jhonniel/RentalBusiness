@@ -12,9 +12,11 @@ import {
 } from '~/utils/social-link'
 import {
   SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY,
+  SOCIAL_GIVEAWAY_SCRATCHED_STORAGE_KEY,
   SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY,
 } from '~/utils/social-giveaway'
 import { AUTH_NEXT_STORAGE_KEY } from '~/utils/auth'
+import ScratchCard from '~/components/ScratchCard.vue'
 
 definePageMeta({
   layout: 'blank',
@@ -54,6 +56,12 @@ const drawResult = ref<SocialGiveawayDrawResult | null>(null)
 const claimedPrize = ref<SocialGiveawayClaimResult | null>(null)
 const giveawayError = ref('')
 const alreadyAttempted = ref(false)
+
+// A win hides under a scratch-off foil: first the prize, then the code once it is claimed.
+const { canvas: confettiCanvas, celebrate } = useConfettiBurst()
+const prizeRevealed = ref(false)
+const wonPrize = computed(() => Boolean(claimedPrize.value) || drawResult.value?.outcome === 'win')
+const prizeLabel = computed(() => claimedPrize.value?.label || drawResult.value?.prizeLabel || '')
 
 const requiredOpened = computed(() => {
   const required = requiredLinkUuids.value
@@ -112,6 +120,21 @@ function clearClaimToken() {
     return
   }
   sessionStorage.removeItem(SOCIAL_GIVEAWAY_CLAIM_STORAGE_KEY)
+}
+
+function onPrizeScratched() {
+  void celebrate()
+  // Remembered for this tab so signing in to claim does not ask for a second scratch.
+  const token = drawResult.value?.claimToken || readClaimToken()
+  if (token) {
+    sessionStorage.setItem(SOCIAL_GIVEAWAY_SCRATCHED_STORAGE_KEY, token)
+  }
+}
+
+function restoreScratched(token: string) {
+  if (token && sessionStorage.getItem(SOCIAL_GIVEAWAY_SCRATCHED_STORAGE_KEY) === token) {
+    prizeRevealed.value = true
+  }
 }
 
 async function runDraw() {
@@ -201,6 +224,8 @@ useSiteMeta({
   title: data.value?.title || 'Links',
   description: data.value?.subtitle || 'Rent. Create. Explore.',
   path: `/links/${code.value}`,
+  // Reached from a QR or a shared link; it should not compete with the main pages in search results.
+  robots: 'noindex, follow',
 })
 
 watch(activeAds, (ads) => {
@@ -237,6 +262,7 @@ onMounted(async () => {
   startCarousel()
   ensureVisitorId()
   const token = readClaimToken()
+  restoreScratched(token)
   if (token && isAuthenticated.value) {
     await runClaim(token)
   }
@@ -432,70 +458,85 @@ function goToSlide(index: number) {
           <p class="font-medium">
             {{ drawResult.message }}
           </p>
-          <p
-            v-if="drawResult.prizeLabel && !claimedPrize"
-            class="mt-1 text-xs opacity-80"
-          >
-            Prize: {{ drawResult.prizeLabel }}
-          </p>
         </div>
 
         <div
-          v-if="drawResult?.outcome === 'win' && !claimedPrize"
-          class="mt-3 grid gap-2 sm:grid-cols-2"
-        >
-          <template v-if="isAuthenticated">
-            <button
-              type="button"
-              class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
-              :disabled="claiming"
-              @click="runClaim()"
-            >
-              {{ claiming ? 'Saving…' : 'Save voucher' }}
-            </button>
-          </template>
-          <template v-else>
-            <button
-              type="button"
-              class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
-              @click="goClaimAuth('/register')"
-            >
-              Create account to claim
-            </button>
-            <button
-              type="button"
-              class="inline-flex min-h-11 items-center justify-center rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800"
-              @click="goClaimAuth('/login')"
-            >
-              Sign in to claim
-            </button>
-          </template>
-        </div>
-
-        <div
-          v-if="claimedPrize"
+          v-if="wonPrize"
           class="mt-4 rounded-xl border border-dashed border-stone-300 bg-[#faf9f7] px-4 py-4 text-center"
         >
           <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-stone-400">
-            Your voucher
+            {{ prizeRevealed ? (claimedPrize ? 'Your voucher' : 'Your prize') : 'Scratch to see your prize' }}
           </p>
-          <p class="mt-2 break-all font-mono text-2xl font-bold tracking-[0.12em] text-[#12201a]">
-            {{ claimedPrize.code }}
-          </p>
-          <p class="mt-2 text-sm text-stone-500">
-            {{ claimedPrize.label }} · only on this account at checkout
-          </p>
-          <button
-            type="button"
-            class="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
-            @click="copyVoucher(claimedPrize.code)"
+          <ScratchCard
+            v-model:revealed="prizeRevealed"
+            class="mt-3"
+            hint="Scratch here"
+            @scratched="onPrizeScratched"
           >
-            <UIcon
-              :name="voucherCopied ? 'i-lucide-check' : 'i-lucide-copy'"
-              class="size-4"
-            />
-            {{ voucherCopied ? 'Copied' : 'Copy code' }}
-          </button>
+            <div class="flex min-h-24 flex-col items-center justify-center rounded-xl bg-white px-3 py-4">
+              <p
+                v-if="claimedPrize"
+                class="break-all font-mono text-2xl font-bold tracking-[0.12em] text-[#12201a]"
+              >
+                {{ claimedPrize.code }}
+              </p>
+              <p :class="claimedPrize ? 'mt-2 text-sm text-stone-500' : 'text-lg font-semibold text-[#12201a]'">
+                {{ prizeLabel || 'A JRY Rentals voucher' }}
+              </p>
+            </div>
+          </ScratchCard>
+
+          <template v-if="prizeRevealed">
+            <template v-if="claimedPrize">
+              <p class="mt-3 text-sm text-stone-500">
+                Works only on this account at checkout.
+              </p>
+              <button
+                type="button"
+                class="mt-3 inline-flex min-h-10 items-center justify-center gap-2 rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
+                @click="copyVoucher(claimedPrize.code)"
+              >
+                <UIcon
+                  :name="voucherCopied ? 'i-lucide-check' : 'i-lucide-copy'"
+                  class="size-4"
+                />
+                {{ voucherCopied ? 'Copied' : 'Copy code' }}
+              </button>
+              <p class="mt-3 text-xs leading-5 text-stone-500">
+                Take a screenshot to keep your code. It is also saved under Your vouchers on your Profile page.
+              </p>
+            </template>
+            <div
+              v-else
+              class="mt-3 grid gap-2 sm:grid-cols-2"
+            >
+              <button
+                v-if="isAuthenticated"
+                type="button"
+                class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white sm:col-span-2"
+                :disabled="claiming"
+                @click="runClaim()"
+              >
+                {{ claiming ? 'Saving…' : 'Save voucher' }}
+              </button>
+              <template v-else>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center justify-center rounded-full bg-[#12201a] px-4 text-sm font-medium text-white"
+                  @click="goClaimAuth('/register')"
+                >
+                  Create account to claim
+                </button>
+                <button
+                  type="button"
+                  class="inline-flex min-h-11 items-center justify-center rounded-full border border-stone-300 bg-white px-4 text-sm font-medium text-stone-800"
+                  @click="goClaimAuth('/login')"
+                >
+                  Sign in to claim
+                </button>
+              </template>
+            </div>
+          </template>
         </div>
       </section>
 
@@ -684,6 +725,15 @@ function goToSlide(index: number) {
         © {{ copyrightYear }} {{ APP_NAME }}. All rights reserved.
       </p>
     </div>
+    <ClientOnly>
+      <Teleport to="body">
+        <canvas
+          ref="confettiCanvas"
+          class="pointer-events-none fixed inset-0 z-[80] h-dvh w-full"
+          aria-hidden="true"
+        />
+      </Teleport>
+    </ClientOnly>
   </div>
 </template>
 

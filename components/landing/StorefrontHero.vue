@@ -32,7 +32,7 @@ const heroItems = [
           Premium Gear for Your Next Adventure
         </h1>
         <p class="mt-5 max-w-md text-base leading-7 text-[#4a5a54]">
-          Rent high-quality equipment for travel, events, content, and more. Simple. Secure. Hassle-free.
+          Rent high-quality equipment in Davao City for travel, events, content, and more. Simple. Secure. Hassle-free.
         </p>
         <UButton
           to="/products"

@@ -371,6 +371,11 @@ describe('chat booking handoff', () => {
       'Yes — Starlink Mini is available.\nDates: 8 Dec 2026\nRental: ₱2,000.00\nDeposit: ₱500.00',
     )).toBe(true)
     expect(extractGuidedGivenName('jhan')).toBe('jhan')
+    // Date wording is never a name; month and Filipino day names can be.
+    expect(extractGuidedGivenName('friday')).toBeNull()
+    expect(extractPersonNameFromText('a week from this friday, 2 days')).toBeNull()
+    expect(extractPersonNameFromText('next week saturday')).toBeNull()
+    expect(extractPersonNameFromText('April Domingo')).toEqual({ firstName: 'April', lastName: 'Domingo' })
     expect(extractPersonNameFromText('jhan')).toBeNull()
     expect(chatGuidedAskLastNameReply('jhan')).toContain('last name')
     expect(sliceTextAfterLastChange(

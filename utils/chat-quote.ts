@@ -107,8 +107,20 @@ export function chatKitPrompt(names: string[] = []) {
 const DATE_WORD_FIXES: Array<[RegExp, string]> = [
   [/\b(?:the\s+)?day\s+after\s+(?:tomorrow|tommorow|tomorow|tommorrow)\b|\bovermorrow\b|\bsamakalawa\b/g, 'overmorrow'],
   [/\b(?:tommorow|tommorrow|tomorow|tomorro|tomoro|tommoro|tmrw|tmr|tmw|2morrow|2moro|2mrw|bukas)\b/g, 'tomorrow'],
-  [/\b(?:tdy|todayy|ngayon)\b/g, 'today'],
+  [/\b(?:tdy|todayy|ngayon|ngayong araw|karon|karong adlawa)\b/g, 'today'],
+  [/\bugma\b/g, 'tomorrow'],
   [/\b(?:untill|untl|til)\b/g, 'until'],
+  // Tagalog and Bisaya: "hangtod sa Sabado", "sunod semana", "sunod nga Lunes".
+  [/\b(?:hangtod|hangtud|hantod|hanggang)(?:\s+(?:sa|sang|ng))?\b/g, 'until'],
+  [/\b(?:susunod|sunod|nxt)(?:\s+(?:na|nga))?\s+(?:linggo|semana|simana|week|wk)\b/g, 'next week'],
+  [/\b(?:susunod|sunod|nxt)(?:\s+(?:na|nga))?\b/g, 'next'],
+  [/\blunes\b/g, 'monday'],
+  [/\bmartes\b/g, 'tuesday'],
+  [/\b(?:miyerkules|miyerkoles|myerkules|mierkoles|merkules)\b/g, 'wednesday'],
+  [/\b(?:huwebes|hwebes|huybes)\b/g, 'thursday'],
+  [/\b(?:biyernes|byernes|biernes)\b/g, 'friday'],
+  [/\bsabado\b/g, 'saturday'],
+  [/\b(?:domingo|dominggo)\b/g, 'sunday'],
   [/\b(?:munday|mondy)\b/g, 'monday'],
   [/\b(?:tuseday|tusday|tuesdy)\b/g, 'tuesday'],
   [/\b(?:wednsday|wensday|wedensday|wednesdy)\b/g, 'wednesday'],
@@ -260,8 +272,10 @@ function monthNamesPattern() {
 function parseSingleDate(
   raw: string,
   today: string,
-  inherit?: { month?: number, year?: number },
+  inherit?: { month?: number, year?: number, floor?: string },
 ) {
+  // A weekday that ends a range is the first one after the start ("Friday to Monday").
+  const weekdayFloor = inherit?.floor && inherit.floor > today ? inherit.floor : today
   const token = raw.trim().toLowerCase()
   if (!token) {
     return null
@@ -299,12 +313,12 @@ function parseSingleDate(
     return addCalendarDays(today, 2)
   }
   if (token === 'weekend') {
-    return onOrAfterWeekday(today, 6)
+    return onOrAfterWeekday(weekdayFloor, 6)
   }
 
   for (const [name, weekday] of Object.entries(WEEKDAYS)) {
     if (name.length >= 3 && token === name) {
-      return onOrAfterWeekday(today, weekday)
+      return onOrAfterWeekday(weekdayFloor, weekday)
     }
   }
 
@@ -383,6 +397,7 @@ function parseFromToRange(query: string, today: string) {
   const endsOn = parseSingleDate(spanned[2], today, {
     month: Number(startsOn.slice(5, 7)),
     year: Number(startsOn.slice(0, 4)),
+    floor: addCalendarDays(startsOn, 1),
   })
   if (!endsOn) {
     return null
@@ -399,7 +414,8 @@ function parseDays(query: string) {
     return 2
   }
 
-  const dayMatch = query.match(/\b(\d{1,2})\s*-?\s*days?\b/)
+  // "3 days", "3 araw", "3 ka adlaw"
+  const dayMatch = query.match(/\b(\d{1,2})\s*-?\s*(?:ka\s+)?(?:days?|araw|adlaw)\b/)
   if (dayMatch) {
     return Number(dayMatch[1])
   }
@@ -454,7 +470,71 @@ function parseQuantity(query: string, keywords: string[] = []) {
   return null
 }
 
-function parseWhen(query: string, today: string) {
+function weekdayNamesPattern() {
+  return Object.keys(WEEKDAYS)
+    .filter(name => name.length >= 3)
+    .sort((left, right) => right.length - left.length)
+    .join('|')
+}
+
+function dayOfMonthOnOrAfter(floor: string, day: number) {
+  const year = Number(floor.slice(0, 4))
+  const month = Number(floor.slice(5, 7))
+  const sameMonth = isoDate(year, month, day)
+  if (sameMonth && sameMonth >= floor) {
+    return sameMonth
+  }
+  return month === 12 ? isoDate(year + 1, 1, day) : isoDate(year, month + 1, day)
+}
+
+/**
+ * Turns week-relative wording into exact dates before the other readers run:
+ * "next week Monday to Wednesday", "next Friday", "next weekend", and "the 15th to the 18th".
+ * Weeks run Monday to Sunday; "next" always means the week after this one.
+ */
+function resolveRelativeDates(query: string, today: string) {
+  const weekdays = weekdayNamesPattern()
+  const nextMonday = addCalendarDays(today, 7 - ((utcWeekday(today) + 6) % 7))
+  const inNextWeek = (weekday: number) => addCalendarDays(nextMonday, (weekday + 6) % 7)
+  let text = query
+
+  if (/\bnext week\b/.test(text)) {
+    const namesDay = new RegExp(`\\b(?:${weekdays}|weekend)\\b`).test(text)
+    text = text
+      .replace(/\bweekend\b/g, `${inNextWeek(6)} for 2 days`)
+      .replace(new RegExp(`\\b(${weekdays})\\b`, 'g'), (_whole, name: string) => inNextWeek(WEEKDAYS[name]!))
+      // No day named: the week starts on its Monday.
+      .replace(/\bnext week\b/g, namesDay ? ' ' : nextMonday)
+  }
+  text = text
+    // "a week from Friday" / "a week from this Friday": seven days after the coming one.
+    .replace(new RegExp(`\\b(?:a|one|1) week (?:from|after) (?:this |next )?(${weekdays})\\b`, 'g'), (_whole, name: string) => addCalendarDays(onOrAfterWeekday(today, WEEKDAYS[name]!), 7))
+    .replace(/\bnext weekend\b/g, `${inNextWeek(6)} for 2 days`)
+    .replace(new RegExp(`\\bnext (${weekdays})\\b`, 'g'), (_whole, name: string) => inNextWeek(WEEKDAYS[name]!))
+
+  // "from the 15th to the 18th": no month on the line, so this month (or the next once that day has passed).
+  const months = monthNamesPattern()
+  const namesMonth = new RegExp(`\\b(?:${months})\\s+\\d|\\d(?:st|nd|rd|th)?\\s+(?:${months})\\b`).test(text)
+  if (!namesMonth) {
+    let floor = today
+    text = text.replace(
+      /\b(on|from|to|until|till|through|starting|by|this|the)\s+(?:the\s+)?(\d{1,2})(?:st|nd|rd|th)\b(?!\s+(?:time|booking|rental|unit|kit|one|day|person|floor))/g,
+      (whole, lead: string, day: string) => {
+        const date = dayOfMonthOnOrAfter(floor, Number(day))
+        if (!date) {
+          return whole
+        }
+        floor = date
+        return `${lead === 'the' || lead === 'this' ? '' : `${lead} `}${date}`
+      },
+    )
+  }
+
+  return text.replace(/\s+/g, ' ').trim()
+}
+
+function parseWhen(rawQuery: string, today: string) {
+  const query = resolveRelativeDates(rawQuery, today)
   const range = parseFromToRange(query, today) || parseUntilOnly(query, today)
   const dates = [...new Set([
     ...parseIsoDates(query),
@@ -480,6 +560,16 @@ function latestWhen(lines: string[], today: string) {
         .map(line => parseWhen(line, today))
         .find(item => item.startsOn && !item.endsOn)
       return { ...when, startsOn: earlier?.startsOn ?? null }
+    }
+    if (when.startsOn && !when.endsOn && !when.days) {
+      // A remembered pickup date repeated on its own line keeps the length given with it earlier
+      // ("next Friday for 3 days" followed by the same Friday as a bare date).
+      const fuller = lines.slice(0, index).reverse()
+        .map(line => parseWhen(line, today))
+        .find(item => item.startsOn === when.startsOn && (item.endsOn || item.days))
+      if (fuller) {
+        return fuller
+      }
     }
     return when
   }
@@ -564,7 +654,7 @@ export function chatGuidedConversationContext(messages: Array<{ role: string, co
   const guidedPrompts = recent
     .filter(message => message.role === 'assistant')
     .map(message => message.content)
-    .filter(content => /\b(first and last name|reply with your email|email address you want|11-digit mobile|what mobile number|please review your booking|sure — what|confirm details|booking details)\b/i.test(content))
+    .filter(content => /\b(first and last name|reply with your email|email address you want|11-digit mobile|what mobile number|please review your booking|sure — what|confirm details|booking details|which kit would you like to book|which pickup and return dates)\b/i.test(content))
     .map(content => content.slice(0, 240))
     .join('\n')
   return [userText, guidedPrompts].filter(Boolean).join('\n')

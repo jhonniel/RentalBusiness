@@ -238,17 +238,26 @@ async function promote(customer: AdminCustomer) {
             :key="user.uuid"
             class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
           >
-            <div class="min-w-0">
-              <p class="font-medium text-stone-900">
-                {{ displayName(user) }}
-                <span
-                  v-if="user.uuid === profile?.uuid"
-                  class="ml-2 text-xs font-normal text-stone-500"
-                >You</span>
-              </p>
-              <p class="text-sm break-words text-stone-500">
-                {{ user.email || 'No account email' }} · joined {{ formatBusinessDate(user.createdAt) }}
-              </p>
+            <div class="flex min-w-0 items-center gap-3">
+              <AccountAvatar
+                :uuid="user.uuid"
+                :email="user.email"
+                :first-name="user.firstName"
+                :last-name="user.lastName"
+                size="sm"
+              />
+              <div class="min-w-0">
+                <p class="font-medium text-stone-900">
+                  {{ displayName(user) }}
+                  <span
+                    v-if="user.uuid === profile?.uuid"
+                    class="ml-2 text-xs font-normal text-stone-500"
+                  >You</span>
+                </p>
+                <p class="text-sm break-words text-stone-500">
+                  {{ user.email || 'No account email' }} · joined {{ formatBusinessDate(user.createdAt) }}
+                </p>
+              </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2">
               <p class="text-sm text-stone-600">
@@ -290,13 +299,23 @@ async function promote(customer: AdminCustomer) {
             :key="user.uuid"
             class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
           >
-            <div class="min-w-0">
-              <p class="font-medium text-stone-900">
-                {{ displayName(user) }}
-              </p>
-              <p class="text-sm break-words text-stone-500">
-                {{ user.email || 'No account email' }} · joined {{ formatBusinessDate(user.createdAt) }}
-              </p>
+            <div class="flex min-w-0 items-center gap-3">
+              <AccountAvatar
+                :uuid="user.uuid"
+                :email="user.email"
+                :first-name="user.firstName"
+                :last-name="user.lastName"
+                commissioner
+                size="sm"
+              />
+              <div class="min-w-0">
+                <p class="font-medium text-stone-900">
+                  {{ displayName(user) }}
+                </p>
+                <p class="text-sm break-words text-stone-500">
+                  {{ user.email || 'No account email' }} · joined {{ formatBusinessDate(user.createdAt) }}
+                </p>
+              </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2">
               <p class="text-sm text-stone-600">
@@ -374,10 +393,24 @@ async function promote(customer: AdminCustomer) {
             class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
           >
             <div class="min-w-0">
-              <p class="font-medium text-stone-900">
-                {{ displayName(customer) }}
-              </p>
-              <p class="text-sm break-words text-stone-500">
+              <div class="flex items-center gap-3">
+                <AccountAvatar
+                  :uuid="customer.uuid"
+                  :email="customer.email"
+                  :first-name="customer.firstName"
+                  :last-name="customer.lastName"
+                  :returning-client="customer.returningClient"
+                  size="sm"
+                />
+                <p class="font-medium text-stone-900">
+                  {{ displayName(customer) }}
+                  <VerifiedBadge
+                    :verified="customer.verifiedClient"
+                    :tier="customer.verifiedTier"
+                  />
+                </p>
+              </div>
+              <p class="mt-1 text-sm break-words text-stone-500 sm:pl-[2.75rem]">
                 {{ customer.walkIn ? 'Walk-in, no email given' : (customer.email || 'No account email') }}
                 · {{ customer.phone || 'No phone' }}
                 · joined {{ formatBusinessDate(customer.createdAt) }}

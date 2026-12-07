@@ -1,7 +1,7 @@
-import { robotsTxt } from '../../utils/seo'
+import { canonicalOrigin, robotsTxt } from '../../utils/seo'
 
 export default defineEventHandler((event) => {
-  const origin = String(useRuntimeConfig().public.siteUrl || 'http://localhost:3000')
+  const origin = canonicalOrigin(String(useRuntimeConfig().public.siteUrl || ''))
   setHeader(event, 'content-type', 'text/plain; charset=utf-8')
   return robotsTxt(origin)
 })

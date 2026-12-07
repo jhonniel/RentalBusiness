@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CatalogProduct } from '~/types/catalog'
 import { visibleCatalogPrices } from '~/utils/price-visibility'
-import { breadcrumbJsonLd, productJsonLd } from '~/utils/seo'
+import { breadcrumbJsonLd, productJsonLd, productMetaDescription, rentalPageTitle } from '~/utils/seo'
 
 const route = useRoute()
 const identifier = computed(() => String(route.params.id))
@@ -20,16 +20,15 @@ if (error.value?.statusCode === 404) {
 }
 
 useSiteMeta(() => ({
-  title: product.value?.name || 'Equipment',
-  description: product.value?.shortDescription || product.value?.description,
+  title: rentalPageTitle(product.value?.name),
+  description: product.value ? productMetaDescription(product.value) : undefined,
   path: `/products/${product.value?.slug || identifier.value}`,
   image: product.value?.images[0]?.url,
   imageAlt: product.value?.images[0]?.alt || product.value?.name,
   ogType: 'product',
 }))
 
-const config = useRuntimeConfig()
-const origin = String(config.public.siteUrl || 'http://localhost:3000')
+const origin = useSiteOrigin()
 useHead({
   script: product.value
     ? [

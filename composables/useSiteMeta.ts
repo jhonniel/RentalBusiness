@@ -1,5 +1,10 @@
 import { APP_DESCRIPTION, APP_NAME } from '~/utils/constants'
-import { defaultOgImage, siteCanonical, siteRobots } from '~/utils/seo'
+import { canonicalOrigin, defaultOgImage, siteCanonical, siteRobots } from '~/utils/seo'
+
+/** The site address for canonical links, sharing tags, and search data: always the main domain on the live site. */
+export function useSiteOrigin() {
+  return canonicalOrigin(String(useRuntimeConfig().public.siteUrl || ''))
+}
 
 interface SiteMetaOptions {
   title?: string
@@ -14,8 +19,7 @@ interface SiteMetaOptions {
 }
 
 export function useSiteMeta(options: SiteMetaOptions | (() => SiteMetaOptions) = {}) {
-  const config = useRuntimeConfig()
-  const origin = String(config.public.siteUrl || 'http://localhost:3000')
+  const origin = useSiteOrigin()
   const resolved = computed(() => typeof options === 'function' ? options() : options)
   const ogType = resolved.value.ogType ?? 'website'
 

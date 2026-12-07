@@ -80,14 +80,20 @@ function submitSearch() {
         </UPopover>
 
         <template v-if="isAuthenticated">
-          <UButton
+          <NuxtLink
             :to="homePath"
-            color="neutral"
-            variant="outline"
-            class="rounded-full"
+            class="inline-flex items-center gap-2 rounded-full border border-[#12201a]/15 py-1 pr-3 pl-1 text-sm text-[#12201a] hover:bg-[#f3f5f4]"
           >
-            {{ profile?.firstName || 'Account' }}
-          </UButton>
+            <AccountAvatar
+              :uuid="profile?.uuid"
+              :email="profile?.email"
+              :first-name="profile?.firstName"
+              :last-name="profile?.lastName"
+              size="sm"
+            />
+            <span class="max-w-28 truncate">{{ profile?.firstName || 'Account' }}</span>
+            <VerifiedBadge :uuid="profile?.uuid" />
+          </NuxtLink>
           <UButton
             color="neutral"
             class="rounded-full"
@@ -160,10 +166,20 @@ function submitSearch() {
           <template v-if="isAuthenticated">
             <NuxtLink
               :to="homePath"
-              class="text-base text-[#12201a]"
+              class="flex items-center gap-3 text-base text-[#12201a]"
               @click="mobileOpen = false"
             >
-              Account
+              <AccountAvatar
+                :uuid="profile?.uuid"
+                :email="profile?.email"
+                :first-name="profile?.firstName"
+                :last-name="profile?.lastName"
+                size="sm"
+              />
+              <span class="inline-flex items-center gap-1.5">
+                {{ profile?.firstName || 'Account' }}
+                <VerifiedBadge :uuid="profile?.uuid" />
+              </span>
             </NuxtLink>
             <UButton
               color="neutral"

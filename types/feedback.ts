@@ -1,3 +1,4 @@
+import type { VerifiedTier } from '~/utils/customer-badges'
 import type { FeedbackQuestion } from '~/utils/feedback'
 import type { FeedbackRewardOffer, FeedbackRewardVoucher } from '~/utils/feedback-reward'
 
@@ -50,7 +51,15 @@ export interface AdminFeedbackListItem {
 
 export interface PublicLandingFeedback {
   uuid: string
+  /** Public uuid of the customer's account, so the avatar matches the one on their account. */
+  customerUuid: string | null
   displayName: string
+  /** Two or more real bookings. Shown on the avatar. */
+  returningClient: boolean
+  /** At least one booking the shop approved. Shown after the name. */
+  verifiedClient: boolean
+  /** Colour of the verified badge, from the customer's booking count. Null when not verified. */
+  verifiedTier: VerifiedTier | null
   averageRating: number | null
   comment: string | null
   products: string[]

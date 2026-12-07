@@ -4,6 +4,7 @@ import type { Database } from '../../types/database.types'
 import type { AdminRentalQuoteQuery, CreateRentalInput, RentalQuoteQuery, RescheduleOwnRentalInput } from '../../utils/rental-validation'
 import type { PublicRental, RentalQuote, RentalReschedulePreview } from '../../types/rental'
 import { isBookableProductStatus } from '../../utils/constants'
+import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import { evaluateAvailability } from '../../utils/availability'
 import { isPastBusinessDate } from '../../utils/datetime'
 import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
@@ -26,6 +27,7 @@ import {
   insertRentalItem,
   insertRentalRequest,
   insertRentalStatusHistory,
+  listBookingStatusesByCustomerIds,
   listRentals,
   updateRentalDraft,
   updateRentalItemByRentalId,
@@ -319,6 +321,12 @@ export async function listOwnRentals(client: Client, query: { status?: import('.
     pageSize: query.pageSize,
     total,
   }
+}
+
+/** Badges shown beside a customer: Returning Client on the avatar, verified after the name. */
+export async function getCustomerBadgeStatus(customerId: number) {
+  const statuses = await listBookingStatusesByCustomerIds(getSupabaseAdminClient(), [customerId])
+  return customerBadgesFromStatuses(statuses.get(customerId))
 }
 
 export async function getOwnRental(client: Client, identifier: string) {

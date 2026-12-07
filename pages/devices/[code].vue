@@ -101,6 +101,8 @@ useSiteMeta({
     ? `${preview.value.productName} · enter your booking code to unlock`
     : 'Registered device details',
   path: `/devices/${code.value}`,
+  // Reached from the QR on a device; it is for the renter, not for search results.
+  robots: 'noindex, follow',
 })
 
 async function unlockWithCode(entered: string) {

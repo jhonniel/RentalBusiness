@@ -3,6 +3,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
 import type { AdminFeedbackList, AdminFeedbackListItem, AdminRentalFeedback, FeedbackRewardSettingsResponse, PublicFeedbackForm, PublicLandingFeedback, PublicLandingFeedbackList, SentFeedbackLink } from '../../types/feedback'
 import { maskPersonName } from '../../utils/person'
+import type { RentalStatus } from '../../utils/constants'
+import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import type { AdminFeedbackListQuery, SendFeedbackLinkInput, SubmitFeedbackInput } from '../../utils/feedback-validation'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { feedbackRequestEmail, feedbackRewardEmail, rentalThankYouEmail } from '../../utils/email-templates'
@@ -52,7 +54,7 @@ import {
   type RewardVoucherRow,
   type FeedbackRequestRow,
 } from '../repositories/feedback.repository'
-import { findRentalIdentity, findRentalIdentityById } from '../repositories/rental.repository'
+import { findRentalIdentity, findRentalIdentityById, listBookingStatusesByCustomerIds } from '../repositories/rental.repository'
 import { findProfileById } from '../repositories/profile.repository'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -312,12 +314,23 @@ export async function listPublicLandingFeedback(client: Client): Promise<PublicL
   }
 
   const rentals = await listRentalSummariesByIds(client, rows.map(row => row.rental_id))
+  const customerIds = [...rentals.values()].flatMap(rental => rental.customerId === null ? [] : [rental.customerId])
+  // Badges are a nice-to-have here: the showcase still loads without them.
+  const bookingStatuses = await listBookingStatusesByCustomerIds(client, customerIds)
+    .catch(() => new Map<number, RentalStatus[]>())
   const items: PublicLandingFeedback[] = rows.map((row) => {
     const rental = rentals.get(row.rental_id)
     const products = [...new Set(row.questions.map(question => question.product).filter((name): name is string => Boolean(name)))]
+    const badges = customerBadgesFromStatuses(
+      rental?.customerId == null ? [] : bookingStatuses.get(rental.customerId),
+    )
     return {
       uuid: row.uuid,
+      customerUuid: rental?.customerUuid ?? null,
       displayName: maskPersonName(rental?.customerName || 'Customer'),
+      returningClient: badges.returningClient,
+      verifiedClient: badges.verifiedClient,
+      verifiedTier: badges.verifiedTier,
       averageRating: row.average_rating === null ? null : Number(row.average_rating),
       comment: row.comment?.trim() || null,
       products,

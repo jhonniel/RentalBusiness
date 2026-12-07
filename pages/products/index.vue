@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CatalogListResponse, PublicCategory } from '~/types/catalog'
-import { catalogIndexState, collectionJsonLd } from '~/utils/seo'
+import { CATALOG_DESCRIPTION, catalogIndexState, collectionJsonLd, rentalPageTitle } from '~/utils/seo'
 
 const route = useRoute()
 const router = useRouter()
@@ -30,16 +30,15 @@ const indexState = computed(() => catalogIndexState({
 }))
 
 useSiteMeta(() => ({
-  title: categoryName.value ? `${categoryName.value} rentals` : 'Equipment',
+  title: rentalPageTitle(categoryName.value),
   description: categoryName.value
-    ? `Rent ${categoryName.value.toLowerCase()} in Davao City from JRY Rentals.`
-    : 'Browse cameras, drones, Starlink, and production equipment for rent in Davao City.',
+    ? `Rent ${categoryName.value.toLowerCase()} in Davao City from JRY Rentals. See daily rates, check available dates, and book online.`
+    : CATALOG_DESCRIPTION,
   path: indexState.value.path,
   robots: indexState.value.robots,
 }))
 
-const config = useRuntimeConfig()
-const origin = String(config.public.siteUrl || 'http://localhost:3000')
+const origin = useSiteOrigin()
 useHead(() => ({
   script: indexState.value.indexable && data.value?.items.length
     ? [{

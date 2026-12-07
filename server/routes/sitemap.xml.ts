@@ -1,10 +1,10 @@
 import { listCategories } from '../repositories/category.repository'
 import { listSitemapProducts } from '../repositories/product.repository'
 import { getPublicSupabaseClient, isSupabaseConfigured } from '../utils/supabase'
-import { publicSitemapPaths, renderSitemap, siteCanonical } from '../../utils/seo'
+import { canonicalOrigin, publicSitemapPaths, renderSitemap, siteCanonical } from '../../utils/seo'
 
 export default defineEventHandler(async (event) => {
-  const origin = String(useRuntimeConfig().public.siteUrl || 'http://localhost:3000')
+  const origin = canonicalOrigin(String(useRuntimeConfig().public.siteUrl || ''))
   const urls: Array<{ loc: string, lastmod?: string | null }> = publicSitemapPaths().map(path => ({ loc: siteCanonical(origin, path) }))
 
   if (isSupabaseConfigured()) {

@@ -3,6 +3,7 @@ import { fieldErrors, updateProfileSchema } from '~/utils/auth-validation'
 import { CURRENT_PRIVACY_POLICY_VERSION } from '~/utils/privacy-policy'
 import { CURRENT_TERMS_VERSION } from '~/utils/terms'
 import { formatBusinessDateTime } from '~/utils/datetime'
+import type { OwnedVoucher, OwnedVoucherListResponse } from '~/types/voucher'
 
 definePageMeta({
   layout: 'account',
@@ -14,8 +15,29 @@ useSiteMeta({
   path: '/profile',
 })
 
-const { profile, refreshProfile } = useAuth()
+const { profile, refreshProfile, session, authHeaders } = useAuth()
 const toast = useToast()
+
+// Personal voucher codes (feedback thank-you, giveaway prize) kept on the account.
+const vouchers = ref<OwnedVoucher[]>([])
+let vouchersLoaded = false
+
+async function loadVouchers() {
+  if (vouchersLoaded || !import.meta.client || !session.value?.access_token) {
+    return
+  }
+  vouchersLoaded = true
+  try {
+    const result = await $fetch<OwnedVoucherListResponse>('/api/auth/vouchers', { headers: authHeaders() })
+    vouchers.value = result.items
+  }
+  catch {
+    // The profile still works without the list; a later visit loads it again.
+    vouchersLoaded = false
+  }
+}
+
+watch(() => session.value?.access_token, loadVouchers, { immediate: true })
 
 const form = reactive({
   firstName: '',
@@ -30,10 +52,6 @@ const formError = ref('')
 const pending = ref(false)
 
 const fullName = computed(() => [profile.value?.firstName, profile.value?.lastName].filter(Boolean).join(' ') || 'Your profile')
-const initials = computed(() => [profile.value?.firstName, profile.value?.lastName]
-  .filter(Boolean)
-  .map(part => part![0]?.toUpperCase())
-  .join('') || '?')
 const dirty = computed(() => Boolean(profile.value) && (
   form.firstName !== profile.value!.firstName
   || form.lastName !== profile.value!.lastName
@@ -125,12 +143,20 @@ async function onSubmit() {
       </header>
 
       <section class="account-panel mt-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-        <span class="flex size-16 shrink-0 items-center justify-center rounded-full bg-[#12201a] text-xl font-semibold text-white">
-          {{ initials }}
-        </span>
+        <AccountAvatar
+          :uuid="profile?.uuid"
+          :email="profile?.email"
+          :first-name="profile?.firstName"
+          :last-name="profile?.lastName"
+          size="lg"
+        />
         <div class="min-w-0 flex-1">
           <p class="text-lg font-semibold break-words text-[#12201a]">
             {{ fullName }}
+            <VerifiedBadge
+              :uuid="profile?.uuid"
+              size="lg"
+            />
           </p>
           <p class="mt-0.5 flex items-center gap-1.5 text-sm break-all text-[#5c6a64]">
             <UIcon
@@ -160,6 +186,26 @@ async function onSubmit() {
             {{ profile.phone }}
           </p>
         </div>
+      </section>
+
+      <section
+        v-if="vouchers.length"
+        class="account-panel mt-6 p-5 sm:p-6"
+      >
+        <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+          <UIcon
+            name="i-lucide-ticket"
+            class="size-4 text-[#5c6a64]"
+          />
+          Your vouchers
+        </h2>
+        <p class="mt-0.5 text-sm text-[#5c6a64]">
+          These codes are only for your account. Enter one on your booking or Pay page before you pay.
+        </p>
+        <AccountVoucherList
+          class="mt-4"
+          :items="vouchers"
+        />
       </section>
 
       <form

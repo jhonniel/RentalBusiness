@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const route = useRoute()
 const mobileOpen = ref(false)
-const { logout } = useAuth()
+const { logout, profile } = useAuth()
 
 const links = [
   { label: 'Bookings', to: '/commissioner' },
@@ -38,6 +38,18 @@ function isActive(to: string) {
           </NuxtLink>
         </nav>
         <div class="flex items-center gap-2">
+          <span class="flex items-center gap-4 pr-1">
+            <AccountAvatar
+              :uuid="profile?.uuid"
+              :email="profile?.email"
+              :first-name="profile?.firstName"
+              :last-name="profile?.lastName"
+              size="sm"
+            />
+            <span class="hidden max-w-32 truncate text-sm text-stone-600 md:inline">
+              {{ profile?.firstName || 'Account' }}
+            </span>
+          </span>
           <UButton
             class="sm:hidden"
             color="neutral"

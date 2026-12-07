@@ -337,3 +337,41 @@ describe('chat quote answer', () => {
     expect(facts).not.toContain('11111111')
   })
 })
+
+describe('chat dates by week, weekday, day of the month, and local words', () => {
+  const monday = '2026-12-07'
+  const range = (text: string) => {
+    const { startsOn, endsOn } = chatQuoteRange(parseChatQuoteIntent(text, monday), monday)
+    return [startsOn, endsOn]
+  }
+
+  it('puts "next week" and "next Friday" in the week after this one', () => {
+    expect(range('reserve a starlink for me next week monday to wednesday')).toEqual(['2026-12-14', '2026-12-16'])
+    expect(range('starlink monday to wednesday next week')).toEqual(['2026-12-14', '2026-12-16'])
+    expect(range('book me starlink next friday for 3 days')).toEqual(['2026-12-18', '2026-12-21'])
+    expect(range('is the starlink free next weekend')).toEqual(['2026-12-19', '2026-12-21'])
+    expect(range('starlink a week from this friday, 2 days')).toEqual(['2026-12-18', '2026-12-20'])
+  })
+
+  it('starts on the Monday when next week names no day', () => {
+    expect(range('starlink next week for 3 days')).toEqual(['2026-12-14', '2026-12-17'])
+  })
+
+  it('ends a weekday range on the first such day after the start', () => {
+    expect(range('starlink friday to monday')).toEqual(['2026-12-11', '2026-12-14'])
+    expect(range('starlink from saturday until saturday')).toEqual(['2026-12-12', '2026-12-19'])
+  })
+
+  it('reads a day of the month without a month name', () => {
+    expect(range('can i get the starlink from the 15th to the 18th?')).toEqual(['2026-12-15', '2026-12-18'])
+    expect(range('may i book the starlink on the 28th until the 2nd')).toEqual(['2026-12-28', '2027-01-02'])
+    expect(parseChatQuoteIntent('it is my 1st time renting a starlink', monday).startsOn).toBeNull()
+  })
+
+  it('understands Tagalog and Bisaya date words', () => {
+    expect(range('pwede mag rent ug starlink ugma hangtod sabado?')).toEqual(['2026-12-08', '2026-12-12'])
+    expect(range('starlink sunod semana lunes hangtod huwebes')).toEqual(['2026-12-14', '2026-12-17'])
+    expect(range('starlink sa biyernes hanggang sa domingo')).toEqual(['2026-12-11', '2026-12-13'])
+    expect(range('starlink karon hangtod ugma')).toEqual(['2026-12-07', '2026-12-08'])
+  })
+})

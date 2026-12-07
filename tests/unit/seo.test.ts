@@ -1,5 +1,60 @@
 import { describe, expect, it } from 'vitest'
-import { aboutPageJsonLd, breadcrumbJsonLd, catalogIndexState, collectionJsonLd, defaultOgImage, howToJsonLd, isPrivatePath, organizationJsonLd, productJsonLd, publicSitemapPaths, renderSitemap, robotsTxt, siteCanonical, siteRobots, websiteJsonLd } from '../../utils/seo'
+import { CATALOG_DESCRIPTION, aboutPageJsonLd, breadcrumbJsonLd, canonicalOrigin, catalogIndexState, collectionJsonLd, defaultOgImage, howToJsonLd, isPrivatePath, organizationJsonLd, productJsonLd, productMetaDescription, publicSitemapPaths, renderSitemap, rentalPageTitle, robotsTxt, siteCanonical, siteRobots, websiteJsonLd } from '../../utils/seo'
+import { APP_DESCRIPTION } from '../../utils/constants'
+
+describe('canonicalOrigin', () => {
+  it('publishes the live site under jryrentals.online, whatever older address is configured', () => {
+    expect(canonicalOrigin('https://jryrentals.online')).toBe('https://jryrentals.online')
+    expect(canonicalOrigin('https://jryrentals.online/')).toBe('https://jryrentals.online')
+    expect(canonicalOrigin('https://jryrentals.vercel.app')).toBe('https://jryrentals.online')
+    expect(canonicalOrigin('https://JRYRentals.vercel.app/')).toBe('https://jryrentals.online')
+    expect(canonicalOrigin('https://www.jryrentals.online')).toBe('https://jryrentals.online')
+  })
+
+  it('leaves local and other addresses alone', () => {
+    expect(canonicalOrigin('http://localhost:3000')).toBe('http://localhost:3000')
+    expect(canonicalOrigin('https://lumen.test')).toBe('https://lumen.test')
+    expect(canonicalOrigin('')).toBe('http://localhost:3000')
+    expect(canonicalOrigin(null)).toBe('http://localhost:3000')
+    expect(canonicalOrigin('not a url')).toBe('http://localhost:3000')
+  })
+
+  it('names the main domain in robots.txt, canonical links, and shared images', () => {
+    const origin = canonicalOrigin('https://jryrentals.vercel.app')
+    expect(robotsTxt(origin)).toContain('Sitemap: https://jryrentals.online/sitemap.xml')
+    expect(siteCanonical(origin, '/products/starlink-mini')).toBe('https://jryrentals.online/products/starlink-mini')
+    expect(defaultOgImage(origin)).toBe('https://jryrentals.online/og.png')
+    expect(organizationJsonLd(origin).url).toBe('https://jryrentals.online/')
+  })
+})
+
+describe('search result text', () => {
+  it('says what is for rent and where in page titles', () => {
+    expect(rentalPageTitle('Starlink Mini')).toBe('Starlink Mini for Rent in Davao City')
+    expect(rentalPageTitle('Drones')).toBe('Drones for Rent in Davao City')
+    expect(rentalPageTitle()).toBe('Equipment for Rent in Davao City')
+    expect(rentalPageTitle('  ')).toBe('Equipment for Rent in Davao City')
+  })
+
+  it('names Davao City in every product description', () => {
+    expect(productMetaDescription({ name: 'Starlink Mini' }))
+      .toBe('Rent the Starlink Mini in Davao City from JRY Rentals. Check available dates and book online.')
+    expect(productMetaDescription({ name: 'Starlink Mini', shortDescription: 'Fast internet anywhere.' }))
+      .toBe('Rent the Starlink Mini in Davao City from JRY Rentals. Fast internet anywhere.')
+    expect(productMetaDescription({ name: 'Starlink Mini', shortDescription: ' ', description: 'Portable satellite internet.' }))
+      .toBe('Rent the Starlink Mini in Davao City from JRY Rentals. Portable satellite internet.')
+    expect(productMetaDescription({ name: 'Starlink Mini', shortDescription: 'Starlink rental for Davao trips.' }))
+      .toBe('Starlink rental for Davao trips.')
+  })
+
+  it('keeps the site and catalog descriptions a useful length', () => {
+    for (const text of [APP_DESCRIPTION, CATALOG_DESCRIPTION]) {
+      expect(text).toContain('Davao City')
+      expect(text.length).toBeGreaterThanOrEqual(110)
+      expect(text.length).toBeLessThanOrEqual(160)
+    }
+  })
+})
 
 describe('siteCanonical', () => {
   it('joins origin and path without a double slash', () => {
@@ -60,6 +115,11 @@ describe('organization JSON-LD', () => {
     expect(json.url).toBe('https://lumen.test/')
     expect(json['@type']).toBe('LocalBusiness')
     expect(json.address.addressLocality).toBe('Davao City')
+    expect(json.address.addressRegion).toBe('Davao del Sur')
+    expect(json.areaServed).toEqual({ '@type': 'City', 'name': 'Davao City' })
+    expect(json['@id']).toBe('https://lumen.test/#business')
+    expect(websiteJsonLd('https://lumen.test').publisher['@id']).toBe(json['@id'])
+    expect(json).not.toHaveProperty('telephone')
     expect(json.sameAs).toContain('https://www.facebook.com/jryrentals/')
     expect(json.sameAs).toContain('https://www.instagram.com/jryrentals')
     expect(defaultOgImage('https://lumen.test')).toBe('https://lumen.test/og.png')
@@ -76,7 +136,31 @@ describe('organization JSON-LD', () => {
       dailyPrice: 3500,
       availableQuantity: 1,
       images: [{ url: 'https://cdn.example/drone.png' }],
+      category: { name: 'Drones' },
     })
+    expect(json.url).toBe('https://lumen.test/products/dji-air-3')
+    expect(json.category).toBe('Drones')
+    // The price is a rental rate per day from the shop, not a sale price or the maker's brand.
+    expect(json).not.toHaveProperty('brand')
+    expect(json.offers).toMatchObject({
+      price: 3500,
+      priceSpecification: { price: 3500, priceCurrency: 'PHP', unitCode: 'DAY' },
+      businessFunction: 'http://purl.org/goodrelations/v1#LeaseOut',
+      seller: { '@id': 'https://lumen.test/#business', 'name': 'JRY Rentals' },
+    })
+    const unpriced = productJsonLd('https://lumen.test', {
+      slug: 'tent',
+      name: 'Tent',
+      description: 'Tent.',
+      sku: 'TNT-001',
+      dailyPrice: null,
+      availableQuantity: 0,
+      images: [],
+    })
+    expect(unpriced.offers).not.toHaveProperty('price')
+    expect(unpriced.offers).not.toHaveProperty('priceSpecification')
+    expect(unpriced.offers.availability).toContain('OutOfStock')
+    expect(unpriced.image).toEqual(['https://lumen.test/og.png'])
     const crumbs = breadcrumbJsonLd('https://lumen.test', [
       { name: 'Home', path: '/' },
       { name: 'Equipment', path: '/products' },

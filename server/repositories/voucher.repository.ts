@@ -76,6 +76,35 @@ export async function summarizeAdminVouchers(client: Client) {
   }
 }
 
+/**
+ * Active personal codes of one customer (feedback thank-you, giveaway prize), newest first.
+ * `earnedVoucherIds` adds codes the customer earned before vouchers carried an owner.
+ */
+export async function listActiveVouchersByOwner(
+  client: Client,
+  ownerProfileId: number,
+  earnedVoucherIds: number[] = [],
+  limit = 20,
+) {
+  const query = client
+    .from('vouchers')
+    .select(VOUCHER_SELECT)
+    .eq('status', 'active')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  // Both values are numbers resolved on the server, never text from the request.
+  const { data, error } = await (earnedVoucherIds.length
+    ? query.or(`owner_profile_id.eq.${ownerProfileId},id.in.(${earnedVoucherIds.join(',')})`)
+    : query.eq('owner_profile_id', ownerProfileId))
+
+  if (error) {
+    throw new AppError('We could not load your vouchers.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
 export async function findVoucherByUuid(client: Client, uuid: string) {
   const { data, error } = await client
     .from('vouchers')

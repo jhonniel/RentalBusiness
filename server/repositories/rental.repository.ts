@@ -642,6 +642,36 @@ export async function countPriorCustomerBookings(
   return count ?? 0
 }
 
+/**
+ * Booking statuses per customer, for the customer badges. One query for the whole list.
+ * Leaves out drafts and cancelled or rejected bookings, which earn no badge.
+ */
+export async function listBookingStatusesByCustomerIds(client: Client, customerIds: number[]) {
+  const statuses = new Map<number, RentalStatus[]>()
+  const ids = [...new Set(customerIds)]
+  if (!ids.length) {
+    return statuses
+  }
+
+  const { data, error } = await client
+    .from('rental_requests')
+    .select('customer_id, status')
+    .in('customer_id', ids)
+    .not('status', 'in', '(draft,cancelled,rejected)')
+
+  if (error) {
+    throw new AppError('We could not check customer bookings.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  for (const row of data ?? []) {
+    const list = statuses.get(row.customer_id) ?? []
+    list.push(row.status as RentalStatus)
+    statuses.set(row.customer_id, list)
+  }
+
+  return statuses
+}
+
 export async function findCalendarRentalsByCode(client: Client, search: string) {
   const codes = rentalCodeCandidates(search)
   const { data, error } = await client

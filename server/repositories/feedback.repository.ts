@@ -128,7 +128,14 @@ export async function listLatestFeedbackByRentalIds(client: Client, rentalIds: n
 }
 
 export async function listRentalSummariesByIds(client: Client, rentalIds: number[]) {
-  const summaries = new Map<number, { uuid: string, code: string, customerName: string }>()
+  const summaries = new Map<number, {
+    uuid: string
+    code: string
+    customerName: string
+    /** Internal key for server-side lookups only. Never send it to the browser. */
+    customerId: number | null
+    customerUuid: string | null
+  }>()
   if (!rentalIds.length) {
     return summaries
   }
@@ -141,11 +148,18 @@ export async function listRentalSummariesByIds(client: Client, rentalIds: number
   }
   const customerIds = [...new Set(rentals.map(row => row.customer_id).filter(Boolean))]
   const { data: profiles } = customerIds.length
-    ? await (client as unknown as SupabaseClient).from('profiles').select('id, first_name, last_name').in('id', customerIds)
+    ? await (client as unknown as SupabaseClient).from('profiles').select('id, uuid, first_name, last_name').in('id', customerIds)
     : { data: [] }
   const names = new Map((profiles ?? []).map(row => [row.id, [row.first_name, row.last_name].filter(Boolean).join(' ').trim()]))
+  const profileUuids = new Map<number, string>((profiles ?? []).map(row => [row.id, row.uuid]))
   for (const row of rentals) {
-    summaries.set(row.id, { uuid: row.uuid, code: row.code, customerName: names.get(row.customer_id) || 'Customer' })
+    summaries.set(row.id, {
+      uuid: row.uuid,
+      code: row.code,
+      customerName: names.get(row.customer_id) || 'Customer',
+      customerId: row.customer_id ?? null,
+      customerUuid: profileUuids.get(row.customer_id) ?? null,
+    })
   }
   return summaries
 }
@@ -346,6 +360,30 @@ export async function listRewardVouchersByIds(client: Client, ids: number[]) {
     vouchers.set(row.id, { code: row.code, discount_type: row.discount_type, discount_value: Number(row.discount_value), min_subtotal: Number(row.min_subtotal), ends_on: row.ends_on })
   }
   return vouchers
+}
+
+/**
+ * Ids of the thank-you vouchers earned on one customer's bookings.
+ * Server-side only: these are internal keys for the next lookup, never sent to the browser.
+ */
+export async function listRewardVoucherIdsByCustomer(client: Client, customerId: number): Promise<number[]> {
+  const { data: rentals, error: rentalError } = await (client as unknown as SupabaseClient)
+    .from('rental_requests')
+    .select('id')
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (rentalError || !rentals?.length) {
+    return []
+  }
+  const { data, error } = await table(client)
+    .select('reward_voucher_id')
+    .in('rental_id', rentals.map(row => row.id))
+    .not('reward_voucher_id', 'is', null)
+  if (error) {
+    return []
+  }
+  return [...new Set((data ?? []).map(row => Number(row.reward_voucher_id)).filter(id => Number.isInteger(id) && id > 0))]
 }
 
 export interface RewardVoucherRow {

@@ -440,12 +440,6 @@ const totalPaid = computed(() => Math.round((rental.value?.payments ?? [])
 const customerName = computed(() => rental.value?.customer
   ? `${rental.value.customer.firstName} ${rental.value.customer.lastName}`.trim()
   : 'Unknown customer')
-const customerInitials = computed(() => customerName.value
-  .split(/\s+/)
-  .filter(Boolean)
-  .slice(0, 2)
-  .map(part => part[0]?.toUpperCase())
-  .join('') || '?')
 const equipmentLabel = computed(() => (rental.value?.items ?? [])
   .map(item => item.quantity > 1 ? `${item.product.name} × ${item.quantity}` : item.product.name)
   .join(', '))
@@ -1072,12 +1066,18 @@ async function removeRental() {
               Customer
             </h3>
             <div class="mt-4 flex items-start gap-3">
-              <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-[#12201a] text-sm font-semibold text-white">
-                {{ customerInitials }}
-              </span>
+              <AccountAvatar
+                :uuid="rental.customer?.uuid"
+                :email="rental.customer?.email"
+                :first-name="rental.customer?.firstName"
+                :last-name="rental.customer?.lastName"
+                :name="customerName"
+                size="md"
+              />
               <div class="min-w-0 space-y-1">
                 <p class="font-medium text-stone-900">
                   {{ customerName }}
+                  <VerifiedBadge :uuid="rental.customer?.uuid" />
                 </p>
                 <p class="flex items-center gap-1.5 break-all text-stone-600">
                   <UIcon

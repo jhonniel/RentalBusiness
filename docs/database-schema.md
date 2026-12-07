@@ -273,6 +273,29 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - Active rows must have an image and/or voucher. Inactive drafts may be empty until content is added.
 - Public page shows active ads as a carousel under the buttons. Responses expose voucher `uuid`/`code`/`name`/discount label — never voucher `id`.
 
+**promo_qr_codes** (`20261207100000_promo_qr_codes.sql`)
+
+- `id`, `uuid` (unique), `code` (unique, `jry-` + 8–16 letters/digits) — the public page code inside the printed QR, opening `/promo/[code]`
+- `code` is permanent: trigger `promo_qr_codes_keep_code` rejects any update that changes it, and the API never sends it in an update
+- `name` (1–80, admin-only label), `badge` (max 40), `headline` (1–120), `message` (max 600), `highlights` (`text[]`, up to 6)
+- `image_storage_path` (public `social-ad-images` bucket, folder `promo-qr/`), `button_label` (max 40) + `button_url` (http/https or a site path starting with `/`; both set or both null)
+- `voucher_id` optional FK to `vouchers` (on delete set null)
+- `scratch_voucher` (`20261208100000_promo_qr_scratch_voucher.sql`, default false): giveaway mode — the voucher code stays hidden until the visitor scratches the popup card. No effect without a voucher
+- Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`
+- `is_active`, `disabled_at`, `created_at`, `updated_at`
+- Rows are never deleted (no delete grant or policy). A disabled row keeps its code; its page says the promotion has ended and it can be turned back on.
+- Only admins may select, insert, or update through RLS. The public page is read by the server with the service role, which leaves out `name` and never returns a disabled promotion. Create, update, disable, enable, and image changes are audited.
+- Random giveaway (`20261208110000_promo_qr_giveaway.sql`, which also adds `scratch_voucher` if it is missing):
+  - `giveaway_pool` (`jsonb`, default `[]`, up to 20 entries): `[{ "voucherUuid": uuid, "chancePercent": number }]`. Chances add up to 100. Empty means no giveaway; when set, `voucher_id` is null. Vouchers are named by their public `uuid` and resolved on the server.
+  - `giveaway_required_link_uuids` (`uuid[]`, default `{}`, up to 20): `social_links.uuid` values a visitor must open before a voucher is drawn. Empty means no rule.
+
+**promo_qr_draws** (`20261208110000_promo_qr_giveaway.sql`)
+
+- `id`, `uuid` (unique), `promo_qr_id` FK to `promo_qr_codes`, `voucher_id` FK to `vouchers`, `visitor_key`, `created_at`
+- One row per voucher handed out by a promotion QR giveaway. Unique on (`promo_qr_id`, `visitor_key`): one voucher per visitor per promotion, and a returning visitor gets the same one.
+- `visitor_key` is a SHA-256 hash of the promotion uuid and the anonymous visitor id kept in the visitor's browser. No personal data.
+- Append-only: the service role may select and insert; admins may select; nobody has update or delete grants. Index on (`promo_qr_id`, `voucher_id`) for counting.
+
 **social_giveaway_wins** / **social_giveaway_attempts** (`20261203100000_social_giveaway.sql`, owner bind `20261203110000_giveaway_voucher_owner.sql`)
 
 - Wins: `claim_token` (unique), `voucher_template_id` → `vouchers`, optional `minted_voucher_id` / `profile_id`, `status` `pending|claimed|expired`, `won_on` (Manila date), `expires_at`

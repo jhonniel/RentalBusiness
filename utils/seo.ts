@@ -6,8 +6,11 @@ import {
   BUSINESS_COUNTRY,
   BUSINESS_CURRENCY,
   BUSINESS_EMAIL,
+  BUSINESS_LOCALE,
+  BUSINESS_REGION,
   FACEBOOK_URL,
   INSTAGRAM_URL,
+  WEBSITE_URL,
 } from './constants'
 import { HOW_IT_WORKS_INTRO, HOW_IT_WORKS_STEPS } from './site-content'
 
@@ -42,6 +45,28 @@ const PUBLIC_SITEMAP_PATHS = [
   '/terms',
   '/cookies',
 ] as const
+
+const LOCAL_ORIGIN = 'http://localhost:3000'
+/** Older addresses of the live site. They must never show up in search results or shared links. */
+const RETIRED_HOSTS = new Set(['jryrentals.vercel.app', 'www.jryrentals.online'])
+
+/**
+ * The address search engines and shared links should use.
+ * A site still configured with one of its older addresses is published under the main domain,
+ * so canonical links, the sitemap, and robots.txt all name one address.
+ */
+export function canonicalOrigin(configured?: string | null): string {
+  const value = String(configured || '').trim().replace(/\/+$/, '')
+  if (!value) {
+    return LOCAL_ORIGIN
+  }
+  try {
+    return RETIRED_HOSTS.has(new URL(value).hostname.toLowerCase()) ? WEBSITE_URL : value
+  }
+  catch {
+    return LOCAL_ORIGIN
+  }
+}
 
 export function normalizeSitePath(path: string): string {
   if (!path || path === '/') {
@@ -130,25 +155,36 @@ function escapeXml(value: string) {
   })
 }
 
+/** One id for the shop, so every page's data points at the same business. */
+function businessId(origin: string) {
+  return `${siteCanonical(origin, '/')}#business`
+}
+
 export function organizationJsonLd(origin: string) {
   const url = siteCanonical(origin, '/')
   return {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
+    '@id': businessId(origin),
     'name': APP_NAME,
     'url': url,
     'description': APP_DESCRIPTION,
     'email': BUSINESS_EMAIL,
     'image': defaultOgImage(origin),
     'logo': siteCanonical(origin, '/logo.png'),
-    'priceRange': BUSINESS_CURRENCY,
+    'priceRange': '₱₱',
+    'currenciesAccepted': BUSINESS_CURRENCY,
     'address': {
       '@type': 'PostalAddress',
       'addressLocality': BUSINESS_CITY,
+      'addressRegion': BUSINESS_REGION,
       'addressCountry': BUSINESS_COUNTRY,
       'streetAddress': BUSINESS_ADDRESS,
     },
-    'areaServed': BUSINESS_CITY,
+    'areaServed': {
+      '@type': 'City',
+      'name': BUSINESS_CITY,
+    },
     'sameAs': [FACEBOOK_URL, INSTAGRAM_URL],
   }
 }
@@ -158,11 +194,14 @@ export function websiteJsonLd(origin: string) {
   return {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
+    '@id': `${url}#website`,
     'name': APP_NAME,
     'url': url,
     'description': APP_DESCRIPTION,
+    'inLanguage': BUSINESS_LOCALE,
     'publisher': {
-      '@type': 'Organization',
+      '@type': 'LocalBusiness',
+      '@id': businessId(origin),
       'name': APP_NAME,
       'url': url,
     },
@@ -185,6 +224,7 @@ export function productJsonLd(origin: string, product: {
   dailyPrice: number | null
   availableQuantity: number
   images: Array<{ url: string }>
+  category?: { name: string } | null
 }) {
   const url = siteCanonical(origin, `/products/${product.slug}`)
   const images = product.images.map(image => image.url).filter(Boolean)
@@ -195,19 +235,36 @@ export function productJsonLd(origin: string, product: {
     'name': product.name,
     'description': product.description,
     'sku': product.sku,
-    'brand': {
-      '@type': 'Brand',
-      'name': APP_NAME,
-    },
+    'url': url,
+    ...(product.category?.name ? { category: product.category.name } : {}),
     'image': images.length ? images : [defaultOgImage(origin)],
+    // The price is a rental rate per day, offered by the shop in Davao City.
     'offers': {
       '@type': 'Offer',
       'url': url,
       'priceCurrency': BUSINESS_CURRENCY,
-      ...(product.dailyPrice === null ? {} : { price: product.dailyPrice }),
+      ...(product.dailyPrice === null
+        ? {}
+        : {
+            price: product.dailyPrice,
+            priceSpecification: {
+              '@type': 'UnitPriceSpecification',
+              'price': product.dailyPrice,
+              'priceCurrency': BUSINESS_CURRENCY,
+              'unitCode': 'DAY',
+              'unitText': 'day',
+            },
+          }),
+      'businessFunction': 'http://purl.org/goodrelations/v1#LeaseOut',
       'availability': product.availableQuantity > 0
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
+      'areaServed': BUSINESS_CITY,
+      'seller': {
+        '@type': 'LocalBusiness',
+        '@id': businessId(origin),
+        'name': APP_NAME,
+      },
     },
   }
 }
@@ -240,13 +297,31 @@ export function howToJsonLd() {
   }
 }
 
+export const CATALOG_DESCRIPTION = `Browse Starlink, drones, cameras, speakers, and camping gear for rent in ${BUSINESS_CITY}. See daily rates, check available dates, and book online.`
+
+/** Page titles that say what people search for: the equipment, that it is for rent, and where. */
+export function rentalPageTitle(name?: string | null) {
+  return `${name?.trim() || 'Equipment'} for Rent in ${BUSINESS_CITY}`
+}
+
+/** Search result text for a product page, when the shop has not written a short description. */
+export function productMetaDescription(product: { name: string, shortDescription?: string | null, description?: string | null }) {
+  const written = product.shortDescription?.trim() || product.description?.trim()
+  const base = `Rent the ${product.name} in ${BUSINESS_CITY} from ${APP_NAME}.`
+  if (!written) {
+    return `${base} Check available dates and book online.`
+  }
+  // Keep the shop's own words, and make sure the place is named for local searches.
+  return written.toLowerCase().includes('davao') ? written : `${base} ${written}`
+}
+
 export function collectionJsonLd(origin: string, products: Array<{ slug: string, name: string }>, path = '/products') {
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    'name': 'Equipment',
+    'name': `Equipment for rent in ${BUSINESS_CITY}`,
     'url': siteCanonical(origin, path),
-    'description': `Browse cameras, drones, Starlink, and production equipment for rent in ${BUSINESS_CITY}.`,
+    'description': CATALOG_DESCRIPTION,
     'mainEntity': {
       '@type': 'ItemList',
       'itemListElement': products.map((product, index) => ({

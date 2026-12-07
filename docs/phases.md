@@ -188,6 +188,24 @@ Admin **Settings → Main device QR** manages promo slides for `/devices/lookup`
 
 Admin **Give Aways** controls a random voucher giveaway on `/links/[code]`: enable winners for the Manila day, win %, max winners/day (ceiling only — zero winners still possible), required social buttons (open + “I followed”), voucher pool. One draw per visitor/day. Wins stay pending until signup/claim mints a unique 1-use code bound to the winning account (`owner_profile_id`); one claimed prize per account; redeem only on that account. Unclaimed wins expire back to the pool. Paste `20261203100000_social_giveaway.sql` and `20261203110000_giveaway_voucher_owner.sql`.
 
+## Phase 35 — Promotion QR codes (completed)
+
+Admin **Social Media** gains **Promotion QR codes**: each promotion gets its own QR and public page `/promo/[code]`. The code is permanent (never rotated or deleted); the admin disables a QR when the promotion is over, turns it back on, or creates a new one, and can still edit what the page shows. Each page follows the admin's content (small label, headline, message, highlights, image, voucher, button, optional Social Media buttons) and style (Clean, Bold, Night, or Poster theme, color, text alignment, button shape) with a live preview. QR codes can be copied, downloaded as PNG, or printed. Paste `supabase/migrations/20261207100000_promo_qr_codes.sql`.
+
+Giveaway option: when a promotion has a voucher, the admin can switch on **scratch to reveal**. Scanning the QR then opens a popup with a scratch card; the voucher code shows only after it is scratched, with a reveal animation (card pop, gold rings and rays, letters landing one by one, confetti) that is skipped for visitors who prefer reduced motion. Paste `supabase/migrations/20261208100000_promo_qr_scratch_voucher.sql`.
+
+## Phase 36 — Promotion QR random voucher giveaway (completed)
+
+A promotion QR can hold a **random giveaway** instead of one voucher: the admin picks several vouchers and sets the chance of each in percent (the chances must add up to 100%). Each person who scans gets one voucher at random and scratches the popup to see the code; scanning again shows the same voucher. Vouchers that are disabled, expired, or used up are skipped and the others share their chance.
+
+Optional rule **Ask people to follow us first**: the admin chooses Social Media buttons; the visitor opens each one, and when they come back to the page the voucher is drawn and the scratch popup opens. The page cannot check that the visitor really followed, only that the buttons were opened.
+
+The voucher is picked on the server (`POST /api/promo/[code]/giveaway`) and recorded in `promo_qr_draws`; giveaway voucher codes are never part of the page data. Paste `supabase/migrations/20261208110000_promo_qr_giveaway.sql` (it also adds the scratch column, so the earlier scratch SQL is not needed separately).
+
+Feedback vouchers are for feedback only: the voucher set as the feedback thank-you, its `Feedback · …` codes, and personal giveaway prize codes cannot be chosen for a promotion (single voucher or random giveaway). The form does not list them and the server refuses them. A promotion saved before this rule keeps its voucher until it is edited.
+
+Not in this phase: counts of how many of each voucher were handed out (the rows are in `promo_qr_draws`), and "no prize" outcomes.
+
 ## Phase report template
 
 After each phase:

@@ -15,8 +15,7 @@ const { data } = await useFetch<PublicFaq[]>('/api/faqs', {
 })
 const faqs = computed(() => data.value?.length ? data.value : STARTER_FAQS)
 
-const config = useRuntimeConfig()
-const origin = String(config.public.siteUrl || 'http://localhost:3000')
+const origin = useSiteOrigin()
 useHead(() => ({
   script: [
     {

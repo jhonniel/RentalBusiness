@@ -2,10 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database } from '../../types/database.types'
 import { canPromoteProfile } from '../../utils/auth'
+import type { RentalStatus } from '../../utils/constants'
+import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import { accountEmails } from '../utils/account-email'
 import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
 import { countOpenRentalsForProfile, listCustomers } from '../repositories/customer.repository'
 import { listLinkedCommissioners, setLinkedCommissioner } from '../repositories/customer-commissioner.repository'
+import { listBookingStatusesByCustomerIds } from '../repositories/rental.repository'
 import {
   countActiveAdmins,
   findProfileByUuid,
@@ -44,9 +47,11 @@ export async function listAdminCustomers(client: Client, query: {
     from,
     to: from + query.pageSize - 1,
   })
-  const [emails, links] = await Promise.all([
+  const [emails, links, bookingStatuses] = await Promise.all([
     accountEmails(rows.map(row => row.user_id)),
     listLinkedCommissioners(client, rows.map(row => row.uuid)).catch(() => ({ linked: new Map(), available: false })),
+    // Badges are a nice-to-have here: the list still loads without them.
+    listBookingStatusesByCustomerIds(client, rows.map(row => row.id)).catch(() => new Map<number, RentalStatus[]>()),
   ])
 
   return {
@@ -54,6 +59,7 @@ export async function listAdminCustomers(client: Client, query: {
       const email = emails.get(row.user_id) || null
       const walkIn = isPlaceholderBookingEmail(email)
       const commissioner = links.linked.get(row.uuid)
+      const badges = customerBadgesFromStatuses(bookingStatuses.get(row.id))
       return {
         uuid: row.uuid,
         firstName: row.first_name,
@@ -61,6 +67,9 @@ export async function listAdminCustomers(client: Client, query: {
         email: walkIn ? null : email,
         walkIn,
         phone: row.phone,
+        returningClient: badges.returningClient,
+        verifiedClient: badges.verifiedClient,
+        verifiedTier: badges.verifiedTier,
         rentalCount: rentalCount(row.rental_requests),
         createdAt: row.created_at,
         linkedCommissioner: commissioner

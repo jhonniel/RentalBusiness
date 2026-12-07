@@ -5,6 +5,7 @@ import {
   isShortChatFollowUp,
   mergeChatMemoryIntoQuestion,
 } from '../../utils/chat-memory'
+import { chatQuestionContext, chatQuoteRange, parseChatQuoteIntent } from '../../utils/chat-quote'
 
 const catalog = [
   { slug: 'starlink-mini', name: 'Starlink Mini' },
@@ -74,5 +75,46 @@ describe('chat memory', () => {
     ], catalog, '2026-12-09')
     const merged = mergeChatMemoryIntoQuestion('can i change the email?', memory, 'can i change the email?')
     expect(merged).not.toContain('guest@example.com')
+  })
+
+  it('reads an unlabelled name only when it answers the name question', () => {
+    const picking = extractChatMemory([
+      { role: 'user', content: 'I want to book' },
+      { role: 'assistant', content: 'Which kit would you like to book? Right now you can book Starlink Mini.' },
+      { role: 'user', content: 'the internet one' },
+    ], catalog, '2026-12-08')
+    expect(picking).toMatchObject({ firstName: null, lastName: null })
+
+    const answering = extractChatMemory([
+      { role: 'assistant', content: 'Thanks — I have guest@example.com. What is your first and last name? Reply like: my name is Juan Dela Cruz.' },
+      { role: 'user', content: 'Maria Santos' },
+    ], catalog, '2026-12-08')
+    expect(answering).toMatchObject({ firstName: 'Maria', lastName: 'Santos' })
+
+    const labelled = extractChatMemory([
+      { role: 'user', content: 'book starlink tomorrow, my name is Ana Guest' },
+    ], catalog, '2026-12-08')
+    expect(labelled).toMatchObject({ firstName: 'Ana', lastName: 'Guest' })
+  })
+
+  it('keeps the whole window and no made-up name when dates are given as a start and a length', () => {
+    const today = '2026-12-08'
+    const messages = [
+      { role: 'user', content: 'I want to book' },
+      { role: 'assistant', content: 'Which kit would you like to book? Right now you can book Starlink Mini.' },
+      { role: 'user', content: 'starlink' },
+      { role: 'assistant', content: 'Which pickup and return dates for Starlink Mini? You can also add your phone number.' },
+      { role: 'user', content: 'a week from this friday, 2 days' },
+    ]
+    const last = messages.at(-1)!.content
+    const memory = extractChatMemory(messages, catalog, today)
+    expect(memory).toMatchObject({ startsOn: '2026-12-18', endsOn: '2026-12-20', firstName: null, lastName: null })
+
+    const question = mergeChatMemoryIntoQuestion(chatQuestionContext(messages), memory, last)
+    expect(question).not.toContain('customer is')
+    expect(chatQuoteRange(parseChatQuoteIntent(question, today, catalog), today)).toMatchObject({
+      startsOn: '2026-12-18',
+      endsOn: '2026-12-20',
+    })
   })
 })

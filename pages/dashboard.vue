@@ -61,13 +61,26 @@ function cardTo(rental: PublicRental) {
   <div class="flex flex-1 flex-col">
     <section class="flex flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
       <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="min-w-0">
-          <p class="text-sm font-medium text-[#5c6a64]">
-            Dashboard
-          </p>
-          <h1 class="mt-0.5 text-xl font-semibold break-words text-[#12201a] sm:text-2xl">
-            {{ greeting }}
-          </h1>
+        <div class="flex min-w-0 items-center gap-3">
+          <AccountAvatar
+            :uuid="profile?.uuid"
+            :email="profile?.email"
+            :first-name="profile?.firstName"
+            :last-name="profile?.lastName"
+            size="lg"
+          />
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-[#5c6a64]">
+              Dashboard
+            </p>
+            <h1 class="mt-0.5 text-xl font-semibold break-words text-[#12201a] sm:text-2xl">
+              {{ greeting }}
+              <VerifiedBadge
+                :uuid="profile?.uuid"
+                size="lg"
+              />
+            </h1>
+          </div>
         </div>
         <div class="grid grid-cols-2 gap-2 sm:flex">
           <UButton

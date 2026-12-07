@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@iconify-json/lucide": "^1.2.132",
+    "@multiavatar/multiavatar": "^1.0.7",
     "@nuxt/ui": "3.3.7",
     "@nuxtjs/supabase": "^2.0.10",
     "@vueuse/nuxt": "^14.4.0",

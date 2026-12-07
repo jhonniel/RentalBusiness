@@ -4,14 +4,20 @@ import { APP_DESCRIPTION } from '~/utils/constants'
 import { howToJsonLd, organizationJsonLd, websiteJsonLd } from '~/utils/seo'
 
 useSiteMeta({
-  title: 'Equipment Rentals in Davao City',
+  title: 'Starlink, Drone & Camera Rentals in Davao City',
   description: APP_DESCRIPTION,
   path: '/',
 })
 
 const config = useRuntimeConfig()
-const origin = String(config.public.siteUrl || 'http://localhost:3000')
+const origin = useSiteOrigin()
+// Ownership codes from Google Search Console and Bing Webmaster Tools. They are public by design.
+const verification = [
+  { name: 'google-site-verification', content: String(config.public.googleSiteVerification || '') },
+  { name: 'msvalidate.01', content: String(config.public.bingSiteVerification || '') },
+].filter(tag => tag.content)
 useHead({
+  meta: verification,
   script: [
     {
       key: 'organization-jsonld',
