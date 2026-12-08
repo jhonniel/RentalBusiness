@@ -26,6 +26,7 @@ vi.mock('../../server/services/social-link.service', () => ({
   loadSocialPageSettings: vi.fn(),
 }))
 vi.mock('../../server/repositories/social-link.repository', () => ({ listSocialLinks: vi.fn() }))
+vi.mock('../../server/services/promo-qr-stats.service', () => ({ loadPromoQrStats: async () => null }))
 vi.mock('../../server/repositories/setting.repository', () => ({ findSettingByKey: db.findSettingByKey }))
 vi.mock('../../server/repositories/promo-qr.repository', () => ({
   countPromoQrs: db.countPromoQrs,

@@ -353,9 +353,10 @@ async function submit() {
               placeholder="What did you like? What could we do better?"
               :disabled="pending"
             />
-            <div class="mt-1 flex items-center justify-between gap-3 text-xs">
+            <div class="mt-1 flex items-start justify-between gap-3 text-xs">
               <span
                 v-if="offer"
+                class="min-w-0"
                 :class="commentForReward ? 'text-[#5b6b64]' : 'font-medium text-emerald-700'"
               >
                 {{ commentForReward ? `Write ${commentForReward} more character${commentForReward === 1 ? '' : 's'} to get your voucher.` : 'Your comment qualifies for the voucher.' }}
@@ -364,7 +365,7 @@ async function submit() {
                 v-else
                 aria-hidden="true"
               />
-              <span class="text-[#5b6b64]">{{ comment.length }} / 2000</span>
+              <span class="shrink-0 whitespace-nowrap tabular-nums text-[#5b6b64]">{{ comment.length }} / 2000</span>
             </div>
           </section>
 

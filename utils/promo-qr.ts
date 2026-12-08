@@ -1,6 +1,7 @@
 import type {
   AdminPromoQr,
   AdminPromoQrGiveawayVoucher,
+  AdminPromoQrStats,
   PromoQrButtonShape,
   PromoQrGiveawayEntry,
   PromoQrTextAlign,
@@ -471,10 +472,68 @@ export function toPublicPromoQr(
   }
 }
 
+/** One row of `promo_qr_visit_stats()`: visits to a promotion page. */
+export interface PromoQrVisitStatRow {
+  promo_qr_uuid: string
+  visits: number | string | null
+  visitors: number | string | null
+}
+
+/** One row of `promo_qr_draw_stats()`: how often a promotion handed out one voucher. */
+export interface PromoQrDrawStatRow {
+  promo_qr_uuid: string
+  voucher_uuid: string
+  given: number | string | null
+}
+
+/** Tracking numbers of one promotion. `given` is keyed by voucher uuid. */
+export interface PromoQrStats {
+  visits: number
+  visitors: number
+  given: Record<string, number>
+}
+
+function count(value: number | string | null | undefined) {
+  const number = Number(value)
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0
+}
+
+/** Groups the database totals by promotion uuid. */
+export function buildPromoQrStats(visits: PromoQrVisitStatRow[], draws: PromoQrDrawStatRow[]) {
+  const stats = new Map<string, PromoQrStats>()
+  const of = (uuid: string) => {
+    const key = String(uuid).toLowerCase()
+    let entry = stats.get(key)
+    if (!entry) {
+      entry = { visits: 0, visitors: 0, given: {} }
+      stats.set(key, entry)
+    }
+    return entry
+  }
+  for (const row of visits) {
+    const entry = of(row.promo_qr_uuid)
+    entry.visits = count(row.visits)
+    entry.visitors = count(row.visitors)
+  }
+  for (const row of draws) {
+    of(row.promo_qr_uuid).given[String(row.voucher_uuid).toLowerCase()] = count(row.given)
+  }
+  return stats
+}
+
+function toAdminStats(stats: PromoQrStats | undefined): AdminPromoQrStats {
+  return {
+    visits: stats?.visits ?? 0,
+    visitors: stats?.visitors ?? 0,
+    vouchersGiven: Object.values(stats?.given ?? {}).reduce((sum, given) => sum + given, 0),
+  }
+}
+
 function toAdminGiveawayVoucher(
   entry: PromoQrGiveawayEntry,
   voucher: PromoQrVoucherRow | undefined,
   today: string,
+  given: number | null,
 ): AdminPromoQrGiveawayVoucher {
   return {
     ...entry,
@@ -482,6 +541,7 @@ function toAdminGiveawayVoucher(
     name: voucher?.name ?? null,
     label: voucher ? toPublicSocialAdVoucher(voucher).label : null,
     available: Boolean(voucher) && isPromoQrVoucherAvailable(voucher!, today),
+    given,
   }
 }
 
@@ -494,22 +554,32 @@ export function toAdminPromoQr(
     vouchers?: Map<string, PromoQrVoucherRow>
     /** Manila calendar day, to tell which giveaway vouchers can still be handed out. */
     today?: string
+    /** Tracking numbers by promotion uuid. Leave out (or null) when they are not loaded. */
+    stats?: Map<string, PromoQrStats> | null
   } = {},
 ): AdminPromoQr {
   const pool = readPromoQrGiveawayPool(row.giveaway_pool)
   const voucher = pool.length ? null : voucherOf(row)
   const origin = (options.origin || '').replace(/\/$/, '')
   const today = options.today || calendarDateInZone()
+  const tracked = Boolean(options.stats)
+  const stats = options.stats?.get(String(row.uuid).toLowerCase())
   return {
     ...sharedFields(row, options.supabaseUrl || ''),
     voucher: voucher ? toPublicSocialAdVoucher(voucher) : null,
     scratchVoucher: Boolean(row.scratch_voucher) && Boolean(voucher),
     giveaway: pool.length
       ? {
-          vouchers: pool.map(entry => toAdminGiveawayVoucher(entry, options.vouchers?.get(entry.voucherUuid), today)),
+          vouchers: pool.map(entry => toAdminGiveawayVoucher(
+            entry,
+            options.vouchers?.get(entry.voucherUuid),
+            today,
+            tracked ? stats?.given[entry.voucherUuid] ?? 0 : null,
+          )),
           requiredLinkUuids: readPromoQrRequiredLinkUuids(row.giveaway_required_link_uuids),
         }
       : null,
+    stats: tracked ? toAdminStats(stats) : null,
     uuid: row.uuid,
     name: row.name,
     pageUrl: `${origin}${promoQrPath(row.code)}`,

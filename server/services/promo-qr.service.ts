@@ -21,6 +21,7 @@ import {
   toAdminPromoQr,
   toPublicPromoQr,
   type PromoQrRow,
+  type PromoQrStats,
   type PromoQrVoucherRow,
 } from '../../utils/promo-qr'
 import { DEFAULT_SOCIAL_BUTTON_COLOR, toPublicSocialAdVoucher } from '../../utils/social-link'
@@ -44,6 +45,7 @@ import {
   updatePromoQrImagePath,
   updatePromoQrStatus,
 } from '../repositories/promo-qr.repository'
+import { loadPromoQrStats } from './promo-qr-stats.service'
 import { getPublicSocialLinks, loadSocialPageSettings } from './social-link.service'
 
 type Client = SupabaseClient<Database>
@@ -64,7 +66,11 @@ function supabasePublicUrl() {
 }
 
 /** Admin view of promotions. Giveaway vouchers for all of them are loaded with one query. */
-async function toAdminList(client: Client, rows: PromoQrRow[]): Promise<AdminPromoQr[]> {
+async function toAdminList(
+  client: Client,
+  rows: PromoQrRow[],
+  stats: Map<string, PromoQrStats> | null = null,
+): Promise<AdminPromoQr[]> {
   const uuids = rows.flatMap(row => readPromoQrGiveawayPool(row.giveaway_pool).map(entry => entry.voucherUuid))
   const found = await findPromoQrGiveawayVouchers(client, uuids)
   const vouchers = new Map(found.map(voucher => [voucher.uuid.toLowerCase(), voucher]))
@@ -74,6 +80,7 @@ async function toAdminList(client: Client, rows: PromoQrRow[]): Promise<AdminPro
     origin: siteOrigin(),
     vouchers,
     today,
+    stats,
   }))
 }
 
@@ -185,14 +192,19 @@ async function requirePromoQr(client: Client, uuid: string) {
 }
 
 export async function getAdminPromoQrs(client: Client): Promise<AdminPromoQrListResponse> {
-  const [list, vouchers] = await Promise.all([listPromoQrs(client), listAllowedVouchers(client)])
+  const [list, vouchers, stats] = await Promise.all([
+    listPromoQrs(client),
+    listAllowedVouchers(client),
+    loadPromoQrStats(client),
+  ])
   return {
     ready: list !== null,
     vouchers,
     scratchReady: list?.scratchReady ?? false,
     giveawayReady: list?.giveawayReady ?? false,
+    statsReady: stats !== null,
     limit: PROMO_QR_LIMIT,
-    items: await toAdminList(client, list?.rows ?? []),
+    items: await toAdminList(client, list?.rows ?? [], stats),
   }
 }
 

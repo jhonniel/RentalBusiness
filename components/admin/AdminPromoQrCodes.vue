@@ -36,6 +36,7 @@ const { data, pending, refresh } = await useFetch<AdminPromoQrListResponse>('/ap
 const ready = computed(() => data.value?.ready ?? false)
 const scratchReady = computed(() => data.value?.scratchReady ?? false)
 const giveawayReady = computed(() => data.value?.giveawayReady ?? false)
+const statsReady = computed(() => data.value?.statsReady ?? false)
 const items = computed(() => data.value?.items ?? [])
 // The server decides which vouchers a promotion may use: feedback vouchers and personal codes are not in this list.
 const vouchers = computed(() => data.value?.vouchers ?? [])
@@ -433,6 +434,21 @@ function qrMarkup(item: AdminPromoQr) {
   return qrSvg(item.pageUrl, { withLogo: true })
 }
 
+function plural(count: number, one: string, many: string) {
+  return `${count.toLocaleString('en-PH')} ${count === 1 ? one : many}`
+}
+
+/** Giveaway vouchers with how many people got each one, e.g. "SURF10 × 12". */
+function givenByVoucher(item: AdminPromoQr) {
+  return (item.giveaway?.vouchers ?? [])
+    .filter(entry => entry.given !== null)
+    .map(entry => ({
+      key: entry.voucherUuid,
+      code: entry.code || 'Removed voucher',
+      given: entry.given ?? 0,
+    }))
+}
+
 function createdLabel(item: AdminPromoQr) {
   if (!item.createdAt) {
     return ''
@@ -685,7 +701,7 @@ onBeforeUnmount(() => {
             </UButton>
           </div>
 
-          <fieldset class="rounded-lg border border-stone-100 bg-stone-50/80 p-3">
+          <fieldset class="min-w-0 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
             <legend class="px-1 text-sm font-medium text-stone-800">
               Voucher
             </legend>
@@ -758,6 +774,7 @@ onBeforeUnmount(() => {
                       v-model="row.voucherUuid"
                       class="min-w-0 flex-1 rounded-md border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800"
                       aria-label="Giveaway voucher"
+                      :title="giveawayVoucherChoices.find(option => option.value === row.voucherUuid)?.label"
                       :disabled="saving"
                     >
                       <option value="">
@@ -895,7 +912,7 @@ onBeforeUnmount(() => {
             :disabled="saving || !ready"
           />
 
-          <fieldset class="rounded-lg border border-stone-100 bg-stone-50/80 p-3">
+          <fieldset class="min-w-0 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
             <legend class="px-1 text-sm font-medium text-stone-800">
               Style
             </legend>
@@ -1036,6 +1053,11 @@ onBeforeUnmount(() => {
         <p class="mt-1 text-xs text-stone-500">
           A disabled QR tells people the promotion has ended. Turn it back on any time.
         </p>
+        <p class="mt-1 text-xs text-stone-500">
+          {{ ready && !statsReady
+            ? 'Run supabase/migrations/20261208120000_promo_qr_stats.sql in the Supabase SQL editor to see visits and vouchers given.'
+            : 'Visits count each person once a day. Your own visits while signed in as admin are not counted.' }}
+        </p>
       </div>
       <ul
         v-if="items.length"
@@ -1074,6 +1096,44 @@ onBeforeUnmount(() => {
                 <span v-if="item.scratchVoucher"> · Scratch to reveal</span>
                 <span v-if="item.giveaway"> · Random giveaway ({{ item.giveaway.vouchers.length }} {{ item.giveaway.vouchers.length === 1 ? 'voucher' : 'vouchers' }})</span>
                 <span v-if="item.giveaway?.requiredLinkUuids.length"> · Follow us first</span>
+              </p>
+              <div
+                v-if="item.stats"
+                class="mt-2 flex flex-wrap gap-1.5 text-xs text-stone-700"
+              >
+                <span class="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-1">
+                  <UIcon
+                    name="i-lucide-scan-line"
+                    class="size-3.5 shrink-0 text-stone-500"
+                  />
+                  {{ plural(item.stats.visits, 'visit', 'visits') }}
+                </span>
+                <span class="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-1">
+                  <UIcon
+                    name="i-lucide-users"
+                    class="size-3.5 shrink-0 text-stone-500"
+                  />
+                  {{ plural(item.stats.visitors, 'person', 'people') }}
+                </span>
+                <span
+                  v-if="item.giveaway || item.stats.vouchersGiven"
+                  class="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-1"
+                >
+                  <UIcon
+                    name="i-lucide-ticket"
+                    class="size-3.5 shrink-0 text-stone-500"
+                  />
+                  {{ plural(item.stats.vouchersGiven, 'voucher given', 'vouchers given') }}
+                </span>
+              </div>
+              <p
+                v-if="item.stats?.vouchersGiven && givenByVoucher(item).length"
+                class="mt-1.5 text-xs text-stone-500"
+              >
+                <span
+                  v-for="(entry, index) in givenByVoucher(item)"
+                  :key="entry.key"
+                >{{ index ? ' · ' : '' }}{{ entry.code }} × {{ entry.given.toLocaleString('en-PH') }}</span>
               </p>
               <p
                 v-if="item.giveaway?.vouchers.some(entry => !entry.available)"

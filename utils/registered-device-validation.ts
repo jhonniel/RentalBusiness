@@ -30,6 +30,15 @@ export const registeredDeviceListQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(50).default(20),
 }).strict()
 
+export const deviceUsageQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(10),
+}).strict()
+
+export const removeRentalDeviceSchema = z.object({
+  deviceUuid: z.string().uuid('Choose a device.'),
+}).strict()
+
 export const assignDeviceSchema = z.object({
   rentalCode: z.string().trim().min(3, 'Enter a rental code.').max(40),
 }).strict()
@@ -51,4 +60,5 @@ export const unlockDeviceSchema = z.object({
 
 export type RegisteredDeviceInput = z.infer<typeof registeredDeviceInputSchema>
 export type AssignDeviceInput = z.infer<typeof assignDeviceSchema>
+export type DeviceUsageQuery = z.infer<typeof deviceUsageQuerySchema>
 export type UnlockDeviceInput = z.infer<typeof unlockDeviceSchema>

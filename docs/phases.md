@@ -204,7 +204,7 @@ The voucher is picked on the server (`POST /api/promo/[code]/giveaway`) and reco
 
 Feedback vouchers are for feedback only: the voucher set as the feedback thank-you, its `Feedback · …` codes, and personal giveaway prize codes cannot be chosen for a promotion (single voucher or random giveaway). The form does not list them and the server refuses them. A promotion saved before this rule keeps its voucher until it is edited.
 
-Not in this phase: counts of how many of each voucher were handed out (the rows are in `promo_qr_draws`), and "no prize" outcomes.
+Not in this phase: "no prize" outcomes. Counts of vouchers handed out came in Phase 38.
 
 ## Phase 37 — Search (SEO) on jryrentals.online (completed)
 
@@ -213,6 +213,27 @@ Search engines and shared links now get one address, `https://jryrentals.online`
 No database changes. Steps for Vercel, Supabase, Google Search Console, and Bing are in `docs/deployment.md` under "Domain and search engines".
 
 Not in this phase: the shop's phone number and opening hours in the business data (they are not shown publicly on the site today), and a Google Business Profile, which is set up outside this app.
+
+## Phase 38 — Promotion QR tracking (completed)
+
+Admin → Social Media → **Your promotion QR codes** now shows, for each promotion: **visits** (how many times the page was opened, counting a person once per day), **people** (different visitors), and **vouchers given** by the random giveaway, with the count per voucher.
+
+- Visits are reported by the page when it opens in a browser (`POST /api/promo/[code]/visit`) and stored in `promo_qr_visits`. Reloads on the same day, disabled promotions, and a signed-in admin are not counted. Link-preview robots do not run the page, so they are not counted either.
+- Vouchers given are counted from `promo_qr_draws`, so vouchers handed out before this phase are included. A promotion with one fixed voucher shows the same code to everyone, so it has visits but no "given" number.
+- Counting starts when `supabase/migrations/20261208120000_promo_qr_stats.sql` is pasted into the Supabase SQL editor; earlier visits were not recorded. Until then the list shows a hint instead of numbers and the public page works as before.
+- The numbers are a guide: a visitor who clears browser data or scans on a second phone counts as a new person.
+
+Not in this phase: charts, date ranges, and how many handed-out vouchers were later used on a booking.
+
+## Phase 39 — Device record on a booking (completed)
+
+The rental detail **Assigned devices** box used to list only the devices a booking holds at that moment, so a device disappeared from the booking as soon as it was released (when the booking is completed or cancelled, or when its return time passes). The box now also has **Device record**: every device that was on the booking, with when it was put on and when it was released, marked "Released". Released devices can be assigned to other bookings as before.
+
+**Registered Devices** shows the other direction: selecting a device lists **Who used this device** — the customer, booking code, booking dates, and when the device was on that booking, five per page, newest first (`GET /api/admin/devices/[uuid]/history`). The entry of a booking that still holds the device is marked "Using now".
+
+A booking lists only the devices that were bound to it. A device an admin takes off a booking by hand (**Remove** on the booking, or **Release** on Registered Devices) is marked removed: it leaves the booking's record, the device's list, and the usage count, and can be put back by assigning it again. A device that stays until the booking ends is released by the system and stays on the record. A released device that does not belong on a record can be removed there too. This needs `supabase/migrations/20261208130000_device_assignment_removed.sql` (one new nullable column; it also marks past hand removals found in the audit log); until it is pasted, removed devices keep showing.
+
+Otherwise no rule changed: when a device is released, who can unlock its details, and stock counting are the same. Every assign already saves a row in `rental_asset_assignments` (device, booking, time), the booking gives the customer, and both lists are read from those rows.
 
 ## Phase report template
 

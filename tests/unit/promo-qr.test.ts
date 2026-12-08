@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { PromoQrRow } from '../../utils/promo-qr'
 import {
   PROMO_QR_MAX_HIGHLIGHTS,
+  buildPromoQrStats,
   createPromoQrCode,
   isPromoQrButtonUrl,
   isPromoQrCode,
@@ -430,5 +431,40 @@ describe('promotion QR random voucher giveaway', () => {
       { voucherUuid: voucherC, chancePercent: 5, code: null, name: null, available: false },
     ])
     expect(toAdminPromoQr(row).giveaway).toBeNull()
+  })
+
+  it('shows the admin the visits and the vouchers given per promotion', () => {
+    const otherPromo = '77777777-7777-4777-8777-777777777777'
+    const stats = buildPromoQrStats(
+      [
+        { promo_qr_uuid: row.uuid.toUpperCase(), visits: '120', visitors: 95 },
+        { promo_qr_uuid: otherPromo, visits: 3, visitors: 3 },
+      ],
+      [
+        { promo_qr_uuid: row.uuid, voucher_uuid: voucherA.toUpperCase(), given: '30' },
+        { promo_qr_uuid: row.uuid, voucher_uuid: voucherB, given: 4 },
+        // A voucher that was taken out of the giveaway later still counts in the total.
+        { promo_qr_uuid: row.uuid, voucher_uuid: '88888888-8888-4888-8888-888888888888', given: 2 },
+        { promo_qr_uuid: otherPromo, voucher_uuid: voucherA, given: 9 },
+      ],
+    )
+    const item = toAdminPromoQr({ ...row, giveaway_pool: pool }, { stats })
+    expect(item.stats).toEqual({ visits: 120, visitors: 95, vouchersGiven: 36 })
+    expect(item.giveaway?.vouchers.map(entry => entry.given)).toEqual([30, 4, 0])
+
+    // A promotion nobody opened yet shows zeros, not blanks.
+    const quiet = toAdminPromoQr({ ...row, uuid: '66666666-6666-4666-8666-666666666666', giveaway_pool: pool }, { stats })
+    expect(quiet.stats).toEqual({ visits: 0, visitors: 0, vouchersGiven: 0 })
+    expect(quiet.giveaway?.vouchers.map(entry => entry.given)).toEqual([0, 0, 0])
+
+    // Before the tracking SQL is applied there are no numbers at all.
+    const untracked = toAdminPromoQr({ ...row, giveaway_pool: pool }, { stats: null })
+    expect(untracked.stats).toBeNull()
+    expect(untracked.giveaway?.vouchers.map(entry => entry.given)).toEqual([null, null, null])
+    expect(toAdminPromoQr(row).stats).toBeNull()
+
+    // Odd values from the database never turn into negative or broken numbers.
+    const odd = buildPromoQrStats([{ promo_qr_uuid: row.uuid, visits: null, visitors: '-4' }], [])
+    expect(toAdminPromoQr(row, { stats: odd }).stats).toEqual({ visits: 0, visitors: 0, vouchersGiven: 0 })
   })
 })

@@ -1,4 +1,10 @@
-import type { PublicDeviceLockedPreview, PublicDevicePage, PublicRegisteredDevice } from '~/types/registered-device'
+import type {
+  PublicDeviceLockedPreview,
+  PublicDevicePage,
+  PublicDeviceUsage,
+  PublicRegisteredDevice,
+  PublicRentalDeviceRecord,
+} from '~/types/registered-device'
 import { BUSINESS_TIMEZONE, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES } from './constants'
 import type { EquipmentStatus } from './constants'
 import { personDisplayName } from './person'
@@ -255,6 +261,60 @@ export function mergeBagContentsWithAddons(base: string[], addonLabels: string[]
     merged.push(text)
   }
   return merged.slice(0, 60)
+}
+
+/** Who used a device: one entry per booking it was on. Rows whose booking cannot be read are left out. */
+export function toDeviceUsage(rows: DeviceAssignmentRow[]): PublicDeviceUsage[] {
+  return rows.flatMap((row) => {
+    const rental = Array.isArray(row.rental_requests) ? row.rental_requests[0] : row.rental_requests
+    if (!rental) {
+      return []
+    }
+    const customer = Array.isArray(rental.profiles) ? rental.profiles[0] : rental.profiles
+    return [{
+      uuid: row.uuid,
+      rentalUuid: rental.uuid,
+      rentalCode: rental.code,
+      rentalStatus: rental.status,
+      customerName: personDisplayName({
+        firstName: customer?.first_name,
+        lastName: customer?.last_name,
+      }, 'Customer'),
+      startsOn: rental.starts_on,
+      endsOn: rental.ends_on,
+      assignedAt: row.assigned_at,
+      releasedAt: row.released_at,
+    }]
+  })
+}
+
+/**
+ * The released devices of a booking, newest first. They stay on the booking as a record
+ * while the unit itself is free for other bookings. Rows still holding the device are left out.
+ */
+export function toRentalDeviceRecords(
+  rows: Array<Pick<DeviceAssignmentRow, 'uuid' | 'assigned_at' | 'released_at'> & {
+    equipment_assets?: RegisteredDeviceRow | RegisteredDeviceRow[] | null
+  }>,
+): PublicRentalDeviceRecord[] {
+  return rows
+    .flatMap((row) => {
+      const device = Array.isArray(row.equipment_assets) ? row.equipment_assets[0] : row.equipment_assets
+      if (!row.released_at || !device) {
+        return []
+      }
+      const product = Array.isArray(device.products) ? device.products[0] : device.products
+      return [{
+        uuid: row.uuid,
+        deviceUuid: device.uuid,
+        label: device.label,
+        assetCode: device.asset_code,
+        productName: product?.name || '',
+        assignedAt: row.assigned_at,
+        releasedAt: row.released_at,
+      }]
+    })
+    .sort((a, b) => b.assignedAt.localeCompare(a.assignedAt))
 }
 
 export function toPublicRegisteredDevice(

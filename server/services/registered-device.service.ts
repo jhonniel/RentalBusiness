@@ -2,13 +2,20 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type {
+  AdminDeviceUsageResponse,
   AdminRegisteredDeviceListResponse,
   PublicDeviceLockedPreview,
   PublicDeviceLookupResponse,
   PublicDevicePage,
   PublicRegisteredDevice,
+  PublicRentalDeviceRecord,
 } from '../../types/registered-device'
-import type { AssignDeviceInput, RegisteredDeviceInput, UnlockDeviceInput } from '../../utils/registered-device-validation'
+import type {
+  AssignDeviceInput,
+  DeviceUsageQuery,
+  RegisteredDeviceInput,
+  UnlockDeviceInput,
+} from '../../utils/registered-device-validation'
 import {
   createDevicePublicCode,
   isDeviceAssignmentHolding,
@@ -16,9 +23,11 @@ import {
   normalizeDevicePublicCode,
   rankMostRentedDevices,
   rentalCodeMatchesAssignment,
+  toDeviceUsage,
   toPublicDeviceLockedPreview,
   toPublicDevicePage,
   toPublicRegisteredDevice,
+  toRentalDeviceRecords,
 } from '../../utils/registered-device'
 import { normalizeSku } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -39,12 +48,18 @@ import {
   listActiveAssignmentsForAssets,
   listActiveAssignmentsForRental,
   listAssignmentDeviceRanks,
+  listAssignmentsForAsset,
+  listAssignmentsForRental,
+  listRemovedAssignmentUuidsForRental,
+  markAssignmentRemoved,
+  markRentalDeviceRecordRemoved,
   listBlockingAssignmentsWithRentals,
   listRegisteredDevices,
   REGISTERED_DEVICE_SETUP_MESSAGE,
   releaseAssignmentByUuid,
   releaseAssignmentsForRental,
   rentalHasProductLine,
+  restoreRemovedAssignment,
   updateRegisteredDeviceByUuid,
 } from '../repositories/registered-device.repository'
 
@@ -285,12 +300,17 @@ export async function assignRegisteredDevice(
   })
 
   // Past / finished bookings still get a usage row, but released immediately so the unit stays free.
-  await insertAssignment(client, {
+  const assignment = {
     rental_id: rental.id,
     equipment_asset_id: device.id,
     assigned_at: nowIso,
     released_at: holdsDevice ? null : nowIso,
-  })
+  }
+  // A device an admin took off this booking earlier is put back on its existing row.
+  const restored = await restoreRemovedAssignment(client, assignment)
+  if (!restored) {
+    await insertAssignment(client, assignment)
+  }
 
   const mapped = await loadMappedDevice(client, device.uuid)
   await recordAudit(event, client, {
@@ -303,6 +323,7 @@ export async function assignRegisteredDevice(
       rentalUuid: rental.uuid,
       holding: holdsDevice,
       usageOnly: !holdsDevice,
+      restored: Boolean(restored),
     },
   })
   return mapped
@@ -320,17 +341,58 @@ export async function releaseRegisteredDevice(event: H3Event, client: Client, de
   }
 
   await releaseAssignmentByUuid(client, active.uuid)
+  // An admin took the device off the booking, so the booking no longer lists it.
+  // (A device that stays until the booking ends is released by the system and stays on the record.)
+  const removedFromBooking = await markAssignmentRemoved(client, active.uuid)
   const mapped = await loadMappedDevice(client, device.uuid)
   await recordAudit(event, client, {
     action: 'device.release',
     entity: 'rental_asset_assignments',
     entityId: active.uuid,
     previous: { deviceUuid: device.uuid },
+    next: { removedFromBooking },
   })
   return mapped
 }
 
-export async function getRentalAssignedDevices(client: Client, rentalIdentifier: string) {
+/**
+ * Takes a device off the record of a booking it was on (wrong unit, or it was never really used there).
+ * The row stays in the database; the booking just stops listing it.
+ */
+export async function removeRentalDeviceRecord(
+  event: H3Event,
+  client: Client,
+  rentalIdentifier: string,
+  deviceUuid: string,
+) {
+  const rental = await findRentalForDevices(client, rentalIdentifier)
+  const device = await findRegisteredDeviceByUuid(client, deviceUuid)
+  if (!device) {
+    throw new AppError('Device not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const removed = await markRentalDeviceRecordRemoved(client, rental.id, device.id)
+  if (removed === null) {
+    throw new AppError(
+      'Paste supabase/migrations/20261208130000_device_assignment_removed.sql in Supabase to remove devices from a booking record.',
+      409,
+      ERROR_CODES.CONFLICT,
+    )
+  }
+  if (!removed.length) {
+    throw new AppError('That device is not on this booking’s record.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  await recordAudit(event, client, {
+    action: 'device.record_remove',
+    entity: 'rental_asset_assignments',
+    entityId: removed[0]!,
+    previous: { deviceUuid: device.uuid, rentalCode: rental.code, rentalUuid: rental.uuid },
+  })
+  return { ok: true }
+}
+
+async function findRentalForDevices(client: Client, rentalIdentifier: string) {
   // Do not query uuid with a rental code — Postgres rejects non-uuid strings and the page looked empty.
   const row = isUuid(rentalIdentifier)
     ? await findRentalIdentity(client, rentalIdentifier)
@@ -340,13 +402,32 @@ export async function getRentalAssignedDevices(client: Client, rentalIdentifier:
   if (!row) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
+  return row
+}
 
-  // Management UI only needs currently assigned units. Released history was
-  // keeping devices in this list and hiding them from "Add devices".
-  const { rows, ready } = await listActiveAssignmentsForRental(client, row.id)
+export async function getRentalAssignedDevices(client: Client, rentalIdentifier: string) {
+  const row = await findRentalForDevices(client, rentalIdentifier)
+
+  // Free what is due first, so a device never shows as held here and then vanishes on the next load.
+  await releaseExpiredHoldingAssignments(client)
+
+  // `items` are the units this booking holds now (they can be removed, and are hidden from "Add devices").
+  // `history` are the released ones: kept on the booking as a record, free for other bookings.
+  // A device an admin took off the booking is not part of its record.
+  const [{ rows: assignments, ready }, removed] = await Promise.all([
+    listAssignmentsForRental(client, row.id),
+    listRemovedAssignmentUuidsForRental(client, row.id),
+  ])
   if (!ready) {
-    return { items: [] as PublicRegisteredDevice[], ready: false }
+    return {
+      items: [] as PublicRegisteredDevice[],
+      history: [] as PublicRentalDeviceRecord[],
+      ready: false,
+      removeReady: false,
+    }
   }
+  const rows = assignments.filter(assignment => !assignment.released_at)
+  const history = toRentalDeviceRecords(assignments.filter(assignment => !removed.uuids.has(assignment.uuid)))
 
   const byAsset = new Map<number, (typeof rows)[number]>()
   for (const assignment of rows) {
@@ -362,7 +443,28 @@ export async function getRentalAssignedDevices(client: Client, rentalIdentifier:
     return [Array.isArray(asset) ? asset[0] : asset].filter(Boolean)
   })
   const mapped = await mapDevices(client, devices)
-  return { items: mapped, ready: true }
+  return { items: mapped, history, ready: true, removeReady: removed.ready }
+}
+
+/** Who used a device: the customer and booking of every time it was assigned, newest first. */
+export async function getDeviceUsageHistory(
+  client: Client,
+  deviceUuid: string,
+  query: DeviceUsageQuery,
+): Promise<AdminDeviceUsageResponse> {
+  const device = isUuid(deviceUuid) ? await findRegisteredDeviceByUuid(client, deviceUuid) : null
+  if (!device) {
+    throw new AppError('Device not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const from = (query.page - 1) * query.pageSize
+  const { rows, total } = await listAssignmentsForAsset(client, device.id, { from, to: from + query.pageSize - 1 })
+  return {
+    items: toDeviceUsage(rows),
+    page: query.page,
+    pageSize: query.pageSize,
+    total,
+  }
 }
 
 export async function releaseDevicesForRental(client: Client, rentalId: number) {

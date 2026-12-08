@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
 import type { AdminSystemUser } from '~/types/notification'
-import type { PublicRegisteredDevice } from '~/types/registered-device'
+import type { PublicRegisteredDevice, PublicRentalDeviceRecord } from '~/types/registered-device'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
@@ -48,8 +48,23 @@ const {
   refresh: refreshDevices,
 } = await useFetch<{
   items: PublicRegisteredDevice[]
+  history?: PublicRentalDeviceRecord[]
   ready: boolean
+  /** False until the removed-mark SQL is applied: removed devices then still show on the record. */
+  removeReady?: boolean
 }>(() => `/api/admin/rentals/${identifier.value}/devices`)
+
+/** Devices that were on this booking and are released now. Kept as a record. */
+const deviceRecords = computed(() => rentalDevices.value?.history ?? [])
+
+function deviceRecordPeriod(record: PublicRentalDeviceRecord) {
+  const assigned = formatBusinessDateTime(record.assignedAt)
+  const released = formatBusinessDateTime(record.releasedAt)
+  // Added to a booking that was already over: recorded and released in the same moment.
+  return assigned === released
+    ? `Recorded ${assigned}`
+    : `On this booking ${assigned} to ${released}`
+}
 
 const rentalProductUuids = computed(() =>
   [...new Set((rental.value?.items || []).map(item => item.product.uuid))],
@@ -107,11 +122,54 @@ const deviceRemoveConfirmTitle = computed(() => {
 })
 const deviceRemoveConfirmDescription = computed(() => {
   const count = deviceRemoveConfirmUuids.value.length
+  if (rentalDevices.value?.removeReady) {
+    return count <= 1
+      ? 'This device will be taken off this booking and will no longer be listed here. You can add it again later.'
+      : 'These devices will be taken off this booking and will no longer be listed here. You can add them again later.'
+  }
   if (count <= 1) {
     return 'This device will be unassigned from the booking. Usage history stays on file.'
   }
   return 'These devices will be unassigned from the booking. Usage history stays on file.'
 })
+
+// Taking a released device off this booking's record (wrong unit, or it was never used here).
+const recordRemoveTarget = ref<PublicRentalDeviceRecord | null>(null)
+const recordRemoveOpen = computed({
+  get: () => Boolean(recordRemoveTarget.value),
+  set: (open) => {
+    if (!open) {
+      recordRemoveTarget.value = null
+    }
+  },
+})
+const recordRemoving = ref(false)
+
+async function removeDeviceRecord() {
+  const record = recordRemoveTarget.value
+  if (!record || recordRemoving.value) {
+    return
+  }
+  recordRemoving.value = true
+  try {
+    await $fetch(`/api/admin/rentals/${identifier.value}/devices/remove`, {
+      method: 'POST',
+      body: { deviceUuid: record.deviceUuid },
+    })
+    recordRemoveTarget.value = null
+    toast.add({ title: 'Removed from this booking', color: 'success' })
+    await refreshRentalDevices()
+  }
+  catch (err) {
+    const payload = typeof err === 'object' && err && 'data' in err
+      ? (err as { data?: { message?: string } }).data
+      : null
+    toast.add({ title: payload?.message || 'Could not remove that device', color: 'error' })
+  }
+  finally {
+    recordRemoving.value = false
+  }
+}
 
 const assignableDevices = computed(() => {
   const assigned = new Set((rentalDevices.value?.items || []).map(item => item.uuid))
@@ -1281,15 +1339,72 @@ async function removeRental() {
                 </li>
               </ul>
               <p class="text-xs leading-5 text-stone-500">
-                You can remove devices anytime after saving. Past bookings still keep usage history; once the rental days are over the unit is free for the next booking.
+                You can remove devices anytime after saving. Once the rental days are over the unit is free for the next booking, and it stays listed here as a record.
               </p>
             </div>
             <p
               v-else-if="!rentalDevicesError"
               class="mt-3 text-stone-600"
             >
-              No devices on this booking yet. Select one or more free units below.
+              {{ deviceRecords.length
+                ? 'No device is held by this booking right now.'
+                : 'No devices on this booking yet. Select one or more free units below.' }}
             </p>
+
+            <div
+              v-if="deviceRecords.length && !rentalDevicesError"
+              class="mt-4 border-t border-stone-100 pt-4"
+            >
+              <p class="text-base font-semibold text-stone-900 sm:text-sm sm:font-medium sm:text-stone-800">
+                Device record
+              </p>
+              <p class="mt-0.5 text-xs leading-5 text-stone-500">
+                Devices used on this booking. They are released, so they can be assigned to other bookings.
+                {{ rentalDevices?.removeReady
+                  ? 'Remove one that does not belong here.'
+                  : 'To remove one that does not belong here, first run supabase/migrations/20261208130000_device_assignment_removed.sql in the Supabase SQL editor.' }}
+              </p>
+              <ul class="mt-2 space-y-2 sm:space-y-0 sm:overflow-hidden sm:rounded-xl sm:border sm:border-stone-100 sm:divide-y sm:divide-stone-100">
+                <li
+                  v-for="record in deviceRecords"
+                  :key="record.uuid"
+                  class="flex items-start justify-between gap-3 rounded-xl border border-stone-100 px-3 py-3 sm:rounded-none sm:border-0 sm:py-2.5"
+                >
+                  <span class="min-w-0">
+                    <NuxtLink
+                      :to="`/admin/registered-devices?device=${record.deviceUuid}`"
+                      class="block break-words text-sm font-semibold text-stone-900 hover:underline sm:font-medium"
+                    >
+                      {{ record.label || record.assetCode }}
+                    </NuxtLink>
+                    <span class="mt-0.5 block break-words text-xs text-stone-500">
+                      {{ record.productName }} · {{ record.assetCode }}
+                    </span>
+                    <span class="mt-0.5 block text-xs text-stone-500">
+                      {{ deviceRecordPeriod(record) }}
+                    </span>
+                  </span>
+                  <span class="flex shrink-0 items-center gap-1.5">
+                    <span class="rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium text-stone-600">
+                      Released
+                    </span>
+                    <button
+                      v-if="rentalDevices?.removeReady"
+                      type="button"
+                      class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600 hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      :aria-label="`Remove ${record.label || record.assetCode} from this booking`"
+                      :disabled="recordRemoving"
+                      @click="recordRemoveTarget = record"
+                    >
+                      <UIcon
+                        name="i-lucide-trash-2"
+                        class="size-4"
+                      />
+                    </button>
+                  </span>
+                </li>
+              </ul>
+            </div>
 
             <div class="mt-4 space-y-3 border-t border-stone-100 pt-4">
               <div
@@ -2049,6 +2164,14 @@ async function removeRental() {
       confirm-label="Remove"
       :loading="deviceReleasing || Boolean(deviceReleasingUuid)"
       @confirm="confirmDeviceRemove"
+    />
+    <AdminConfirmModal
+      v-model:open="recordRemoveOpen"
+      title="Remove this device from the booking?"
+      :description="`${recordRemoveTarget?.label || recordRemoveTarget?.assetCode || 'This device'} will no longer be listed on this booking, and this booking will no longer count as a use of it. You can add it again later.`"
+      confirm-label="Remove"
+      :loading="recordRemoving"
+      @confirm="removeDeviceRecord"
     />
     <AdminConfirmModal
       v-model:open="deleteOpen"

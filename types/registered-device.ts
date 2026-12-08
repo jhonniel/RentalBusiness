@@ -1,5 +1,39 @@
 import type { EquipmentStatus } from '~/utils/constants'
 
+/** One time a device was on a booking: which customer used it, and when. */
+export interface PublicDeviceUsage {
+  /** The assignment uuid. */
+  uuid: string
+  rentalUuid: string
+  rentalCode: string
+  rentalStatus: string
+  customerName: string
+  startsOn: string
+  endsOn: string
+  assignedAt: string
+  /** Null while the booking still holds the device. */
+  releasedAt: string | null
+}
+
+export interface AdminDeviceUsageResponse {
+  items: PublicDeviceUsage[]
+  page: number
+  pageSize: number
+  total: number
+}
+
+/** A device that was on a booking and has since been released. Kept on the booking as a record. */
+export interface PublicRentalDeviceRecord {
+  /** The assignment uuid: one record per time the device was put on the booking. */
+  uuid: string
+  deviceUuid: string
+  label: string | null
+  assetCode: string
+  productName: string
+  assignedAt: string
+  releasedAt: string
+}
+
 export interface PublicRegisteredDevice {
   uuid: string
   publicCode: string

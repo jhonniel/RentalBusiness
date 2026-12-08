@@ -53,6 +53,16 @@ const ASSIGNMENT_SELECT = `
 export const REGISTERED_DEVICE_SETUP_MESSAGE
   = 'Paste the registered devices SQL in Supabase to turn on Registered Devices.'
 
+/**
+ * `removed_at` comes from 20261208130000_device_assignment_removed.sql. Until that SQL is pasted
+ * nothing counts as removed, so these queries are simply run again without it.
+ * Checked before `isMissingColumn`, which would otherwise read it as "registered devices are not set up".
+ */
+function isMissingRemovedColumn(error: { code?: string, message?: string } | null) {
+  return (error?.code === '42703' || error?.code === 'PGRST204')
+    && Boolean(error?.message?.includes('removed_at'))
+}
+
 function isMissingColumn(error: { code?: string, message?: string } | null) {
   return error?.code === '42703'
     || error?.code === 'PGRST204'
@@ -195,10 +205,17 @@ export async function countAssignmentsByAssetIds(client: Client, assetIds: numbe
     return counts
   }
 
-  const { data, error } = await client
-    .from('rental_asset_assignments')
-    .select('equipment_asset_id')
-    .in('equipment_asset_id', assetIds)
+  const load = (skipRemoved: boolean) => {
+    const query = client
+      .from('rental_asset_assignments')
+      .select('equipment_asset_id')
+      .in('equipment_asset_id', assetIds)
+    return skipRemoved ? query.is('removed_at' as never, null) : query
+  }
+  let { data, error } = await load(true)
+  if (isMissingRemovedColumn(error)) {
+    ({ data, error } = await load(false))
+  }
 
   if (isRegisteredDevicesReadyError(error)) {
     return counts
@@ -216,17 +233,24 @@ export async function countAssignmentsByAssetIds(client: Client, assetIds: numbe
 
 /** Assignment rows with device identity for most-rented ranking. */
 export async function listAssignmentDeviceRanks(client: Client) {
-  const { data, error } = await client
-    .from('rental_asset_assignments')
-    .select(`
-      equipment_asset_id,
-      equipment_assets (
-        uuid,
-        label,
-        asset_code,
-        products ( name )
-      )
-    `)
+  const load = (skipRemoved: boolean) => {
+    const query = client
+      .from('rental_asset_assignments')
+      .select(`
+        equipment_asset_id,
+        equipment_assets (
+          uuid,
+          label,
+          asset_code,
+          products ( name )
+        )
+      `)
+    return skipRemoved ? query.is('removed_at' as never, null) : query
+  }
+  let { data, error } = await load(true)
+  if (isMissingRemovedColumn(error)) {
+    ({ data, error } = await load(false))
+  }
 
   if (isRegisteredDevicesReadyError(error)) {
     return [] as Array<{
@@ -286,6 +310,33 @@ export async function listActiveAssignmentsForAssets(client: Client, assetIds: n
   }
 
   return (data ?? []) as unknown as Array<DeviceAssignmentRow & { equipment_asset_id: number, rental_id: number }>
+}
+
+/** Every booking a device was on (current and past), newest first, one page at a time. */
+export async function listAssignmentsForAsset(client: Client, assetId: number, range: { from: number, to: number }) {
+  // A device an admin took off a booking was not really used on it, so it is left out.
+  const load = (skipRemoved: boolean) => {
+    const query = client
+      .from('rental_asset_assignments')
+      .select(ASSIGNMENT_SELECT, { count: 'exact' })
+      .eq('equipment_asset_id', assetId)
+    return (skipRemoved ? query.is('removed_at' as never, null) : query)
+      .order('assigned_at', { ascending: false })
+      .range(range.from, range.to)
+  }
+  let { data, error, count } = await load(true)
+  if (isMissingRemovedColumn(error)) {
+    ({ data, error, count } = await load(false))
+  }
+
+  if (isRegisteredDevicesReadyError(error)) {
+    return { rows: [] as DeviceAssignmentRow[], total: 0 }
+  }
+  if (error) {
+    throw new AppError('We could not load who used that device.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return { rows: (data ?? []) as unknown as DeviceAssignmentRow[], total: count ?? 0 }
 }
 
 type AssignmentWithAsset = DeviceAssignmentRow & {
@@ -480,6 +531,106 @@ export async function releaseAssignmentByUuid(client: Client, uuid: string, rele
     failure('We could not release that device.', error)
   }
   return data as unknown as DeviceAssignmentRow
+}
+
+/** Assignment uuids of a booking that an admin took off it. `ready` is false until the removed-mark SQL is applied. */
+export async function listRemovedAssignmentUuidsForRental(client: Client, rentalId: number) {
+  const { data, error } = await client
+    .from('rental_asset_assignments')
+    .select('uuid')
+    .eq('rental_id', rentalId)
+    .not('removed_at' as never, 'is', null)
+
+  if (isMissingRemovedColumn(error) || isRegisteredDevicesReadyError(error)) {
+    return { uuids: new Set<string>(), ready: false as const }
+  }
+  if (error) {
+    throw new AppError('We could not load assigned devices.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+  const rows = (data ?? []) as unknown as Array<{ uuid: string }>
+  return { uuids: new Set(rows.map(row => String(row.uuid))), ready: true as const }
+}
+
+/**
+ * Marks a released assignment as taken off its booking by an admin. The row stays on file.
+ * Returns false when the removed-mark SQL is not applied yet.
+ */
+export async function markAssignmentRemoved(client: Client, uuid: string, removedAt = new Date().toISOString()) {
+  const { error } = await client
+    .from('rental_asset_assignments')
+    .update({ removed_at: removedAt } as never)
+    .eq('uuid', uuid)
+
+  if (isMissingRemovedColumn(error)) {
+    return false
+  }
+  if (error) {
+    failure('We could not remove that device from the booking.', error)
+  }
+  return true
+}
+
+/**
+ * Takes a device off the record of a booking it is no longer held by. Returns the assignment uuids
+ * it marked (empty when the device is not on that record), or null when the SQL is not applied yet.
+ */
+export async function markRentalDeviceRecordRemoved(
+  client: Client,
+  rentalId: number,
+  assetId: number,
+  removedAt = new Date().toISOString(),
+) {
+  const { data, error } = await client
+    .from('rental_asset_assignments')
+    .update({ removed_at: removedAt } as never)
+    .eq('rental_id', rentalId)
+    .eq('equipment_asset_id', assetId)
+    .not('released_at', 'is', null)
+    .is('removed_at' as never, null)
+    .select('uuid')
+
+  if (isMissingRemovedColumn(error)) {
+    return null
+  }
+  if (error) {
+    failure('We could not remove that device from the booking.', error)
+  }
+  return ((data ?? []) as Array<{ uuid: string }>).map(row => String(row.uuid))
+}
+
+/**
+ * Puts a device back on a booking an admin had taken it off. One device has one row per booking,
+ * so the removed row is reused instead of adding a second one. Null when there is no such row.
+ */
+export async function restoreRemovedAssignment(client: Client, values: {
+  rental_id: number
+  equipment_asset_id: number
+  assigned_at: string
+  released_at: string | null
+}) {
+  const { data, error } = await client
+    .from('rental_asset_assignments')
+    .update({
+      assigned_at: values.assigned_at,
+      released_at: values.released_at,
+      removed_at: null,
+    } as never)
+    .eq('rental_id', values.rental_id)
+    .eq('equipment_asset_id', values.equipment_asset_id)
+    .not('removed_at' as never, 'is', null)
+    .select(ASSIGNMENT_SELECT)
+    .maybeSingle()
+
+  if (isMissingRemovedColumn(error)) {
+    return null
+  }
+  if (error) {
+    if (error.code === '23505') {
+      throw new AppError('That device is already assigned to a rental.', 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    failure('We could not assign that device.', error)
+  }
+  return (data as unknown as DeviceAssignmentRow | null) ?? null
 }
 
 export async function releaseAssignmentsForRental(client: Client, rentalId: number, releasedAt = new Date().toISOString()) {

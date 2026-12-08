@@ -5,7 +5,6 @@ import {
   PROMO_QR_OPENED_LINKS_STORAGE_KEY,
   promoQrRequiredLinksOpened,
 } from '~/utils/promo-qr'
-import { SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY } from '~/utils/social-giveaway'
 
 /**
  * checking: asking the server whether this visitor already has a voucher.
@@ -32,24 +31,8 @@ export function usePromoGiveaway(promo: Ref<PublicPromoQr | null | undefined>) {
   const requiredUuids = computed(() => (giveaway.value?.requiredLinks ?? []).map(link => link.uuid))
   const allOpened = computed(() => promoQrRequiredLinksOpened(requiredUuids.value, openedLinkUuids.value))
 
-  // Kept for the tab when storage is blocked (private browsing).
-  let memoryVisitorId = ''
-
-  /** A random id for this browser. It carries no personal data; it only finds the same voucher again. */
-  function visitorId() {
-    try {
-      let id = localStorage.getItem(SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY)
-      if (!id || !UUID_RE.test(id)) {
-        id = crypto.randomUUID()
-        localStorage.setItem(SOCIAL_GIVEAWAY_VISITOR_STORAGE_KEY, id)
-      }
-      return id
-    }
-    catch {
-      memoryVisitorId ||= crypto.randomUUID()
-      return memoryVisitorId
-    }
-  }
+  /** The random id of this browser: it finds the same voucher again. */
+  const visitorId = promoVisitorId
 
   function readOpened() {
     try {

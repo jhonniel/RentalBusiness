@@ -59,6 +59,18 @@ export interface AdminPromoQrGiveawayVoucher extends PromoQrGiveawayEntry {
   label: string | null
   /** False when the voucher is disabled, expired, or used up: it is skipped in the draw. */
   available: boolean
+  /** How many people got this voucher from this promotion. Null until the tracking SQL is applied. */
+  given: number | null
+}
+
+/** What the shop can track for one promotion QR. */
+export interface AdminPromoQrStats {
+  /** Times the page was opened, counting each person once per day. */
+  visits: number
+  /** Different people (browsers) who opened the page. */
+  visitors: number
+  /** Vouchers the random giveaway handed out, including vouchers no longer in it. */
+  vouchersGiven: number
 }
 
 export interface AdminPromoQrGiveaway {
@@ -69,6 +81,8 @@ export interface AdminPromoQrGiveaway {
 export interface AdminPromoQr extends Omit<PublicPromoQr, 'socialLinks' | 'socialButtonColor' | 'giveaway'> {
   uuid: string
   giveaway: AdminPromoQrGiveaway | null
+  /** Visits and vouchers given. Null until the tracking SQL is applied, and right after a save. */
+  stats: AdminPromoQrStats | null
   /** Admin-only label, never sent to the public page. */
   name: string
   pageUrl: string
@@ -88,6 +102,8 @@ export interface AdminPromoQrListResponse {
   scratchReady: boolean
   /** False until the random giveaway SQL is applied. */
   giveawayReady: boolean
+  /** False until the tracking SQL (visits and vouchers given) is applied. */
+  statsReady: boolean
   /** Most promotion QR codes the shop can keep. */
   limit: number
 }

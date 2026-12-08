@@ -427,16 +427,7 @@ async function copyVoucher() {
                 </ul>
               </template>
 
-              <p
-                v-if="preview"
-                class="mt-3 text-[11px] leading-4"
-                :style="{ color: palette.muted }"
-              >
-                {{ requiredLinks.length
-                  ? 'After opening each button, people get one of your vouchers at random and scratch a popup to see the code.'
-                  : 'People get one of your vouchers at random and scratch a popup to see the code.' }}
-              </p>
-              <template v-else>
+              <template v-if="!preview">
                 <p
                   v-if="giveawayMessage"
                   class="mt-3 text-sm leading-5"

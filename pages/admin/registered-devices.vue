@@ -1,8 +1,13 @@
 <script setup lang="ts">
 import type { ProductListResponse } from '~/types/catalog'
-import type { AdminRegisteredDeviceListResponse, PublicRegisteredDevice } from '~/types/registered-device'
+import type {
+  AdminDeviceUsageResponse,
+  AdminRegisteredDeviceListResponse,
+  PublicDeviceUsage,
+  PublicRegisteredDevice,
+} from '~/types/registered-device'
 import { EQUIPMENT_STATUSES } from '~/utils/constants'
-import { formatBookingDateRange } from '~/utils/datetime'
+import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { qrSvg } from '~/utils/qr'
 import { registeredDeviceInputSchema } from '~/utils/registered-device-validation'
 
@@ -100,6 +105,38 @@ const form = reactive({
 })
 
 const selected = computed(() => items.value.find(item => item.uuid === selectedUuid.value) || null)
+
+// Who used the selected device: the customer and booking of every time it was assigned.
+const USAGE_PAGE_SIZE = 5
+const usagePage = ref(1)
+watch(selectedUuid, () => {
+  usagePage.value = 1
+})
+const {
+  data: usage,
+  pending: usagePending,
+  error: usageError,
+  refresh: refreshUsage,
+} = await useAsyncData(
+  'registered-device-usage',
+  () => selectedUuid.value
+    ? $fetch<AdminDeviceUsageResponse>(`/api/admin/devices/${selectedUuid.value}/history`, {
+        query: { page: usagePage.value, pageSize: USAGE_PAGE_SIZE },
+      })
+    : Promise.resolve(null),
+  { server: false, watch: [selectedUuid, usagePage] },
+)
+const usageTotalPages = computed(() => Math.max(1, Math.ceil((usage.value?.total ?? 0) / USAGE_PAGE_SIZE)))
+
+function usagePeriod(entry: PublicDeviceUsage) {
+  const assigned = formatBusinessDateTime(entry.assignedAt)
+  if (!entry.releasedAt) {
+    return `Since ${assigned}`
+  }
+  const released = formatBusinessDateTime(entry.releasedAt)
+  // Added to a booking that was already over: recorded and released in the same moment.
+  return assigned === released ? `Recorded ${assigned}` : `${assigned} to ${released}`
+}
 const qrMarkup = computed(() => selected.value ? qrSvg(selected.value.pageUrl, { withLogo: true }) : '')
 
 function resetForm() {
@@ -209,7 +246,7 @@ async function assignDevice() {
     toast.add({ title: 'Device assigned', color: 'success' })
     // Keep the rental code so the next free unit can be assigned to the same booking.
     assignCode.value = rentalCode
-    await refresh()
+    await Promise.all([refresh(), refreshUsage()])
   }
   catch (err) {
     const payload = typeof err === 'object' && err && 'data' in err
@@ -241,7 +278,7 @@ async function releaseDevice() {
     await $fetch(`/api/admin/devices/${selected.value.uuid}/release`, { method: 'POST' })
     toast.add({ title: 'Device released', color: 'success' })
     releaseConfirmOpen.value = false
-    await refresh()
+    await Promise.all([refresh(), refreshUsage()])
   }
   catch (err) {
     const payload = typeof err === 'object' && err && 'data' in err
@@ -865,6 +902,92 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
               </UButton>
             </form>
           </div>
+
+          <div class="border-t border-stone-100 pt-4 print:hidden">
+            <h4 class="text-sm font-medium text-stone-900">
+              Who used this device
+            </h4>
+            <p
+              v-if="usageError"
+              class="mt-2 text-sm text-red-700"
+            >
+              The list could not be loaded. Refresh the page, then try again.
+            </p>
+            <p
+              v-else-if="!usage && usagePending"
+              class="mt-2 text-sm text-stone-500"
+            >
+              Loading…
+            </p>
+            <p
+              v-else-if="!usage?.items.length"
+              class="mt-2 text-sm text-stone-600"
+            >
+              No customer has used this device yet.
+            </p>
+            <template v-else>
+              <p class="mt-1 text-xs text-stone-500">
+                {{ usage.total }} {{ usage.total === 1 ? 'booking' : 'bookings' }}, newest first
+              </p>
+              <ul class="mt-2 divide-y divide-stone-100 rounded-lg border border-stone-100">
+                <li
+                  v-for="entry in usage.items"
+                  :key="entry.uuid"
+                  class="flex items-start justify-between gap-3 px-3 py-2.5"
+                >
+                  <span class="min-w-0">
+                    <span class="block break-words text-sm font-medium text-stone-900">
+                      {{ entry.customerName }}
+                    </span>
+                    <span class="mt-0.5 block text-xs text-stone-500">
+                      <NuxtLink
+                        :to="`/admin/rentals/${entry.rentalCode}#assigned-devices`"
+                        class="font-medium text-lumen-700 hover:underline"
+                      >
+                        {{ entry.rentalCode }}
+                      </NuxtLink>
+                      · {{ formatBookingDateRange(entry.startsOn, entry.endsOn) }}
+                    </span>
+                    <span class="mt-0.5 block text-xs text-stone-500">
+                      {{ usagePeriod(entry) }}
+                    </span>
+                  </span>
+                  <span
+                    class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium"
+                    :class="entry.releasedAt ? 'bg-stone-100 text-stone-600' : 'bg-emerald-50 text-emerald-700'"
+                  >
+                    {{ entry.releasedAt ? 'Released' : 'Using now' }}
+                  </span>
+                </li>
+              </ul>
+              <div
+                v-if="usageTotalPages > 1"
+                class="mt-2 flex items-center justify-between gap-2"
+              >
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                  :disabled="usagePage <= 1 || usagePending"
+                  @click="usagePage -= 1"
+                >
+                  Newer
+                </UButton>
+                <p class="text-xs text-stone-500">
+                  Page {{ usagePage }} of {{ usageTotalPages }}
+                </p>
+                <UButton
+                  color="neutral"
+                  variant="outline"
+                  size="xs"
+                  :disabled="usagePage >= usageTotalPages || usagePending"
+                  @click="usagePage += 1"
+                >
+                  Older
+                </UButton>
+              </div>
+            </template>
+          </div>
         </aside>
       </div>
     </template>
@@ -872,7 +995,7 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
     <AdminConfirmModal
       v-model:open="releaseConfirmOpen"
       title="Release this device?"
-      description="The device will be unassigned from the current booking. Usage history stays on file."
+      description="The device will be taken off its current booking. That booking will no longer list it or count as a use of it. If the customer is simply done, mark the booking completed instead: the device is then freed and stays on the booking record."
       confirm-label="Release"
       :loading="releasing"
       @confirm="releaseDevice"

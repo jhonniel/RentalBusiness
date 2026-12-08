@@ -25,6 +25,9 @@ if (error.value?.statusCode === 404) {
 // A disabled QR still opens a page, so a printed code never lands on an error screen.
 const ended = computed(() => error.value?.statusCode === 410)
 
+// Lets the shop see how many people opened this promotion.
+usePromoVisit(data)
+
 // Random voucher giveaway: the server picks the voucher; this only asks for it.
 const {
   status: giveawayStatus,

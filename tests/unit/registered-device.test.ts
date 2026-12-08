@@ -17,7 +17,9 @@ import {
   rentalCodeMatchesAssignment,
   resolveBagContents,
   toPublicDeviceLockedPreview,
+  toDeviceUsage,
   toPublicDevicePage,
+  toRentalDeviceRecords,
   toPublicRegisteredDevice,
   wifiJoinUri,
 } from '../../utils/registered-device'
@@ -182,6 +184,81 @@ describe('registered devices', () => {
       ends_on: '2026-11-20',
       return_at: '2026-11-20T05:00:00.000Z',
     }, now)).toBe(false)
+  })
+
+  it('keeps released devices on the booking as a record, newest first', () => {
+    const device = (uuid: string, label: string | null, assetCode: string) => ({
+      uuid,
+      public_code: 'jry-dev-abcdefgh',
+      label,
+      asset_code: assetCode,
+      serial_number: null,
+      condition: 'good',
+      status: 'available' as const,
+      bag_pin: '1234',
+      wifi_name: 'JRY',
+      wifi_password: 'secret-wifi',
+      bag_contents: null,
+      notes: null,
+      updated_at: null,
+      products: { uuid: 'p1', name: 'Starlink Mini', sku: 'SL-MINI' },
+    })
+    const records = toRentalDeviceRecords([
+      // Still held by the booking: not a record yet.
+      { uuid: 'a-held', assigned_at: '2026-12-06T01:00:00+00:00', released_at: null, equipment_assets: device('d3', 'Unit 3', 'SL-003') },
+      { uuid: 'a-old', assigned_at: '2026-12-04T08:34:00+00:00', released_at: '2026-12-05T11:41:00+00:00', equipment_assets: [device('d4', null, 'SL-004')] },
+      { uuid: 'a-new', assigned_at: '2026-12-05T11:45:00+00:00', released_at: '2026-12-08T03:06:00+00:00', equipment_assets: device('d2', 'Unit 2', 'SL-002') },
+      // The device row could not be read: skipped instead of breaking the page.
+      { uuid: 'a-lost', assigned_at: '2026-12-01T00:00:00+00:00', released_at: '2026-12-02T00:00:00+00:00', equipment_assets: null },
+    ])
+    expect(records).toEqual([
+      { uuid: 'a-new', deviceUuid: 'd2', label: 'Unit 2', assetCode: 'SL-002', productName: 'Starlink Mini', assignedAt: '2026-12-05T11:45:00+00:00', releasedAt: '2026-12-08T03:06:00+00:00' },
+      { uuid: 'a-old', deviceUuid: 'd4', label: null, assetCode: 'SL-004', productName: 'Starlink Mini', assignedAt: '2026-12-04T08:34:00+00:00', releasedAt: '2026-12-05T11:41:00+00:00' },
+    ])
+    // A record never carries the bag pin, Wi-Fi details, or internal ids.
+    expect(JSON.stringify(records)).not.toMatch(/1234|secret-wifi|jry-dev-|"id"/)
+  })
+
+  it('lists who used a device: customer, booking, and when', () => {
+    const rental = (code: string, status: string, firstName: string | null, lastName: string | null) => ({
+      uuid: `r-${code}`,
+      code,
+      starts_on: '2026-12-05',
+      ends_on: '2026-12-08',
+      return_at: '2026-12-08T01:00:00+00:00',
+      status,
+      profiles: { first_name: firstName, last_name: lastName },
+    })
+    const usage = toDeviceUsage([
+      { uuid: 'a1', assigned_at: '2026-12-08T03:17:39+00:00', released_at: null, rental_requests: rental('JRY-20261208-11111', 'active', 'Ana', 'Cruz') },
+      { uuid: 'a2', assigned_at: '2026-12-05T11:45:00+00:00', released_at: '2026-12-08T03:06:00+00:00', rental_requests: [rental('JRY-20261205-28031', 'completed', null, null)] },
+      // The booking could not be read: skipped instead of breaking the list.
+      { uuid: 'a3', assigned_at: '2026-12-01T00:00:00+00:00', released_at: '2026-12-02T00:00:00+00:00', rental_requests: null },
+    ])
+    expect(usage).toEqual([
+      {
+        uuid: 'a1',
+        rentalUuid: 'r-JRY-20261208-11111',
+        rentalCode: 'JRY-20261208-11111',
+        rentalStatus: 'active',
+        customerName: 'Ana Cruz',
+        startsOn: '2026-12-05',
+        endsOn: '2026-12-08',
+        assignedAt: '2026-12-08T03:17:39+00:00',
+        releasedAt: null,
+      },
+      {
+        uuid: 'a2',
+        rentalUuid: 'r-JRY-20261205-28031',
+        rentalCode: 'JRY-20261205-28031',
+        rentalStatus: 'completed',
+        customerName: 'Customer',
+        startsOn: '2026-12-05',
+        endsOn: '2026-12-08',
+        assignedAt: '2026-12-05T11:45:00+00:00',
+        releasedAt: '2026-12-08T03:06:00+00:00',
+      },
+    ])
   })
 
   it('matches unlock booking codes to the assigned rental only', () => {

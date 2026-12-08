@@ -89,7 +89,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `rental_id` → rental_requests
 - `equipment_asset_id` → equipment_assets
 - Unique `(rental_id, equipment_asset_id)`
-- `assigned_at`, `released_at` (null while active). Partial unique index: one active assignment per asset. Completing or cancelling a rental releases assignments. Lifetime assignment count is “most used.”
+- `assigned_at`, `released_at` (null while active). Partial unique index: one active assignment per asset. Completing or cancelling a rental releases assignments, and so does the booking's return time passing. Released rows are never deleted: they are the device record shown on the booking. `removed_at` (`20261208130000_device_assignment_removed.sql`, null by default) is set when an admin takes the device off the booking by hand (wrong unit or a swap): the row stays, but the booking no longer lists it and it is not counted as a use. Assigning the same device to the same booking again clears it. Lifetime assignment count is “most used.”
 
 **Relationships**
 
@@ -295,6 +295,16 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - One row per voucher handed out by a promotion QR giveaway. Unique on (`promo_qr_id`, `visitor_key`): one voucher per visitor per promotion, and a returning visitor gets the same one.
 - `visitor_key` is a SHA-256 hash of the promotion uuid and the anonymous visitor id kept in the visitor's browser. No personal data.
 - Append-only: the service role may select and insert; admins may select; nobody has update or delete grants. Index on (`promo_qr_id`, `voucher_id`) for counting.
+
+**promo_qr_visits** (`20261208120000_promo_qr_stats.sql`)
+
+- `id`, `uuid` (unique), `promo_qr_id` FK to `promo_qr_codes`, `visitor_key`, `visit_date` (calendar day in Asia/Manila), `created_at`
+- One row per visitor per promotion per day: unique on (`promo_qr_id`, `visitor_key`, `visit_date`), so reloading the page does not add visits.
+- `visitor_key` is the same SHA-256 hash as in `promo_qr_draws` (promotion uuid + anonymous browser id). No personal data, no IP address.
+- Append-only: the service role may select and insert only; admins may select; nobody has update or delete grants.
+- Functions (same file), both `security invoker` so RLS still applies and only admins or the server get rows; `anon` cannot execute them:
+  - `promo_qr_visit_stats()` → `promo_qr_uuid`, `visits`, `visitors` (distinct visitor keys) per promotion.
+  - `promo_qr_draw_stats()` → `promo_qr_uuid`, `voucher_uuid`, `given` per promotion and voucher, counted from `promo_qr_draws`.
 
 **social_giveaway_wins** / **social_giveaway_attempts** (`20261203100000_social_giveaway.sql`, owner bind `20261203110000_giveaway_voucher_owner.sql`)
 

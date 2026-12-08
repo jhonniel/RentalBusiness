@@ -1,4 +1,4 @@
-import { createHash, randomInt } from 'node:crypto'
+import { randomInt } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { PromoQrGiveawayResult } from '../../types/promo-qr'
@@ -17,6 +17,7 @@ import {
 } from '../../utils/promo-qr'
 import { toPublicSocialAdVoucher } from '../../utils/social-link'
 import { AppError, ERROR_CODES } from '../utils/errors'
+import { promoQrVisitorKey as visitorKey } from '../utils/promo-qr-visitor'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { listSocialLinks } from '../repositories/social-link.repository'
 import { findPromoQrGiveawayVouchers, type PromoQrGiveawayVoucherRow } from '../repositories/promo-qr.repository'
@@ -30,13 +31,6 @@ import {
 type Client = SupabaseClient<Database>
 
 const ROLL_STEPS = 1_000_000
-
-/** One visitor, one voucher per promotion. The key is a hash, so the visitor id itself is not stored. */
-function visitorKey(promoUuid: string, visitorId: string) {
-  return createHash('sha256')
-    .update(`${promoUuid.toLowerCase()}|${visitorId.trim().toLowerCase()}`)
-    .digest('hex')
-}
 
 async function requireGiveaway(client: Client, code: string) {
   const promo = await findPromoQrGiveawayByCode(client, normalizePromoQrCode(code))
