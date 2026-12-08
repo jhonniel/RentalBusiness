@@ -5,7 +5,7 @@ import { STARTER_FAQS } from '~/utils/faq'
 import { faqPageJsonLd } from '~/utils/seo'
 
 useSiteMeta({
-  title: 'FAQs',
+  title: 'Rental FAQs: Booking, Payment, Deposit & Returns',
   description: `Answers to common questions about renting from ${APP_NAME}: booking, payments, deposits, pickup, returns, and late fees.`,
   path: '/faq',
 })

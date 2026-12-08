@@ -593,8 +593,8 @@ Public, unauthenticated. These are Nitro routes, not `/api` handlers.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| GET | `/robots.txt` | Allows public catalog; disallows account, auth, admin, and `/api` paths. `Sitemap` uses `NUXT_PUBLIC_SITE_URL`. |
-| GET | `/sitemap.xml` | Home, `/products`, `/about`, `/faq`, `/privacy`, `/terms`, `/cookies`, active category URLs (`/products?category={slug}`), and every public product slug. Product URLs include `lastmod` when the product has `updated_at`. |
+| GET | `/robots.txt` | Allows public catalog; disallows account, auth, admin, and `/api` paths. `Sitemap` names the main domain: `NUXT_PUBLIC_SITE_URL`, with the older addresses `jryrentals.vercel.app` and `www.jryrentals.online` replaced by `https://jryrentals.online` (`canonicalOrigin` in `utils/seo.ts`). |
+| GET | `/sitemap.xml` | Home, `/products`, `/about`, `/faq`, `/privacy`, `/terms`, `/cookies`, active category URLs that have at least one public product (`/products?category={slug}`), and every public product slug. Product URLs include `lastmod` when the product has `updated_at`. Every URL uses the main domain, the same way as `/robots.txt`. |
 
 ## Planned endpoints
 

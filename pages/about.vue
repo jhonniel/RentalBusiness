@@ -4,7 +4,7 @@ import { aboutPageJsonLd } from '~/utils/seo'
 import { ABOUT_INTRO, ABOUT_JOURNEY, ABOUT_MISSION, ABOUT_TAGLINE, ABOUT_VALUES, ABOUT_WHO_WE_ARE } from '~/utils/site-content'
 
 useSiteMeta({
-  title: 'About',
+  title: 'About Us: Equipment Rental in Davao City',
   description: 'JRY Rentals is based in Davao City. We make renting cameras, drones, and Starlink simple, convenient, and accessible.',
   path: '/about',
 })

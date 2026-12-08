@@ -27,6 +27,7 @@ const indexState = computed(() => catalogIndexState({
   category: categorySlug.value,
   search: search.value,
   page: page.value,
+  empty: data.value?.total === 0,
 }))
 
 useSiteMeta(() => ({

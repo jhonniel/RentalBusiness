@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CATALOG_DESCRIPTION, aboutPageJsonLd, breadcrumbJsonLd, canonicalOrigin, catalogIndexState, collectionJsonLd, defaultOgImage, howToJsonLd, isPrivatePath, organizationJsonLd, productJsonLd, productMetaDescription, publicSitemapPaths, renderSitemap, rentalPageTitle, robotsTxt, siteCanonical, siteRobots, websiteJsonLd } from '../../utils/seo'
+import { CATALOG_DESCRIPTION, sitemapCategorySlugs, aboutPageJsonLd, breadcrumbJsonLd, canonicalOrigin, catalogIndexState, collectionJsonLd, defaultOgImage, howToJsonLd, isPrivatePath, organizationJsonLd, productJsonLd, productMetaDescription, publicSitemapPaths, renderSitemap, rentalPageTitle, robotsTxt, siteCanonical, siteRobots, websiteJsonLd } from '../../utils/seo'
 import { APP_DESCRIPTION } from '../../utils/constants'
 
 describe('canonicalOrigin', () => {
@@ -91,6 +91,34 @@ describe('site robots', () => {
     })
     expect(catalogIndexState({ category: 'drones', search: 'mini' }).robots).toBe('noindex, follow')
     expect(catalogIndexState({ page: 2 }).robots).toBe('noindex, follow')
+  })
+
+  it('keeps a category with nothing to rent out of search results and the sitemap', () => {
+    expect(catalogIndexState({ category: 'lenses', empty: true })).toMatchObject({
+      path: '/products?category=lenses',
+      robots: 'noindex, follow',
+      indexable: false,
+    })
+    expect(catalogIndexState({ category: 'lenses', empty: false }).robots).toBe('index, follow')
+    // The main catalog page always stays in search results.
+    expect(catalogIndexState({ empty: true }).robots).toBe('index, follow')
+
+    const categories = [
+      { slug: 'starlink', is_active: true },
+      { slug: 'lenses', is_active: true },
+      { slug: 'drones', is_active: false },
+      { slug: 'audio', is_active: true },
+      { slug: null, is_active: true },
+    ]
+    const products = [
+      { category_slug: 'starlink' },
+      { category_slug: 'audio' },
+      { category_slug: 'audio' },
+      { category_slug: 'drones' },
+      { category_slug: null },
+    ]
+    expect(sitemapCategorySlugs(categories, products)).toEqual(['starlink', 'audio'])
+    expect(sitemapCategorySlugs(categories, [])).toEqual([])
   })
 
   it('publishes robots and a sitemap without private urls', () => {

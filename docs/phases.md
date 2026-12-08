@@ -206,6 +206,14 @@ Feedback vouchers are for feedback only: the voucher set as the feedback thank-y
 
 Not in this phase: counts of how many of each voucher were handed out (the rows are in `promo_qr_draws`), and "no prize" outcomes.
 
+## Phase 37 — Search (SEO) on jryrentals.online (completed)
+
+Search engines and shared links now get one address, `https://jryrentals.online`: canonical links, sharing tags, JSON-LD, `robots.txt`, and the sitemap use it even while `NUXT_PUBLIC_SITE_URL` still holds `jryrentals.vercel.app`, and `www.jryrentals.online` redirects to it. Page titles and descriptions name the equipment, that it is for rent, and Davao City (for example "Starlink Mini for Rent in Davao City"). Product data is marked as a rental with a price per day, sold by the shop. Pages reached only from a QR (`/links/[code]`, `/devices/[code]`, `/promo/[code]`) stay out of search results. The home page subtitle now says "in Davao City". A category with nothing to rent is `noindex` and is left out of the sitemap until it has a product. The About and FAQ titles say what the pages cover.
+
+No database changes. Steps for Vercel, Supabase, Google Search Console, and Bing are in `docs/deployment.md` under "Domain and search engines".
+
+Not in this phase: the shop's phone number and opening hours in the business data (they are not shown publicly on the site today), and a Google Business Profile, which is set up outside this app.
+
 ## Phase report template
 
 After each phase:

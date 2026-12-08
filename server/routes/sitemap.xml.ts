@@ -1,7 +1,7 @@
 import { listCategories } from '../repositories/category.repository'
 import { listSitemapProducts } from '../repositories/product.repository'
 import { getPublicSupabaseClient, isSupabaseConfigured } from '../utils/supabase'
-import { canonicalOrigin, publicSitemapPaths, renderSitemap, siteCanonical } from '../../utils/seo'
+import { canonicalOrigin, publicSitemapPaths, renderSitemap, siteCanonical, sitemapCategorySlugs } from '../../utils/seo'
 
 export default defineEventHandler(async (event) => {
   const origin = canonicalOrigin(String(useRuntimeConfig().public.siteUrl || ''))
@@ -14,10 +14,9 @@ export default defineEventHandler(async (event) => {
         listSitemapProducts(client),
         listCategories(client).catch(() => []),
       ])
-      for (const category of categories) {
-        if (category.is_active && category.slug) {
-          urls.push({ loc: siteCanonical(origin, `/products?category=${encodeURIComponent(category.slug)}`) })
-        }
+      // Categories with nothing to rent are left out, so search engines are not sent to empty pages.
+      for (const slug of sitemapCategorySlugs(categories, products)) {
+        urls.push({ loc: siteCanonical(origin, `/products?category=${encodeURIComponent(slug)}`) })
       }
       for (const product of products) {
         urls.push({

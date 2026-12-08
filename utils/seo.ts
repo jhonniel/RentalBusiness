@@ -99,15 +99,28 @@ export function publicSitemapPaths() {
 }
 
 /** Index a category landing page. Search results and later pages point back at that page and stay out of the index. */
-export function catalogIndexState(query: { category?: string, search?: string, page?: number }) {
+export function catalogIndexState(query: { category?: string, search?: string, page?: number, empty?: boolean }) {
   const category = query.category?.trim()
   const landing = category ? `/products?category=${encodeURIComponent(category)}` : '/products'
-  const indexable = !query.search?.trim() && !(query.page && query.page > 1)
+  // A category with nothing to rent yet has no content worth a search result.
+  const emptyCategory = Boolean(category) && Boolean(query.empty)
+  const indexable = !query.search?.trim() && !(query.page && query.page > 1) && !emptyCategory
   return {
     path: landing,
     robots: indexable ? 'index, follow' : 'noindex, follow',
     indexable,
   }
+}
+
+/** Category pages worth listing in the sitemap: active categories that have at least one public product. */
+export function sitemapCategorySlugs(
+  categories: Array<{ slug?: string | null, is_active?: boolean | null }>,
+  products: Array<{ category_slug?: string | null }>,
+) {
+  const used = new Set(products.map(product => product.category_slug).filter(Boolean))
+  return categories
+    .filter(category => category.is_active && category.slug && used.has(category.slug))
+    .map(category => String(category.slug))
 }
 
 export function robotsTxt(origin: string) {

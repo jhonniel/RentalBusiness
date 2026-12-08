@@ -108,13 +108,13 @@ export async function listProducts(client: Client, filters: {
 /** Every public product slug for the sitemap. Pages through the catalog so it is not capped at one request. */
 export async function listSitemapProducts(client: Client) {
   const pageSize = 100
-  const items: Array<{ slug: string, updated_at: string | null }> = []
+  const items: Array<{ slug: string, updated_at: string | null, category_slug: string | null }> = []
 
   for (let page = 0; page < 20; page += 1) {
     const from = page * pageSize
     const { data, error } = await client
       .from('products')
-      .select('slug, updated_at')
+      .select('slug, updated_at, product_categories ( slug )')
       .in('status', ['active', 'coming_soon'])
       .order('slug')
       .range(from, from + pageSize - 1)
@@ -123,7 +123,15 @@ export async function listSitemapProducts(client: Client) {
       throw new AppError('We could not load products.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
     }
 
-    items.push(...(data ?? []))
+    const rows = (data ?? []) as unknown as Array<{
+      slug: string
+      updated_at: string | null
+      product_categories: { slug: string } | Array<{ slug: string }> | null
+    }>
+    for (const row of rows) {
+      const category = Array.isArray(row.product_categories) ? row.product_categories[0] : row.product_categories
+      items.push({ slug: row.slug, updated_at: row.updated_at, category_slug: category?.slug ?? null })
+    }
     if (!data || data.length < pageSize) {
       break
     }

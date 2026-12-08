@@ -20,7 +20,8 @@ Copy `.env.example`. Set these in the Vercel project settings:
 
 **Public**
 
-- `NUXT_PUBLIC_SITE_URL`
+- `NUXT_PUBLIC_SITE_URL` (production: `https://jryrentals.online`, no trailing slash, no `www`)
+- `NUXT_PUBLIC_GOOGLE_SITE_VERIFICATION` / `NUXT_PUBLIC_BING_SITE_VERIFICATION` (optional ownership codes from Google Search Console and Bing Webmaster Tools; public)
 - `NUXT_PUBLIC_SUPABASE_URL`
 - `NUXT_PUBLIC_SUPABASE_ANON_KEY`
 - `NUXT_PUBLIC_SUPABASE_KEY` (same value; used by `@nuxtjs/supabase`)
@@ -88,15 +89,25 @@ Google sign-in also needs these dashboard values or the button will fail even wh
 1. Supabase → Authentication → Providers → Google: enabled, with the Google Client ID and Client Secret.
 2. Supabase → Authentication → URL Configuration → Redirect URLs:
    - `http://localhost:3000/confirm`
-   - `https://jryrentals.vercel.app/confirm`
-   - any custom domain `/confirm`
+   - `https://jryrentals.online/confirm`
+   - `https://jryrentals.vercel.app/confirm` (older address; it redirects to the main domain)
 3. Google Cloud OAuth client (Web application):
-   - Authorized JavaScript origins: `http://localhost:3000` and `https://jryrentals.vercel.app`
+   - Authorized JavaScript origins: `http://localhost:3000`, `https://jryrentals.online`, and `https://jryrentals.vercel.app`
    - Authorized redirect URI: `https://msmlarhbkhtkuripjpvl.supabase.co/auth/v1/callback`
 
 `/confirm` is client-only so the Google PKCE code is exchanged in the browser, not during SSR.
 
 Apply migrations with the Supabase CLI or SQL editor against the matching project. Do not edit production schemas by hand. Do not seed production.
+
+## Domain and search engines
+
+The main address is `https://jryrentals.online`. `jryrentals.vercel.app` redirects to it in the Vercel dashboard, and `vercel.json` redirects `www.jryrentals.online` to it.
+
+1. Vercel → Settings → Environment Variables (Production): set `NUXT_PUBLIC_SITE_URL=https://jryrentals.online`, then redeploy. Search tags, `robots.txt`, and the sitemap already use the main domain without this, but links in emails, QR pages, and auth redirects read this value.
+2. Supabase → Authentication → URL Configuration: set the Site URL to `https://jryrentals.online` and keep `https://jryrentals.online/confirm` in Redirect URLs.
+3. Google Search Console: add `jryrentals.online` as a property. Verify it with the DNS record Google gives, or put the code from the "HTML tag" option in `NUXT_PUBLIC_GOOGLE_SITE_VERIFICATION` and redeploy. Then submit `https://jryrentals.online/sitemap.xml` under Sitemaps.
+4. Bing Webmaster Tools: import the site from Search Console, or set `NUXT_PUBLIC_BING_SITE_VERIFICATION`.
+5. After a deploy, check `https://jryrentals.online/robots.txt` ends with `Sitemap: https://jryrentals.online/sitemap.xml`, and that `https://www.jryrentals.online/` answers with a redirect to the main domain.
 
 ## Email SMTP (Resend and Gmail)
 
