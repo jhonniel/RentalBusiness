@@ -46,18 +46,30 @@ const buttonRadius = computed(() => promoQrButtonRadius(props.promo.buttonShape,
 const centered = computed(() => props.promo.textAlign === 'center')
 const onCard = computed(() => palette.value.cardBackground !== 'transparent')
 
-// Styles with their own writing load their web font here, so other pages never pay for it.
-useHead({
-  link: computed(() => look.value.fontUrl
-    ? [
-        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
-        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
-        { rel: 'stylesheet', href: look.value.fontUrl },
-      ]
-    : []),
-})
 // The Poster style uses the photo as the page background, so it is not repeated inside the page.
 const inlineImage = computed(() => props.promo.theme === 'poster' ? null : props.promo.imageUrl)
+const heroImageUrl = computed(() => props.promo.imageUrl || null)
+
+// Live preview in admin keeps system fonts so Social Media is not blocked by Google Fonts.
+// On the public page, fonts and the photo start early without blocking first paint.
+useHead({
+  link: computed(() => {
+    const links: Array<Record<string, string>> = []
+    if (!props.preview && look.value.fontUrl) {
+      const href = look.value.fontUrl
+      links.push(
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'preload', as: 'style', href },
+        { rel: 'stylesheet', href, media: 'print', onload: 'this.media=\'all\'' },
+      )
+    }
+    if (!props.preview && heroImageUrl.value) {
+      links.push({ rel: 'preload', as: 'image', href: heroImageUrl.value })
+    }
+    return links
+  }),
+})
 const internalButton = computed(() => isPromoQrInternalUrl(props.promo.buttonUrl))
 const copyrightYear = new Date().getFullYear()
 
@@ -320,6 +332,8 @@ async function copyVoucher() {
           :class="preview ? 'h-12' : 'h-20 sm:h-24'"
           width="280"
           height="132"
+          decoding="async"
+          :fetchpriority="preview ? 'low' : 'high'"
         >
       </div>
 
@@ -343,6 +357,9 @@ async function copyVoucher() {
           :alt="promo.headline"
           class="block h-auto w-full object-contain"
           :class="onCard ? '' : 'rounded-[1.25rem]'"
+          decoding="async"
+          :loading="preview ? 'lazy' : 'eager'"
+          :fetchpriority="preview ? 'low' : 'high'"
         >
 
         <div :class="onCard ? 'px-5 py-6' : (inlineImage ? 'pt-6' : '')">
@@ -432,18 +449,49 @@ async function copyVoucher() {
               </p>
             </template>
             <template v-else>
+              <!-- Same voucher look as the claim popup, text only — gold foil is only for scratching inside the popup. -->
               <div
-                class="promo-scratch-foil mt-3 flex min-h-14 items-center justify-center rounded-xl px-3 text-[13px] font-bold uppercase tracking-[0.2em]"
+                class="mt-3 text-left"
+                :style="{ ...couponStyle, '--promo-coupon-notch-bg': palette.surface }"
                 aria-hidden="true"
               >
-                ✦ Scratch to reveal ✦
+                <div class="promo-coupon">
+                  <div class="promo-coupon-stub relative overflow-hidden px-4 pt-4 pb-5">
+                    <p class="promo-coupon-stub-label relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em]">
+                      <UIcon
+                        name="i-lucide-ticket"
+                        class="size-3.5 shrink-0"
+                      />
+                      {{ APP_NAME }} voucher
+                    </p>
+                    <p class="promo-coupon-amount relative mt-2 text-center text-[1.65rem] font-extrabold leading-none tracking-[0.18em]">
+                      ? ? ?
+                    </p>
+                  </div>
+                  <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
+                    <span
+                      class="promo-coupon-notch promo-coupon-notch--left"
+                      aria-hidden="true"
+                    />
+                    <span
+                      class="promo-coupon-notch promo-coupon-notch--right"
+                      aria-hidden="true"
+                    />
+                    <p class="promo-coupon-body-label text-[10px] font-semibold uppercase tracking-[0.24em]">
+                      Your voucher code
+                    </p>
+                    <p class="promo-coupon-code-text mt-2 font-mono text-lg font-bold tracking-[0.2em]">
+                      ••••••••
+                    </p>
+                  </div>
+                </div>
               </div>
               <p
                 v-if="preview"
                 class="mt-3 text-[11px] leading-4"
                 :style="{ color: palette.muted }"
               >
-                Opens as a popup. People scratch it to see the code.
+                Opens a popup where people scratch to see the code.
               </p>
               <button
                 v-else
@@ -474,10 +522,40 @@ async function copyVoucher() {
               Surprise voucher
             </p>
             <div
-              class="promo-scratch-foil mt-3 flex min-h-14 items-center justify-center rounded-xl px-3 text-[13px] font-bold uppercase tracking-[0.2em]"
+              class="mt-3 text-left"
+              :style="{ ...couponStyle, '--promo-coupon-notch-bg': palette.surface }"
               aria-hidden="true"
             >
-              ✦ Your voucher ✦
+              <div class="promo-coupon">
+                <div class="promo-coupon-stub relative overflow-hidden px-4 pt-4 pb-5">
+                  <p class="promo-coupon-stub-label relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em]">
+                    <UIcon
+                      name="i-lucide-ticket"
+                      class="size-3.5 shrink-0"
+                    />
+                    {{ APP_NAME }} voucher
+                  </p>
+                  <p class="promo-coupon-amount relative mt-2 text-center text-[1.65rem] font-extrabold leading-none tracking-[0.18em]">
+                    ? ? ?
+                  </p>
+                </div>
+                <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
+                  <span
+                    class="promo-coupon-notch promo-coupon-notch--left"
+                    aria-hidden="true"
+                  />
+                  <span
+                    class="promo-coupon-notch promo-coupon-notch--right"
+                    aria-hidden="true"
+                  />
+                  <p class="promo-coupon-body-label text-[10px] font-semibold uppercase tracking-[0.24em]">
+                    Your voucher code
+                  </p>
+                  <p class="promo-coupon-code-text mt-2 font-mono text-lg font-bold tracking-[0.2em]">
+                    ••••••••
+                  </p>
+                </div>
+              </div>
             </div>
 
             <p
@@ -987,14 +1065,9 @@ async function copyVoucher() {
   letter-spacing: 0.04em;
 }
 
-/* Same gold foil as the scratch card, shown where the hidden code will appear. */
-.promo-scratch-foil {
-  background: linear-gradient(120deg, #f7e3a1 0%, #e3ad3a 28%, #fff4c8 50%, #d79f2c 72%, #f3d374 100%);
-  color: #5b3d05;
-}
-
 /*
- * Coupon in the scratch popup: a green stub on top of a cream tear-off part,
+ * Coupon ticket: a styled stub on top of a tear-off part,
+
  * a half circle bitten out of each side where they meet, and a dashed tear line between them.
  * It swings down into place when the popup opens, and a glint keeps crossing the stub.
  *
@@ -1055,7 +1128,7 @@ async function copyVoucher() {
   width: calc(var(--promo-coupon-notch) * 2);
   height: calc(var(--promo-coupon-notch) * 2);
   border-radius: 9999px;
-  background-color: var(--ui-bg, #ffffff);
+  background-color: var(--promo-coupon-notch-bg, var(--ui-bg, #ffffff));
   box-shadow: inset 0 1px 2px rgb(18 32 26 / 18%);
 }
 

@@ -33,7 +33,8 @@ const LOGO_URL = '/logo.png?v=12'
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/
 
 const toast = useToast()
-const { data, pending, refresh } = await useFetch<AdminPromoQrListResponse>('/api/admin/promo-qrs')
+// Lazy so Social Media paints right away; this section fills in when the list arrives.
+const { data, pending, refresh } = useLazyFetch<AdminPromoQrListResponse>('/api/admin/promo-qrs')
 const ready = computed(() => data.value?.ready ?? false)
 const scratchReady = computed(() => data.value?.scratchReady ?? false)
 const giveawayReady = computed(() => data.value?.giveawayReady ?? false)
