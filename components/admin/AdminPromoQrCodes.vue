@@ -40,6 +40,7 @@ const scratchReady = computed(() => data.value?.scratchReady ?? false)
 const giveawayReady = computed(() => data.value?.giveawayReady ?? false)
 const statsReady = computed(() => data.value?.statsReady ?? false)
 const wifiReady = computed(() => data.value?.wifiReady ?? false)
+const voucherLogoReady = computed(() => data.value?.voucherLogoReady ?? false)
 const items = computed(() => data.value?.items ?? [])
 // The server decides which vouchers a promotion may use: feedback vouchers and personal codes are not in this list.
 const vouchers = computed(() => data.value?.vouchers ?? [])
@@ -61,6 +62,7 @@ function newGiveawayRow(voucherUuid = '', chance: number | string = ''): Giveawa
 const form = reactive({
   name: '',
   badge: '',
+  voucherLabel: '',
   headline: '',
   message: '',
   highlightsText: '',
@@ -89,7 +91,11 @@ const busyUuid = ref<string | null>(null)
 const imageFile = ref<File | null>(null)
 const imageInput = ref<HTMLInputElement | null>(null)
 const imagePreviewUrl = ref<string | null>(null)
+const voucherLogoFile = ref<File | null>(null)
+const voucherLogoInput = ref<HTMLInputElement | null>(null)
+const voucherLogoPreviewUrl = ref<string | null>(null)
 const removeImageConfirmOpen = ref(false)
+const removeVoucherLogoConfirmOpen = ref(false)
 const disableConfirmOpen = ref(false)
 const pendingDisable = ref<AdminPromoQr | null>(null)
 const printItem = ref<AdminPromoQr | null>(null)
@@ -97,6 +103,7 @@ const formSection = ref<HTMLElement | null>(null)
 
 const editingItem = computed(() => items.value.find(item => item.uuid === editingUuid.value) ?? null)
 const editingImageUrl = computed(() => editingItem.value?.imageUrl ?? null)
+const editingVoucherLogoUrl = computed(() => editingItem.value?.voucherLogoUrl ?? null)
 
 const voucherOptions = computed(() => {
   const options = vouchers.value.map(voucher => ({
@@ -178,6 +185,8 @@ const previewPromo = computed<PublicPromoQr>(() => {
     message: form.message.trim() || null,
     highlights: parsePromoQrHighlights(form.highlightsText).slice(0, PROMO_QR_MAX_HIGHLIGHTS),
     imageUrl: imagePreviewUrl.value || editingImageUrl.value,
+    voucherLogoUrl: voucherLogoPreviewUrl.value || editingVoucherLogoUrl.value,
+    voucherLabel: form.voucherLabel.trim() || null,
     buttonLabel: buttonLabel || null,
     buttonUrl: buttonLabel ? (form.buttonUrl.trim() || '/') : null,
     voucher: voucher
@@ -245,10 +254,22 @@ function clearImageSelection() {
   }
 }
 
+function clearVoucherLogoSelection() {
+  voucherLogoFile.value = null
+  if (voucherLogoPreviewUrl.value) {
+    URL.revokeObjectURL(voucherLogoPreviewUrl.value)
+    voucherLogoPreviewUrl.value = null
+  }
+  if (voucherLogoInput.value) {
+    voucherLogoInput.value.value = ''
+  }
+}
+
 function resetForm() {
   editingUuid.value = null
   form.name = ''
   form.badge = ''
+  form.voucherLabel = ''
   form.headline = ''
   form.message = ''
   form.highlightsText = ''
@@ -271,12 +292,14 @@ function resetForm() {
   form.wifiPassword = ''
   formError.value = ''
   clearImageSelection()
+  clearVoucherLogoSelection()
 }
 
 function startEdit(item: AdminPromoQr) {
   editingUuid.value = item.uuid
   form.name = item.name
   form.badge = item.badge || ''
+  form.voucherLabel = item.voucherLabel || ''
   form.headline = item.headline
   form.message = item.message || ''
   form.highlightsText = item.highlights.join('\n')
@@ -301,6 +324,7 @@ function startEdit(item: AdminPromoQr) {
   form.wifiPassword = item.wifi?.password || ''
   formError.value = ''
   clearImageSelection()
+  clearVoucherLogoSelection()
   formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
@@ -312,6 +336,16 @@ function onImageChange(event: Event) {
   }
   imageFile.value = file
   imagePreviewUrl.value = file ? URL.createObjectURL(file) : null
+}
+
+function onVoucherLogoChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  if (voucherLogoPreviewUrl.value) {
+    URL.revokeObjectURL(voucherLogoPreviewUrl.value)
+  }
+  voucherLogoFile.value = file
+  voucherLogoPreviewUrl.value = file ? URL.createObjectURL(file) : null
 }
 
 async function onSubmit() {
@@ -338,6 +372,7 @@ async function onSubmit() {
   const parsed = promoQrInputSchema.safeParse({
     name: form.name,
     badge: form.badge || null,
+    voucherLabel: form.voucherLabel || null,
     headline: form.headline,
     message: form.message || null,
     highlights: parsePromoQrHighlights(form.highlightsText),
@@ -378,16 +413,21 @@ async function onSubmit() {
       body.append('file', imageFile.value)
       await $fetch(`/api/admin/promo-qrs/${saved.uuid}/image`, { method: 'POST', body })
     }
+    if (voucherLogoFile.value) {
+      const body = new FormData()
+      body.append('file', voucherLogoFile.value)
+      await $fetch(`/api/admin/promo-qrs/${saved.uuid}/voucher-logo`, { method: 'POST', body })
+    }
     toast.add({ title: creating ? 'Promotion QR code created' : 'Promotion updated', color: 'success' })
     await refresh()
     resetForm()
   }
   catch (caught) {
     if (saved) {
-      // The QR exists; only the photo failed. Keep it open so the admin can retry the upload.
+      // The QR exists; only a photo failed. Keep it open so the admin can retry the upload.
       await refresh()
       editingUuid.value = saved.uuid
-      formError.value = errorMessage(caught, 'The promotion was saved, but the image could not be uploaded. Try the image again.')
+      formError.value = errorMessage(caught, 'The promotion was saved, but an image could not be uploaded. Try the image again.')
     }
     else {
       formError.value = errorMessage(caught, 'We could not save that promotion QR code.')
@@ -413,6 +453,27 @@ async function removeImage() {
   }
   catch (caught) {
     formError.value = errorMessage(caught, 'We could not remove that image.')
+  }
+  finally {
+    busyUuid.value = null
+  }
+}
+
+async function removeVoucherLogo() {
+  if (!editingUuid.value) {
+    return
+  }
+  formError.value = ''
+  busyUuid.value = editingUuid.value
+  try {
+    await $fetch(`/api/admin/promo-qrs/${editingUuid.value}/voucher-logo`, { method: 'DELETE' })
+    toast.add({ title: 'Voucher logo removed', color: 'success' })
+    clearVoucherLogoSelection()
+    removeVoucherLogoConfirmOpen.value = false
+    await refresh()
+  }
+  catch (caught) {
+    formError.value = errorMessage(caught, 'We could not remove that voucher logo.')
   }
   finally {
     busyUuid.value = null
@@ -586,6 +647,9 @@ onBeforeUnmount(() => {
   if (imagePreviewUrl.value) {
     URL.revokeObjectURL(imagePreviewUrl.value)
   }
+  if (voucherLogoPreviewUrl.value) {
+    URL.revokeObjectURL(voucherLogoPreviewUrl.value)
+  }
   if (import.meta.client) {
     window.removeEventListener('afterprint', finishPrint)
     document.body.classList.remove(PRINT_BODY_CLASS)
@@ -725,6 +789,57 @@ onBeforeUnmount(() => {
             >
               Remove current image
             </UButton>
+          </div>
+
+          <div class="space-y-3 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
+            <p class="text-sm font-medium text-stone-800">
+              Voucher ticket brand
+            </p>
+            <p class="text-xs text-stone-500">
+              {{ voucherLogoReady
+                ? 'Shown under the fixed “JRY Rentals voucher” line. Logo and custom text are separate from that line; logo wins when both are set.'
+                : 'Paste supabase/migrations/20261208160000_promo_qr_voucher_logo.sql in the Supabase SQL editor to set a voucher logo or custom text.' }}
+            </p>
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Extra ticket text (optional)</span>
+              <UInput
+                v-model="form.voucherLabel"
+                class="w-full"
+                maxlength="40"
+                placeholder="Summer special"
+                :disabled="saving || !ready || !voucherLogoReady"
+              />
+              <p class="mt-1.5 text-xs text-stone-500">
+                Shown under the fixed brand line when there is no logo.
+              </p>
+            </label>
+            <div>
+              <span class="mb-1.5 block text-sm text-stone-700">Voucher logo (optional)</span>
+              <input
+                ref="voucherLogoInput"
+                type="file"
+                class="block w-full text-sm text-stone-600 file:mr-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:text-sm file:font-medium file:text-stone-800 hover:file:bg-stone-200"
+                :accept="IMAGE_UPLOAD_ACCEPT"
+                :disabled="saving || !ready || !voucherLogoReady"
+                @change="onVoucherLogoChange"
+              >
+              <p class="mt-1.5 text-xs text-stone-500">
+                Separate from the page image. Shown under the fixed brand line instead of the extra text.
+              </p>
+              <UButton
+                v-if="editingVoucherLogoUrl"
+                class="mt-2"
+                size="xs"
+                color="error"
+                variant="ghost"
+                type="button"
+                :loading="busyUuid === editingUuid"
+                :disabled="saving || !voucherLogoReady"
+                @click="removeVoucherLogoConfirmOpen = true"
+              >
+                Remove voucher logo
+              </UButton>
+            </div>
           </div>
 
           <fieldset class="min-w-0 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
@@ -1342,6 +1457,14 @@ onBeforeUnmount(() => {
       confirm-label="Remove"
       :loading="Boolean(busyUuid)"
       @confirm="removeImage"
+    />
+    <AdminConfirmModal
+      v-model:open="removeVoucherLogoConfirmOpen"
+      title="Remove this voucher logo?"
+      description="The logo will leave the voucher ticket on the promotion page."
+      confirm-label="Remove"
+      :loading="Boolean(busyUuid)"
+      @confirm="removeVoucherLogo"
     />
 
     <ClientOnly>

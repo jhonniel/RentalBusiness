@@ -11,6 +11,7 @@ import {
 type Client = Parameters<typeof listPromoQrs>[0]
 
 const WIFI_COLUMNS = ['wifi_ssid', 'wifi_password', 'wifi_security']
+const VOUCHER_LOGO_COLUMN = ['voucher_logo_storage_path', 'voucher_label']
 const GIVEAWAY_COLUMNS = ['giveaway_pool', 'giveaway_required_link_uuids']
 
 /**
@@ -60,6 +61,7 @@ const content: PromoQrContent = {
   highlights: [],
   buttonLabel: null,
   buttonUrl: null,
+  voucherLabel: null,
   voucherId: null,
   scratchVoucher: false,
   giveawayPool: [],
@@ -77,42 +79,66 @@ const withWifi: PromoQrContent = { ...content, wifiSsid: 'JRY Guest', wifiPasswo
 
 describe('promotion QR codes before the Join Wi-Fi SQL is pasted', () => {
   it('still lists promotions, and says Wi-Fi is not ready', async () => {
-    const { client, attempts } = fakeClient(WIFI_COLUMNS)
-    expect(await listPromoQrs(client)).toEqual({ rows: [], scratchReady: true, giveawayReady: true, wifiReady: false })
-    expect(attempts).toHaveLength(2)
-    expect(attempts[1]?.select).not.toContain('wifi_')
-    expect(attempts[1]?.select).toContain('giveaway_pool')
+    const { client, attempts } = fakeClient([...VOUCHER_LOGO_COLUMN, ...WIFI_COLUMNS])
+    expect(await listPromoQrs(client)).toEqual({
+      rows: [],
+      scratchReady: true,
+      giveawayReady: true,
+      wifiReady: false,
+      voucherLogoReady: false,
+    })
+    expect(attempts).toHaveLength(3)
+    expect(attempts[2]?.select).not.toContain('wifi_')
+    expect(attempts[2]?.select).toContain('giveaway_pool')
   })
 
   it('still opens the public promotion page', async () => {
-    const { client } = fakeClient(WIFI_COLUMNS)
+    const { client } = fakeClient([...VOUCHER_LOGO_COLUMN, ...WIFI_COLUMNS])
     await expect(findPromoQrByCode(client, 'jry-k7m2p9xq4n')).resolves.toBeDefined()
   })
 
   it('still saves a promotion that has no Wi-Fi', async () => {
-    const { client, attempts } = fakeClient(WIFI_COLUMNS)
+    const { client, attempts } = fakeClient([...VOUCHER_LOGO_COLUMN, ...WIFI_COLUMNS])
     const saved = await createPromoQr(client, 'jry-k7m2p9xq4n', content)
     expect(saved).toMatchObject({ code: 'jry-k7m2p9xq4n', name: 'Summer promo', giveaway_pool: [] })
     expect(saved).not.toHaveProperty('wifi_ssid')
-    expect(attempts).toHaveLength(2)
+    expect(attempts).toHaveLength(3)
   })
 
   it('refuses to save Wi-Fi it cannot store, and names the SQL file', async () => {
-    const { client, attempts } = fakeClient(WIFI_COLUMNS)
+    const { client, attempts } = fakeClient([...VOUCHER_LOGO_COLUMN, ...WIFI_COLUMNS])
     await expect(createPromoQr(client, 'jry-k7m2p9xq4n', withWifi)).rejects.toMatchObject({
       statusCode: 409,
       message: PROMO_QR_WIFI_SETUP_MESSAGE,
     })
     expect(PROMO_QR_WIFI_SETUP_MESSAGE).toContain('20261208140000_promo_qr_wifi.sql')
-    // It stops there: the promotion is not saved without the Wi-Fi the admin asked for.
-    expect(attempts).toHaveLength(1)
+    // Logo select fails, then Wi-Fi select fails with the Wi-Fi the admin asked for.
+    expect(attempts).toHaveLength(2)
+  })
+
+  it('lists with Wi-Fi ready when only the voucher logo SQL is missing', async () => {
+    const { client, attempts } = fakeClient(VOUCHER_LOGO_COLUMN)
+    expect(await listPromoQrs(client)).toMatchObject({
+      scratchReady: true,
+      giveawayReady: true,
+      wifiReady: true,
+      voucherLogoReady: false,
+    })
+    expect(attempts).toHaveLength(2)
+    expect(attempts[1]?.select).toContain('wifi_')
+    expect(attempts[1]?.select).not.toContain('voucher_logo_storage_path')
   })
 })
 
 describe('promotion QR codes once every SQL file is pasted', () => {
   it('reads and writes the Wi-Fi columns in one go', async () => {
     const { client, attempts } = fakeClient([])
-    expect(await listPromoQrs(client)).toMatchObject({ scratchReady: true, giveawayReady: true, wifiReady: true })
+    expect(await listPromoQrs(client)).toMatchObject({
+      scratchReady: true,
+      giveawayReady: true,
+      wifiReady: true,
+      voucherLogoReady: true,
+    })
     const saved = await createPromoQr(client, 'jry-k7m2p9xq4n', withWifi)
     expect(saved).toMatchObject({ wifi_ssid: 'JRY Guest', wifi_password: 'surfsup2026', wifi_security: 'wpa' })
     expect(attempts).toHaveLength(2)
@@ -121,8 +147,13 @@ describe('promotion QR codes once every SQL file is pasted', () => {
 
 describe('promotion QR codes on an older database', () => {
   it('keeps the earlier setup messages', async () => {
-    const { client } = fakeClient([...WIFI_COLUMNS, ...GIVEAWAY_COLUMNS])
-    expect(await listPromoQrs(client)).toMatchObject({ scratchReady: true, giveawayReady: false, wifiReady: false })
+    const { client } = fakeClient([...VOUCHER_LOGO_COLUMN, ...WIFI_COLUMNS, ...GIVEAWAY_COLUMNS])
+    expect(await listPromoQrs(client)).toMatchObject({
+      scratchReady: true,
+      giveawayReady: false,
+      wifiReady: false,
+      voucherLogoReady: false,
+    })
     await expect(createPromoQr(client, 'jry-k7m2p9xq4n', {
       ...content,
       giveawayPool: [{ voucherUuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', chancePercent: 100 }],

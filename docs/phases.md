@@ -268,6 +268,14 @@ Needs `supabase/migrations/20261208150000_promo_qr_styles.sql` (paste it again i
 
 Code: `utils/promo-qr.ts` (style list, palettes, `look`), `components/promo/PromoQrView.vue`. The scratch-to-claim popup uses the same style (colors, corners, fonts, and buttons) so the look holds until the voucher is claimed.
 
+## Phase 43 — Promotion QR voucher logo (completed)
+
+Each promotion QR can add a **voucher logo** or custom **extra ticket text** under the fixed “JRY Rentals voucher” stub line (logo wins when both are set). That brand line stays static. Separate from the page image. Logo files live in the public `social-ad-images` bucket under `promo-qr/{uuid}/voucher-logo/`.
+
+Needs `supabase/migrations/20261208160000_promo_qr_voucher_logo.sql` (adds `voucher_logo_storage_path` and `voucher_label`). Until it is pasted, the brand fields stay off with a note, and everything else about promotion QR codes works as before.
+
+Admin: Social Media → Promotion QR codes → **Voucher ticket brand**. API: `POST` / `DELETE` `/api/admin/promo-qrs/[uuid]/voucher-logo`; label is saved with create/update.
+
 ## Phase 42 — Recurring expenses run on Cloudflare (completed)
 
 The nightly posting of recurring expenses moved from the Vercel daily job to a Cloudflare Worker with a Cron Trigger. The Worker (`cloudflare/recurring-expenses/`) wakes at `0 16 * * *` UTC (midnight Asia/Manila, the same time as before) and calls `POST /api/cron/recurring-expenses` with the shared `CRON_SECRET`. It retries up to 3 times when the site is busy or unreachable and fails the run in Cloudflare's logs if it still did not work.

@@ -47,6 +47,7 @@ function optionalText(max: number, message: string) {
 export const promoQrInputSchema = z.object({
   name: z.string().trim().min(1, 'Name this QR code so you can find it later.').max(80, 'Keep the name under 80 characters.'),
   badge: optionalText(40, 'Keep the small label under 40 characters.'),
+  voucherLabel: optionalText(40, 'Keep the voucher ticket text under 40 characters.'),
   headline: z.string().trim().min(1, 'Add a headline.').max(120, 'Keep the headline under 120 characters.'),
   message: optionalText(600, 'Keep the message under 600 characters.'),
   highlights: z.array(

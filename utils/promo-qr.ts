@@ -744,6 +744,9 @@ export interface PromoQrRow {
   message: string | null
   highlights: string[] | null
   image_storage_path: string | null
+  /** Missing on databases that have not run the voucher logo SQL yet. */
+  voucher_logo_storage_path?: string | null
+  voucher_label?: string | null
   button_label: string | null
   button_url: string | null
   theme: string
@@ -795,6 +798,8 @@ function sharedFields(row: PromoQrRow, supabaseUrl: string) {
     message: row.message?.trim() || null,
     highlights: (row.highlights ?? []).map(line => String(line).trim()).filter(Boolean).slice(0, PROMO_QR_MAX_HIGHLIGHTS),
     imageUrl: publicSocialAdImageUrl(supabaseUrl, row.image_storage_path),
+    voucherLogoUrl: publicSocialAdImageUrl(supabaseUrl, row.voucher_logo_storage_path ?? null),
+    voucherLabel: row.voucher_label?.trim() || null,
     buttonLabel: button ? row.button_label : null,
     buttonUrl: button ? row.button_url : null,
     wifi: readWifiNetwork({ ssid: row.wifi_ssid, password: row.wifi_password, security: row.wifi_security }),

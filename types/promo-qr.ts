@@ -36,6 +36,10 @@ export interface PublicPromoQr {
   message: string | null
   highlights: string[]
   imageUrl: string | null
+  /** Optional logo under the fixed “shop voucher” stub line. Separate from the page image. When set, it replaces `voucherLabel`. */
+  voucherLogoUrl: string | null
+  /** Optional text under the fixed stub line when there is no logo. */
+  voucherLabel: string | null
   buttonLabel: string | null
   buttonUrl: string | null
   voucher: PublicSocialAdVoucher | null
@@ -112,6 +116,8 @@ export interface AdminPromoQrListResponse {
   statsReady: boolean
   /** False until the Join Wi-Fi SQL is applied; the Wi-Fi fields stay off until then. */
   wifiReady: boolean
+  /** False until the voucher logo SQL is applied; the voucher logo upload stays off until then. */
+  voucherLogoReady: boolean
   /** Most promotion QR codes the shop can keep. */
   limit: number
 }

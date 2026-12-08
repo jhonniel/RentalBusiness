@@ -464,8 +464,23 @@ async function copyVoucher() {
                       />
                       {{ APP_NAME }} voucher
                     </p>
-                    <p class="promo-coupon-amount relative mt-2 text-center text-[1.65rem] font-extrabold leading-none tracking-[0.18em]">
-                      ? ? ?
+                    <div
+                      v-if="promo.voucherLogoUrl"
+                      class="relative mt-3 flex max-h-28 items-center justify-center"
+                    >
+                      <img
+                        :src="promo.voucherLogoUrl"
+                        alt=""
+                        class="max-h-28 w-full object-contain"
+                        decoding="async"
+                        loading="lazy"
+                      >
+                    </div>
+                    <p
+                      v-else-if="promo.voucherLabel"
+                      class="promo-coupon-amount relative mt-3 text-center text-[1.15rem] font-extrabold leading-snug tracking-tight"
+                    >
+                      {{ promo.voucherLabel }}
                     </p>
                   </div>
                   <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
@@ -477,11 +492,8 @@ async function copyVoucher() {
                       class="promo-coupon-notch promo-coupon-notch--right"
                       aria-hidden="true"
                     />
-                    <p class="promo-coupon-body-label text-[10px] font-semibold uppercase tracking-[0.24em]">
+                    <p class="promo-coupon-body-label text-sm font-semibold uppercase tracking-[0.18em] sm:text-base">
                       Your voucher code
-                    </p>
-                    <p class="promo-coupon-code-text mt-2 font-mono text-lg font-bold tracking-[0.2em]">
-                      ••••••••
                     </p>
                   </div>
                 </div>
@@ -535,8 +547,23 @@ async function copyVoucher() {
                     />
                     {{ APP_NAME }} voucher
                   </p>
-                  <p class="promo-coupon-amount relative mt-2 text-center text-[1.65rem] font-extrabold leading-none tracking-[0.18em]">
-                    ? ? ?
+                  <div
+                    v-if="promo.voucherLogoUrl"
+                    class="relative mt-3 flex max-h-28 items-center justify-center"
+                  >
+                    <img
+                      :src="promo.voucherLogoUrl"
+                      alt=""
+                      class="max-h-28 w-full object-contain"
+                      decoding="async"
+                      loading="lazy"
+                    >
+                  </div>
+                  <p
+                    v-else-if="promo.voucherLabel"
+                    class="promo-coupon-amount relative mt-3 text-center text-[1.15rem] font-extrabold leading-snug tracking-tight"
+                  >
+                    {{ promo.voucherLabel }}
                   </p>
                 </div>
                 <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
@@ -548,11 +575,8 @@ async function copyVoucher() {
                     class="promo-coupon-notch promo-coupon-notch--right"
                     aria-hidden="true"
                   />
-                  <p class="promo-coupon-body-label text-[10px] font-semibold uppercase tracking-[0.24em]">
+                  <p class="promo-coupon-body-label text-sm font-semibold uppercase tracking-[0.18em] sm:text-base">
                     Your voucher code
-                  </p>
-                  <p class="promo-coupon-code-text mt-2 font-mono text-lg font-bold tracking-[0.2em]">
-                    ••••••••
                   </p>
                 </div>
               </div>
@@ -567,7 +591,7 @@ async function copyVoucher() {
             <template v-else>
               <template v-if="requiredLinks.length">
                 <p class="mt-4 text-sm font-semibold">
-                  Follow us to unlock your voucher
+                  Follow us to get your voucher
                 </p>
                 <p
                   class="mt-1 text-[11px] leading-4"
@@ -1067,7 +1091,6 @@ async function copyVoucher() {
 
 /*
  * Coupon ticket: a styled stub on top of a tear-off part,
-
  * a half circle bitten out of each side where they meet, and a dashed tear line between them.
  * It swings down into place when the popup opens, and a glint keeps crossing the stub.
  *

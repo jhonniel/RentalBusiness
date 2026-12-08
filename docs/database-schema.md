@@ -278,7 +278,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `id`, `uuid` (unique), `code` (unique, `jry-` + 8–16 letters/digits) — the public page code inside the printed QR, opening `/promo/[code]`
 - `code` is permanent: trigger `promo_qr_codes_keep_code` rejects any update that changes it, and the API never sends it in an update
 - `name` (1–80, admin-only label), `badge` (max 40), `headline` (1–120), `message` (max 600), `highlights` (`text[]`, up to 6)
-- `image_storage_path` (public `social-ad-images` bucket, folder `promo-qr/`), `button_label` (max 40) + `button_url` (http/https or a site path starting with `/`; both set or both null)
+- `image_storage_path` (public `social-ad-images` bucket, folder `promo-qr/`), `voucher_logo_storage_path` + `voucher_label` (optional ticket brand; logo replaces text on the stub; needs `20261208160000_promo_qr_voucher_logo.sql`), `button_label` (max 40) + `button_url` (http/https or a site path starting with `/`; both set or both null)
 - `voucher_id` optional FK to `vouchers` (on delete set null)
 - `scratch_voucher` (`20261208100000_promo_qr_scratch_voucher.sql`, default false): giveaway mode — the voucher code stays hidden until the visitor scratches the popup card. No effect without a voucher
 - Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`, `aesthetic`, `modern`, `pixel`, `coffee`, `y2k`, `art`, `christmas`, `indie`; the last eight need `20261208150000_promo_qr_styles.sql`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`

@@ -45,6 +45,7 @@ import {
   updatePromoQr,
   updatePromoQrImagePath,
   updatePromoQrStatus,
+  updatePromoQrVoucherLogoPath,
 } from '../repositories/promo-qr.repository'
 import { loadPromoQrStats } from './promo-qr-stats.service'
 import { getPublicSocialLinks, loadSocialPageSettings } from './social-link.service'
@@ -183,6 +184,7 @@ async function contentFrom(client: Client, input: PromoQrInput): Promise<PromoQr
   return {
     name: input.name,
     badge: input.badge,
+    voucherLabel: input.voucherLabel,
     headline: input.headline,
     message: input.message,
     highlights: input.highlights,
@@ -226,6 +228,7 @@ export async function getAdminPromoQrs(client: Client): Promise<AdminPromoQrList
     giveawayReady: list?.giveawayReady ?? false,
     statsReady: stats !== null,
     wifiReady: list?.wifiReady ?? false,
+    voucherLogoReady: list?.voucherLogoReady ?? false,
     limit: PROMO_QR_LIMIT,
     items: await toAdminList(client, list?.rows ?? [], stats),
   }
@@ -345,6 +348,64 @@ export async function removePromoQrImage(event: H3Event, client: Client, uuid: s
 
   await recordAudit(event, client, {
     action: 'promo_qr.image.delete',
+    entity: 'promo_qr_codes',
+    entityId: uuid,
+    previous: { storagePath: previousPath },
+  })
+  return toAdmin(client, row)
+}
+
+export async function uploadPromoQrVoucherLogo(event: H3Event, client: Client, uuid: string, file: UploadPart) {
+  const current = await requirePromoQr(client, uuid)
+  const image = await compressImageForStorage(file, {
+    label: 'voucher logo',
+    maxEdge: 800,
+  })
+  const storagePath = `${PROMO_QR_IMAGE_FOLDER}/${uuid}/voucher-logo/${crypto.randomUUID()}.${image.extension}`
+  const { error } = await client.storage.from(PROMO_QR_BUCKET).upload(storagePath, image.data, {
+    contentType: image.type,
+    upsert: false,
+  })
+  if (error) {
+    throw new AppError('We could not upload that voucher logo.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
+  }
+
+  let row
+  try {
+    row = await updatePromoQrVoucherLogoPath(client, uuid, storagePath)
+  }
+  catch (caught) {
+    await client.storage.from(PROMO_QR_BUCKET).remove([storagePath])
+    throw caught
+  }
+
+  const previousPath = current.voucher_logo_storage_path || null
+  if (previousPath) {
+    await client.storage.from(PROMO_QR_BUCKET).remove([previousPath])
+  }
+
+  await recordAudit(event, client, {
+    action: 'promo_qr.voucher_logo.upload',
+    entity: 'promo_qr_codes',
+    entityId: uuid,
+    previous: { storagePath: previousPath },
+    next: { storagePath },
+  })
+  return toAdmin(client, row)
+}
+
+export async function removePromoQrVoucherLogo(event: H3Event, client: Client, uuid: string) {
+  const current = await requirePromoQr(client, uuid)
+  const previousPath = current.voucher_logo_storage_path || null
+  if (!previousPath) {
+    throw new AppError('This promotion has no voucher logo.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
+
+  const row = await updatePromoQrVoucherLogoPath(client, uuid, null)
+  await client.storage.from(PROMO_QR_BUCKET).remove([previousPath])
+
+  await recordAudit(event, client, {
+    action: 'promo_qr.voucher_logo.delete',
     entity: 'promo_qr_codes',
     entityId: uuid,
     previous: { storagePath: previousPath },

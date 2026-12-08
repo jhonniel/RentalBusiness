@@ -45,10 +45,15 @@ const PROMO_QR_SELECT_GIVEAWAY = `${PROMO_QR_SELECT_SCRATCH.trimEnd()},
   giveaway_required_link_uuids
 `
 // Adds the Join Wi-Fi columns from 20261208140000_promo_qr_wifi.sql.
-const PROMO_QR_SELECT = `${PROMO_QR_SELECT_GIVEAWAY.trimEnd()},
+const PROMO_QR_SELECT_WIFI = `${PROMO_QR_SELECT_GIVEAWAY.trimEnd()},
   wifi_ssid,
   wifi_password,
   wifi_security
+`
+// Adds the voucher logo column from 20261208160000_promo_qr_voucher_logo.sql.
+const PROMO_QR_SELECT = `${PROMO_QR_SELECT_WIFI.trimEnd()},
+  voucher_logo_storage_path,
+  voucher_label
 `
 
 export const PROMO_QR_SETUP_MESSAGE = 'Paste the promotion QR codes SQL in Supabase to turn on promotion QR codes.'
@@ -56,6 +61,7 @@ export const PROMO_QR_SCRATCH_SETUP_MESSAGE = 'Paste the promotion QR scratch vo
 export const PROMO_QR_GIVEAWAY_SETUP_MESSAGE = 'Paste the promotion QR giveaway SQL in Supabase to turn on the random voucher giveaway.'
 export const PROMO_QR_STYLES_SETUP_MESSAGE = 'Paste the promotion QR styles SQL (20261208150000_promo_qr_styles.sql) in Supabase to use the Aesthetic, Modern, Pixel, Coffee, Y2K, Art, Christmas, and Indie styles.'
 export const PROMO_QR_WIFI_SETUP_MESSAGE = 'Paste the promotion QR Wi-Fi SQL (20261208140000_promo_qr_wifi.sql) in Supabase to turn on the Join Wi-Fi button.'
+export const PROMO_QR_VOUCHER_LOGO_SETUP_MESSAGE = 'Paste the promotion QR voucher logo SQL (20261208160000_promo_qr_voucher_logo.sql) in Supabase to upload a voucher logo.'
 
 export interface PromoQrContent {
   name: string
@@ -65,6 +71,8 @@ export interface PromoQrContent {
   highlights: string[]
   buttonLabel: string | null
   buttonUrl: string | null
+  /** Ticket stub text when there is no voucher logo. */
+  voucherLabel: string | null
   voucherId: number | null
   scratchVoucher: boolean
   /** Random giveaway vouchers and their chances. Empty: no giveaway. */
@@ -99,17 +107,27 @@ interface QueryResult { data: unknown, error: { code?: string } | null, count?: 
 async function readWithFallback(run: (select: string) => PromiseLike<QueryResult>) {
   const full = await run(PROMO_QR_SELECT)
   if (!isMissingColumn(full.error)) {
-    return { ...full, scratchReady: true, giveawayReady: true, wifiReady: true }
+    return { ...full, scratchReady: true, giveawayReady: true, wifiReady: true, voucherLogoReady: true }
+  }
+  const wifi = await run(PROMO_QR_SELECT_WIFI)
+  if (!isMissingColumn(wifi.error)) {
+    return { ...wifi, scratchReady: true, giveawayReady: true, wifiReady: true, voucherLogoReady: false }
   }
   const giveaway = await run(PROMO_QR_SELECT_GIVEAWAY)
   if (!isMissingColumn(giveaway.error)) {
-    return { ...giveaway, scratchReady: true, giveawayReady: true, wifiReady: false }
+    return { ...giveaway, scratchReady: true, giveawayReady: true, wifiReady: false, voucherLogoReady: false }
   }
   const scratch = await run(PROMO_QR_SELECT_SCRATCH)
   if (!isMissingColumn(scratch.error)) {
-    return { ...scratch, scratchReady: true, giveawayReady: false, wifiReady: false }
+    return { ...scratch, scratchReady: true, giveawayReady: false, wifiReady: false, voucherLogoReady: false }
   }
-  return { ...(await run(PROMO_QR_SELECT_LEGACY)), scratchReady: false, giveawayReady: false, wifiReady: false }
+  return {
+    ...(await run(PROMO_QR_SELECT_LEGACY)),
+    scratchReady: false,
+    giveawayReady: false,
+    wifiReady: false,
+    voucherLogoReady: false,
+  }
 }
 
 /** Writes do the same, unless the admin asked for something the database cannot store yet. */
@@ -124,17 +142,28 @@ async function writeWithFallback(
     giveaway_pool: input.giveawayPool,
     giveaway_required_link_uuids: input.giveawayRequiredLinkUuids,
   }
-  const full = await run({
+  const wifiColumns = {
     ...giveawayColumns,
     wifi_ssid: input.wifiSsid,
     wifi_password: input.wifiPassword,
     wifi_security: input.wifiSecurity,
+  }
+  const full = await run({
+    ...wifiColumns,
+    voucher_label: input.voucherLabel,
   }, PROMO_QR_SELECT)
   if (!isMissingColumn(full.error)) {
     return full
   }
+  if (input.voucherLabel) {
+    throw new AppError(PROMO_QR_VOUCHER_LOGO_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: full.error })
+  }
+  const wifi = await run(wifiColumns, PROMO_QR_SELECT_WIFI)
+  if (!isMissingColumn(wifi.error)) {
+    return wifi
+  }
   if (input.wifiSsid) {
-    throw new AppError(PROMO_QR_WIFI_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: full.error })
+    throw new AppError(PROMO_QR_WIFI_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: wifi.error })
   }
   const giveaway = await run(giveawayColumns, PROMO_QR_SELECT_GIVEAWAY)
   if (!isMissingColumn(giveaway.error)) {
@@ -193,8 +222,8 @@ function contentColumns(input: PromoQrContent) {
 /** Newest first. Null means the table has not been created yet. */
 export async function listPromoQrs(
   client: Client,
-): Promise<{ rows: PromoQrRow[], scratchReady: boolean, giveawayReady: boolean, wifiReady: boolean } | null> {
-  const { data, error, scratchReady, giveawayReady, wifiReady } = await readWithFallback(select => table(client)
+): Promise<{ rows: PromoQrRow[], scratchReady: boolean, giveawayReady: boolean, wifiReady: boolean, voucherLogoReady: boolean } | null> {
+  const { data, error, scratchReady, giveawayReady, wifiReady, voucherLogoReady } = await readWithFallback(select => table(client)
     .select(select)
     .order('created_at', { ascending: false })
     .limit(PROMO_QR_LIMIT))
@@ -204,7 +233,7 @@ export async function listPromoQrs(
   if (error) {
     throw new AppError('We could not load the promotion QR codes.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
-  return { rows: (data ?? []) as unknown as PromoQrRow[], scratchReady, giveawayReady, wifiReady }
+  return { rows: (data ?? []) as unknown as PromoQrRow[], scratchReady, giveawayReady, wifiReady, voucherLogoReady }
 }
 
 const GIVEAWAY_VOUCHER_SELECT = 'id, uuid, code, name, discount_type, discount_value, status, ends_on, max_redemptions, redeemed_count, owner_profile_id'
@@ -326,6 +355,24 @@ export async function updatePromoQrImagePath(client: Client, uuid: string, stora
     .maybeSingle())
   if (error) {
     failure('We could not update that promotion image.', error)
+  }
+  if (!data) {
+    throw new AppError('Promotion QR code not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  return data as unknown as PromoQrRow
+}
+
+export async function updatePromoQrVoucherLogoPath(client: Client, uuid: string, storagePath: string | null) {
+  const { data, error } = await table(client)
+    .update({ voucher_logo_storage_path: storagePath })
+    .eq('uuid', uuid)
+    .select(PROMO_QR_SELECT)
+    .maybeSingle()
+  if (isMissingColumn(error)) {
+    throw new AppError(PROMO_QR_VOUCHER_LOGO_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+  }
+  if (error) {
+    failure('We could not update that voucher logo.', error)
   }
   if (!data) {
     throw new AppError('Promotion QR code not found.', 404, ERROR_CODES.NOT_FOUND)

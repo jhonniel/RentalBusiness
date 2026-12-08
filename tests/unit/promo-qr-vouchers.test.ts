@@ -98,7 +98,13 @@ beforeEach(() => {
   vi.clearAllMocks()
   db.countPromoQrs.mockResolvedValue(0)
   db.createPromoQr.mockResolvedValue(savedRow(shop))
-  db.listPromoQrs.mockResolvedValue({ rows: [], scratchReady: true, giveawayReady: true, wifiReady: true })
+  db.listPromoQrs.mockResolvedValue({
+    rows: [],
+    scratchReady: true,
+    giveawayReady: true,
+    wifiReady: true,
+    voucherLogoReady: true,
+  })
   db.listPromoQrVoucherChoices.mockResolvedValue([shop, second, feedbackTemplate, oldFeedbackCode])
   db.findPromoQrGiveawayVouchers.mockImplementation(async (_client: unknown, uuids: string[]) =>
     all.filter(voucher => uuids.includes(voucher.uuid)))
@@ -191,8 +197,16 @@ describe('Join Wi-Fi on a promotion QR', () => {
 
   it('tells the admin page whether the database can store Wi-Fi yet', async () => {
     expect((await getAdminPromoQrs(client)).wifiReady).toBe(true)
-    db.listPromoQrs.mockResolvedValue({ rows: [], scratchReady: true, giveawayReady: true, wifiReady: false })
+    expect((await getAdminPromoQrs(client)).voucherLogoReady).toBe(true)
+    db.listPromoQrs.mockResolvedValue({
+      rows: [],
+      scratchReady: true,
+      giveawayReady: true,
+      wifiReady: false,
+      voucherLogoReady: false,
+    })
     expect((await getAdminPromoQrs(client)).wifiReady).toBe(false)
+    expect((await getAdminPromoQrs(client)).voucherLogoReady).toBe(false)
   })
 
   it('saves the network the admin typed', async () => {
