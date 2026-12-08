@@ -740,7 +740,14 @@ async function copyVoucher() {
           : 'Scratch the gold strip with your finger or mouse to reveal your voucher code.'"
         :fullscreen="false"
         :transition="false"
-        :ui="{ content: modalContentFit('max-w-sm'), header: 'shrink-0 pr-12', body: 'overflow-x-hidden', title: 'text-pretty', description: 'text-pretty' }"
+        :ui="{
+          content: `${modalContentFit('max-w-sm')} flex flex-col overflow-hidden`,
+          // Keep the title on screen on phones: header stays put, only the coupon scrolls.
+          header: 'shrink-0 pr-12 pt-[max(0.75rem,env(safe-area-inset-top))]',
+          body: 'min-h-0 flex-1 overflow-x-hidden overflow-y-auto overscroll-contain',
+          title: 'text-pretty text-base leading-snug sm:text-lg',
+          description: 'text-pretty text-sm',
+        }"
       >
         <template #body>
           <!-- Skin class travels with the teleported popup so Pixel, Indie, Y2K and the rest still style the claim. -->
