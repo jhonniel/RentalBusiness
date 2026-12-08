@@ -40,14 +40,22 @@ const PROMO_QR_SELECT_SCRATCH = `${PROMO_QR_SELECT_LEGACY.trimEnd()},
   scratch_voucher
 `
 // Adds the random giveaway columns from 20261208110000_promo_qr_giveaway.sql.
-const PROMO_QR_SELECT = `${PROMO_QR_SELECT_SCRATCH.trimEnd()},
+const PROMO_QR_SELECT_GIVEAWAY = `${PROMO_QR_SELECT_SCRATCH.trimEnd()},
   giveaway_pool,
   giveaway_required_link_uuids
+`
+// Adds the Join Wi-Fi columns from 20261208140000_promo_qr_wifi.sql.
+const PROMO_QR_SELECT = `${PROMO_QR_SELECT_GIVEAWAY.trimEnd()},
+  wifi_ssid,
+  wifi_password,
+  wifi_security
 `
 
 export const PROMO_QR_SETUP_MESSAGE = 'Paste the promotion QR codes SQL in Supabase to turn on promotion QR codes.'
 export const PROMO_QR_SCRATCH_SETUP_MESSAGE = 'Paste the promotion QR scratch voucher SQL in Supabase to turn on the scratch giveaway.'
 export const PROMO_QR_GIVEAWAY_SETUP_MESSAGE = 'Paste the promotion QR giveaway SQL in Supabase to turn on the random voucher giveaway.'
+export const PROMO_QR_STYLES_SETUP_MESSAGE = 'Paste the promotion QR styles SQL (20261208150000_promo_qr_styles.sql) in Supabase to use the Aesthetic, Modern, Pixel, Coffee, Y2K, Art, Christmas, and Indie styles.'
+export const PROMO_QR_WIFI_SETUP_MESSAGE = 'Paste the promotion QR Wi-Fi SQL (20261208140000_promo_qr_wifi.sql) in Supabase to turn on the Join Wi-Fi button.'
 
 export interface PromoQrContent {
   name: string
@@ -62,6 +70,10 @@ export interface PromoQrContent {
   /** Random giveaway vouchers and their chances. Empty: no giveaway. */
   giveawayPool: PromoQrGiveawayEntry[]
   giveawayRequiredLinkUuids: string[]
+  /** Join Wi-Fi button. No network name: no button. The password is null for an open network. */
+  wifiSsid: string | null
+  wifiPassword: string | null
+  wifiSecurity: string
   theme: string
   accentColor: string
   textAlign: string
@@ -87,13 +99,17 @@ interface QueryResult { data: unknown, error: { code?: string } | null, count?: 
 async function readWithFallback(run: (select: string) => PromiseLike<QueryResult>) {
   const full = await run(PROMO_QR_SELECT)
   if (!isMissingColumn(full.error)) {
-    return { ...full, scratchReady: true, giveawayReady: true }
+    return { ...full, scratchReady: true, giveawayReady: true, wifiReady: true }
+  }
+  const giveaway = await run(PROMO_QR_SELECT_GIVEAWAY)
+  if (!isMissingColumn(giveaway.error)) {
+    return { ...giveaway, scratchReady: true, giveawayReady: true, wifiReady: false }
   }
   const scratch = await run(PROMO_QR_SELECT_SCRATCH)
   if (!isMissingColumn(scratch.error)) {
-    return { ...scratch, scratchReady: true, giveawayReady: false }
+    return { ...scratch, scratchReady: true, giveawayReady: false, wifiReady: false }
   }
-  return { ...(await run(PROMO_QR_SELECT_LEGACY)), scratchReady: false, giveawayReady: false }
+  return { ...(await run(PROMO_QR_SELECT_LEGACY)), scratchReady: false, giveawayReady: false, wifiReady: false }
 }
 
 /** Writes do the same, unless the admin asked for something the database cannot store yet. */
@@ -103,16 +119,29 @@ async function writeWithFallback(
 ) {
   const columns = contentColumns(input)
   const scratchColumns = { ...columns, scratch_voucher: input.scratchVoucher }
-  const full = await run({
+  const giveawayColumns = {
     ...scratchColumns,
     giveaway_pool: input.giveawayPool,
     giveaway_required_link_uuids: input.giveawayRequiredLinkUuids,
+  }
+  const full = await run({
+    ...giveawayColumns,
+    wifi_ssid: input.wifiSsid,
+    wifi_password: input.wifiPassword,
+    wifi_security: input.wifiSecurity,
   }, PROMO_QR_SELECT)
   if (!isMissingColumn(full.error)) {
     return full
   }
+  if (input.wifiSsid) {
+    throw new AppError(PROMO_QR_WIFI_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: full.error })
+  }
+  const giveaway = await run(giveawayColumns, PROMO_QR_SELECT_GIVEAWAY)
+  if (!isMissingColumn(giveaway.error)) {
+    return giveaway
+  }
   if (input.giveawayPool.length) {
-    throw new AppError(PROMO_QR_GIVEAWAY_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: full.error })
+    throw new AppError(PROMO_QR_GIVEAWAY_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: giveaway.error })
   }
   const scratch = await run(scratchColumns, PROMO_QR_SELECT_SCRATCH)
   if (!isMissingColumn(scratch.error)) {
@@ -128,9 +157,17 @@ export function isDuplicatePromoQrCode(error: { code?: string } | null) {
   return error?.code === '23505'
 }
 
-function failure(message: string, error: { code?: string } | null): never {
+/** The database still only knows the first four styles. */
+function isStyleNotAllowed(error: { code?: string, message?: string } | null) {
+  return error?.code === '23514' && Boolean(error.message?.includes('promo_qr_codes_theme_check'))
+}
+
+function failure(message: string, error: { code?: string, message?: string } | null): never {
   if (isMissingPromoQrTable(error)) {
     throw new AppError(PROMO_QR_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+  }
+  if (isStyleNotAllowed(error)) {
+    throw new AppError(PROMO_QR_STYLES_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
   }
   throw new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
 }
@@ -156,8 +193,8 @@ function contentColumns(input: PromoQrContent) {
 /** Newest first. Null means the table has not been created yet. */
 export async function listPromoQrs(
   client: Client,
-): Promise<{ rows: PromoQrRow[], scratchReady: boolean, giveawayReady: boolean } | null> {
-  const { data, error, scratchReady, giveawayReady } = await readWithFallback(select => table(client)
+): Promise<{ rows: PromoQrRow[], scratchReady: boolean, giveawayReady: boolean, wifiReady: boolean } | null> {
+  const { data, error, scratchReady, giveawayReady, wifiReady } = await readWithFallback(select => table(client)
     .select(select)
     .order('created_at', { ascending: false })
     .limit(PROMO_QR_LIMIT))
@@ -167,7 +204,7 @@ export async function listPromoQrs(
   if (error) {
     throw new AppError('We could not load the promotion QR codes.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
-  return { rows: (data ?? []) as unknown as PromoQrRow[], scratchReady, giveawayReady }
+  return { rows: (data ?? []) as unknown as PromoQrRow[], scratchReady, giveawayReady, wifiReady }
 }
 
 const GIVEAWAY_VOUCHER_SELECT = 'id, uuid, code, name, discount_type, discount_value, status, ends_on, max_redemptions, redeemed_count, owner_profile_id'

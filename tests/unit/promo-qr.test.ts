@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest'
 import type { PromoQrRow } from '../../utils/promo-qr'
 import {
   PROMO_QR_MAX_HIGHLIGHTS,
+  PROMO_QR_THEMES,
   buildPromoQrStats,
   createPromoQrCode,
   isPromoQrButtonUrl,
   isPromoQrCode,
   isPromoQrInternalUrl,
   isPromoQrVoucherAvailable,
+  normalizePromoQrTheme,
   parsePromoQrHighlights,
   pickPromoQrGiveawayEntry,
   promoQrButtonRadius,
@@ -253,6 +255,57 @@ describe('promotion QR codes', () => {
     expect(promoQrPalette('poster', '#f59e0b').pageBackground).toContain('linear-gradient(160deg, #f59e0b')
   })
 
+  it('offers the four extra styles and keeps their text readable', () => {
+    for (const theme of ['aesthetic', 'modern', 'pixel', 'coffee', 'y2k', 'art', 'christmas', 'indie'] as const) {
+      expect(PROMO_QR_THEMES.map(item => item.key)).toContain(theme)
+      expect(normalizePromoQrTheme(theme)).toBe(theme)
+      expect(promoQrInputSchema.safeParse({ ...input, theme }).success).toBe(true)
+      // Their own look comes with every color the admin can pick, including the default dark green.
+      for (const color of ['#12201a', '#ffffff', '#f59e0b']) {
+        const palette = promoQrPalette(theme, color)
+        expect(palette.look.skin).toBe(theme)
+        expect(palette.buttonBackground).not.toBe(palette.buttonText)
+        expect(palette.text).not.toBe(palette.pageBackground)
+      }
+    }
+    // The default dark green gives way to the style's own color; a color the admin picked stays.
+    expect(promoQrPalette('coffee', '#12201a').buttonBackground).toBe('#6b4226')
+    expect(promoQrPalette('coffee', '#f59e0b').buttonBackground).toBe('#f59e0b')
+    expect(promoQrPalette('pixel', '#12201a').buttonBackground).toBe('#ffd166')
+    // Only Pixel needs its own font and square buttons; Coffee and Aesthetic load a serif.
+    expect(promoQrPalette('pixel', '#f59e0b').look.squareButtons).toBe(true)
+    expect(promoQrPalette('pixel', '#f59e0b').look.fontUrl).toContain('Press+Start+2P')
+    expect(promoQrPalette('pixel', '#f59e0b').look.highlightIcon).toBe('i-lucide-square-check')
+    expect(promoQrPalette('clean', '#f59e0b').look.highlightIcon).toBe('i-lucide-circle-check')
+    expect(promoQrPalette('modern', '#f59e0b').look.fontUrl).toBe('')
+    // Y2K: its own tech font, glossy buttons, and pink as the signature color.
+    const y2k = promoQrPalette('y2k', '#12201a')
+    expect(y2k.buttonBackground).toBe('#ff3fb4')
+    expect(y2k.look.fontUrl).toContain('Orbitron')
+    expect(y2k.look.headingFamily).toContain('Orbitron')
+    expect(y2k.look.buttonImage).toContain('linear-gradient')
+    expect(promoQrPalette('y2k', '#22d3ee').buttonBackground).toBe('#22d3ee')
+    // Art has a marker headline and a flat shadow; Christmas has a festive headline and a gift for each bullet.
+    expect(promoQrPalette('art', '#12201a').buttonBackground).toBe('#ef476f')
+    expect(promoQrPalette('art', '#12201a').look.headingFamily).toContain('Permanent Marker')
+    expect(promoQrPalette('art', '#12201a').look.cardShadow).toMatch(/^8px 8px 0/)
+    expect(promoQrPalette('christmas', '#12201a').buttonBackground).toBe('#c1121f')
+    expect(promoQrPalette('christmas', '#12201a').look.fontUrl).toContain('Mountains+of+Christmas')
+    expect(promoQrPalette('christmas', '#12201a').look.highlightIcon).toBe('i-lucide-gift')
+    // Indie: typewriter fonts, paper grain on page and card, ink red as the signature color.
+    const indie = promoQrPalette('indie', '#12201a')
+    expect(indie.buttonBackground).toBe('#d1432f')
+    expect(indie.look.headingFamily).toContain('Special Elite')
+    expect(indie.look.fontFamily).toContain('Courier Prime')
+    expect(indie.look.cardImage).toContain('feTurbulence')
+    expect(indie.pageBackground).toContain('feTurbulence')
+    expect(promoQrPalette('clean', '#f59e0b').look.cardImage).toBe('')
+    expect(promoQrPalette('clean', '#f59e0b').look.buttonImage).toBe('')
+    expect(promoQrPalette('clean', '#f59e0b').look.skin).toBe('plain')
+    expect(promoQrButtonRadius('pill', promoQrPalette('pixel', '#f59e0b').look)).toBe('0')
+    expect(promoQrButtonRadius('pill', promoQrPalette('coffee', '#f59e0b').look)).toBe('9999px')
+  })
+
   it('maps button shapes to corner sizes', () => {
     expect(promoQrButtonRadius('pill')).toBe('9999px')
     expect(promoQrButtonRadius('rounded')).toBe('0.875rem')
@@ -466,5 +519,43 @@ describe('promotion QR random voucher giveaway', () => {
     // Odd values from the database never turn into negative or broken numbers.
     const odd = buildPromoQrStats([{ promo_qr_uuid: row.uuid, visits: null, visitors: '-4' }], [])
     expect(toAdminPromoQr(row, { stats: odd }).stats).toEqual({ visits: 0, visitors: 0, vouchersGiven: 0 })
+  })
+})
+
+describe('Join Wi-Fi on a promotion QR', () => {
+  const wifiRow: PromoQrRow = { ...row, wifi_ssid: 'JRY Guest', wifi_password: 'surfsup2026', wifi_security: 'wpa' }
+
+  it('shows the network on the public page and to the admin', () => {
+    const wifi = { ssid: 'JRY Guest', password: 'surfsup2026', security: 'wpa' }
+    expect(toPublicPromoQr(wifiRow).wifi).toEqual(wifi)
+    expect(toAdminPromoQr(wifiRow).wifi).toEqual(wifi)
+    expect(toPublicPromoQr({ ...wifiRow, wifi_password: null, wifi_security: 'open' }).wifi)
+      .toEqual({ ssid: 'JRY Guest', password: null, security: 'open' })
+  })
+
+  it('shows no Wi-Fi when none is set, when it is not complete, or before the SQL is applied', () => {
+    expect(toPublicPromoQr(row).wifi).toBeNull()
+    expect(toPublicPromoQr({ ...wifiRow, wifi_ssid: null }).wifi).toBeNull()
+    expect(toPublicPromoQr({ ...wifiRow, wifi_password: null }).wifi).toBeNull()
+  })
+
+  it('validates the Wi-Fi fields in the admin form', () => {
+    const wifi = { wifiSsid: ' JRY Guest ', wifiPassword: 'surfsup2026', wifiSecurity: 'wpa' }
+    expect(promoQrInputSchema.parse(input)).toMatchObject({ wifiSsid: null, wifiPassword: null, wifiSecurity: 'wpa' })
+    expect(promoQrInputSchema.parse({ ...input, ...wifi })).toMatchObject({ wifiSsid: 'JRY Guest', wifiPassword: 'surfsup2026' })
+    expect(promoQrInputSchema.parse({ ...input, wifiSsid: 'Free Wi-Fi', wifiSecurity: 'open' }).wifiSecurity).toBe('open')
+    expect(promoQrInputSchema.parse({ ...input, wifiSsid: 'Old Router', wifiPassword: 'abcde', wifiSecurity: 'wep' }).wifiSecurity).toBe('wep')
+
+    // A network with a password needs one of the right length.
+    expect(promoQrInputSchema.safeParse({ ...input, wifiSsid: 'JRY Guest' }).success).toBe(false)
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiPassword: 'short' }).success).toBe(false)
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiPassword: 'x'.repeat(64) }).success).toBe(false)
+    // A password belongs to a network name.
+    expect(promoQrInputSchema.safeParse({ ...input, wifiPassword: 'surfsup2026' }).success).toBe(false)
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiSecurity: 'wpa9' }).success).toBe(false)
+    // 32 bytes at most: eleven three-byte letters do not fit.
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiSsid: 'x'.repeat(33) }).success).toBe(false)
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiSsid: '海'.repeat(11) }).success).toBe(false)
+    expect(promoQrInputSchema.safeParse({ ...input, ...wifi, wifiSsid: '海'.repeat(10) }).success).toBe(true)
   })
 })

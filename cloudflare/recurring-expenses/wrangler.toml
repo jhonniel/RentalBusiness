@@ -1,0 +1,13 @@
+# Cloudflare Worker that posts the shop's due recurring expenses every day.
+# Deploy and test steps are in docs/deployment.md ("Cloudflare cron").
+name = "jry-recurring-expenses"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+
+# Public setting. The cron secret is NOT here: it is a Wrangler secret (`wrangler secret put CRON_SECRET`).
+[vars]
+SITE_URL = "https://jryrentals.online"
+
+# Cloudflare cron runs in UTC. 16:00 UTC is midnight in Asia/Manila (UTC+8), the same time as before.
+[triggers]
+crons = ["0 16 * * *"]

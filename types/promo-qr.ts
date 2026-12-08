@@ -1,6 +1,7 @@
+import type { WifiNetwork } from '~/utils/wifi'
 import type { PublicSocialAdVoucher, PublicSocialLink } from './social-link'
 
-export type PromoQrTheme = 'clean' | 'bold' | 'night' | 'poster'
+export type PromoQrTheme = 'clean' | 'bold' | 'night' | 'poster' | 'aesthetic' | 'modern' | 'pixel' | 'coffee' | 'y2k' | 'art' | 'christmas' | 'indie'
 export type PromoQrTextAlign = 'center' | 'left'
 export type PromoQrButtonShape = 'pill' | 'rounded' | 'square'
 
@@ -42,6 +43,11 @@ export interface PublicPromoQr {
   scratchVoucher: boolean
   /** Random voucher giveaway. When set, `voucher` is null and the page asks the server for one. */
   giveaway: PublicPromoQrGiveaway | null
+  /**
+   * The shop's guest Wi-Fi, for the Join Wi-Fi button. Null: no button.
+   * The password is meant to be seen by everyone who opens the page.
+   */
+  wifi: WifiNetwork | null
   theme: PromoQrTheme
   accentColor: string
   textAlign: PromoQrTextAlign
@@ -104,6 +110,8 @@ export interface AdminPromoQrListResponse {
   giveawayReady: boolean
   /** False until the tracking SQL (visits and vouchers given) is applied. */
   statsReady: boolean
+  /** False until the Join Wi-Fi SQL is applied; the Wi-Fi fields stay off until then. */
+  wifiReady: boolean
   /** Most promotion QR codes the shop can keep. */
   limit: number
 }

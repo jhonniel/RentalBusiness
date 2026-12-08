@@ -281,13 +281,18 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `image_storage_path` (public `social-ad-images` bucket, folder `promo-qr/`), `button_label` (max 40) + `button_url` (http/https or a site path starting with `/`; both set or both null)
 - `voucher_id` optional FK to `vouchers` (on delete set null)
 - `scratch_voucher` (`20261208100000_promo_qr_scratch_voucher.sql`, default false): giveaway mode — the voucher code stays hidden until the visitor scratches the popup card. No effect without a voucher
-- Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`
+- Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`, `aesthetic`, `modern`, `pixel`, `coffee`, `y2k`, `art`, `christmas`, `indie`; the last eight need `20261208150000_promo_qr_styles.sql`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`
 - `is_active`, `disabled_at`, `created_at`, `updated_at`
 - Rows are never deleted (no delete grant or policy). A disabled row keeps its code; its page says the promotion has ended and it can be turned back on.
 - Only admins may select, insert, or update through RLS. The public page is read by the server with the service role, which leaves out `name` and never returns a disabled promotion. Create, update, disable, enable, and image changes are audited.
 - Random giveaway (`20261208110000_promo_qr_giveaway.sql`, which also adds `scratch_voucher` if it is missing):
   - `giveaway_pool` (`jsonb`, default `[]`, up to 20 entries): `[{ "voucherUuid": uuid, "chancePercent": number }]`. Chances add up to 100. Empty means no giveaway; when set, `voucher_id` is null. Vouchers are named by their public `uuid` and resolved on the server.
   - `giveaway_required_link_uuids` (`uuid[]`, default `{}`, up to 20): `social_links.uuid` values a visitor must open before a voucher is drawn. Empty means no rule.
+- Join Wi-Fi (`20261208140000_promo_qr_wifi.sql`, additive, safe to re-run):
+  - `wifi_ssid` (`text`, nullable, 1 to 32 bytes): the Wi-Fi name. Null means no Join Wi-Fi button.
+  - `wifi_password` (`text`, nullable, 1 to 63 characters): shown to every visitor of the active promotion page, so it is stored as plain text and must be a guest network's password.
+  - `wifi_security` (`text`, not null, default `wpa`): `wpa`, `wep`, or `open`. Only used when `wifi_ssid` is set.
+  - Check `promo_qr_codes_wifi_pair_check`: no name → no password; `open` → no password; any other kind → a password.
 
 **promo_qr_draws** (`20261208110000_promo_qr_giveaway.sql`)
 

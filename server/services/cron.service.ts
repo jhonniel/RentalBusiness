@@ -283,11 +283,14 @@ export async function keepSupabaseAwake(today = jobDate(), force = false) {
   return { job: 'keep-alive', asOf: today, pinged: true, skipped: 0, lastPingedOn: today }
 }
 
+/**
+ * The daily Vercel job. Recurring expenses are not part of it: a Cloudflare Worker runs them on its own
+ * schedule (`cloudflare/recurring-expenses`), through `/api/cron/recurring-expenses`.
+ */
 export async function runDailyJobs(event: H3Event, today = jobDate()) {
   const jobs = [
     { name: 'keep-alive', run: () => keepSupabaseAwake(today) },
     { name: 'expire-pending', run: () => expireUnconfirmedRentals(event) },
-    { name: 'recurring-expenses', run: () => runRecurringExpenseJob(event, today) },
     { name: 'reminders', run: () => runReminderJob(event, today) },
     { name: 'overdue', run: () => runOverdueJob(event, today) },
   ] as const

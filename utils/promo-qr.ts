@@ -21,6 +21,7 @@ import {
   toPublicSocialAdVoucher,
 } from './social-link'
 import { ownedVoucherSource } from './voucher'
+import { readWifiNetwork } from './wifi'
 
 /** Most promotion QR codes the shop can keep. Codes are never deleted, only switched off. */
 export const PROMO_QR_LIMIT = 100
@@ -176,6 +177,14 @@ export const PROMO_QR_THEMES: Array<{ key: PromoQrTheme, label: string, hint: st
   { key: 'bold', label: 'Bold', hint: 'Your color fills the whole page' },
   { key: 'night', label: 'Night', hint: 'Dark page with light text' },
   { key: 'poster', label: 'Poster', hint: 'Your photo fills the page' },
+  { key: 'aesthetic', label: 'Aesthetic', hint: 'Soft pastel colors, frosted card, elegant writing' },
+  { key: 'modern', label: 'Modern', hint: 'Dark gradient with a glass card and a glowing button' },
+  { key: 'pixel', label: 'Pixel', hint: 'Retro 8-bit game look with square edges' },
+  { key: 'coffee', label: 'Coffee', hint: 'Warm cream paper and espresso brown, cafe menu feel' },
+  { key: 'y2k', label: 'Y2K', hint: 'Glossy pink, cyan and lilac, sparkles, early-2000s tech font' },
+  { key: 'art', label: 'Art', hint: 'Gallery paper with paint splashes, a framed card, marker headline' },
+  { key: 'christmas', label: 'Christmas', hint: 'Snowy page, candy-cane card edge, red and green, festive headline' },
+  { key: 'indie', label: 'Indie', hint: 'Underground zine: photocopied paper, film grain, typewriter text, tape and stamps' },
 ]
 
 export const PROMO_QR_TEXT_ALIGNS: Array<{ key: PromoQrTextAlign, label: string }> = [
@@ -281,6 +290,52 @@ export interface PromoQrPalette {
   surfaceBorder: string
   /** True when the page is dark, so the logo needs a light pad behind it. */
   dark: boolean
+  /** How the style shapes the page. The plain styles use the defaults. */
+  look: PromoQrLook
+}
+
+/** The parts of a style that are more than colors: shapes, shadows, and writing. */
+export interface PromoQrLook {
+  /** Corner radius of the card. */
+  cardRadius: string
+  cardBorderWidth: string
+  cardShadow: string
+  /** CSS `backdrop-filter` of the card, for frosted glass. Empty for none. */
+  cardBlur: string
+  /** Shadow under every button. Empty for the default. */
+  buttonShadow: string
+  /** CSS `background-image` laid over every button, for a glossy shine. Empty for none. */
+  buttonImage: string
+  /** Buttons ignore the Pill, Rounded and Square choice and stay square. */
+  squareButtons: boolean
+  /** Font for the whole page, or empty for the site font. */
+  fontFamily: string
+  /** Font for the headline only, or empty to follow the page font. */
+  headingFamily: string
+  /** Web font to load for this style, or empty when none is needed. */
+  fontUrl: string
+  /** CSS `background-image` over the card color, for paper grain. Empty for none. */
+  cardImage: string
+  /** Icon in front of each highlight line. */
+  highlightIcon: string
+  /** Class on the page so a style can fine-tune sizes. */
+  skin: string
+}
+
+const PLAIN_LOOK: PromoQrLook = {
+  cardRadius: '1.25rem',
+  cardBorderWidth: '1px',
+  cardShadow: 'none',
+  cardBlur: '',
+  buttonShadow: '',
+  buttonImage: '',
+  squareButtons: false,
+  fontFamily: '',
+  headingFamily: '',
+  fontUrl: '',
+  cardImage: '',
+  highlightIcon: 'i-lucide-circle-check',
+  skin: 'plain',
 }
 
 function lightPalette(accent: string): PromoQrPalette {
@@ -300,6 +355,7 @@ function lightPalette(accent: string): PromoQrPalette {
     surface: '#faf9f7',
     surfaceBorder: '#d6d3d1',
     dark: false,
+    look: PLAIN_LOOK,
   }
 }
 
@@ -320,6 +376,7 @@ function darkPalette(accent: string, pageBackground: string): PromoQrPalette {
     surface: 'rgba(255, 255, 255, 0.1)',
     surfaceBorder: 'rgba(255, 255, 255, 0.34)',
     dark: true,
+    look: PLAIN_LOOK,
   }
 }
 
@@ -340,8 +397,287 @@ function boldPalette(accent: string): PromoQrPalette {
     surface: onDark ? 'rgba(255, 255, 255, 0.14)' : 'rgba(255, 255, 255, 0.55)',
     surfaceBorder: onDark ? 'rgba(255, 255, 255, 0.4)' : 'rgba(28, 25, 23, 0.28)',
     dark: onDark,
+    look: PLAIN_LOOK,
   }
 }
+
+/**
+ * The default color is the plain dark green, which does not suit these styles. Until the admin picks
+ * a color of their own, each style uses its own signature color.
+ */
+function styleAccent(chosen: string, signature: string) {
+  return chosen.toLowerCase() === DEFAULT_PROMO_QR_ACCENT ? signature : chosen
+}
+
+/** Soft pastel page, a frosted white card, and an elegant serif headline. */
+function aestheticPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#b86b9a')
+  const readable = hexLuminance(accent) > 0.7 ? '#7a5c6e' : accent
+  return {
+    pageBackground: 'linear-gradient(155deg, #fde7ef 0%, #efe6fb 48%, #dcecfb 100%)',
+    cardBackground: 'rgba(255, 255, 255, 0.62)',
+    cardBorder: 'rgba(255, 255, 255, 0.9)',
+    text: '#3d2f45',
+    muted: '#6f5f78',
+    accent: readable,
+    badgeBackground: `${readable}22`,
+    badgeText: readable,
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: 'rgba(255, 255, 255, 0.7)',
+    surfaceBorder: 'rgba(125, 95, 140, 0.35)',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.75rem',
+      cardBorderWidth: '1px',
+      cardShadow: '0 18px 44px -18px rgba(125, 95, 140, 0.45)',
+      cardBlur: 'blur(14px)',
+      headingFamily: '"Playfair Display", Georgia, "Times New Roman", serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,500;0,600;1,500&display=swap',
+      skin: 'aesthetic',
+    },
+  }
+}
+
+/** Dark gradient, a glass card, and a button that glows in the promotion color. */
+function modernPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#818cf8')
+  const visible = hexLuminance(accent) >= 0.3
+  const glow = visible ? accent : '#818cf8'
+  return {
+    pageBackground: 'radial-gradient(90% 60% at 15% 0%, rgba(99, 102, 241, 0.38) 0%, transparent 60%), radial-gradient(80% 60% at 100% 100%, rgba(236, 72, 153, 0.28) 0%, transparent 60%), #0b1020',
+    cardBackground: 'rgba(255, 255, 255, 0.06)',
+    cardBorder: 'rgba(255, 255, 255, 0.14)',
+    text: '#f8fafc',
+    muted: 'rgba(226, 232, 240, 0.74)',
+    accent: glow,
+    badgeBackground: 'rgba(255, 255, 255, 0.12)',
+    badgeText: '#f8fafc',
+    buttonBackground: glow,
+    buttonText: socialButtonTextColor(glow),
+    surface: 'rgba(255, 255, 255, 0.07)',
+    surfaceBorder: 'rgba(255, 255, 255, 0.26)',
+    dark: true,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.5rem',
+      cardBorderWidth: '1px',
+      cardShadow: '0 24px 60px -24px rgba(0, 0, 0, 0.7)',
+      cardBlur: 'blur(18px)',
+      buttonShadow: `0 10px 28px -8px ${glow}99`,
+      skin: 'modern',
+    },
+  }
+}
+
+/** Retro 8-bit: a grid page, thick square borders, hard shadows, and a pixel font. */
+function pixelPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#ffd166')
+  const visible = hexLuminance(accent) >= 0.3
+  const color = visible ? accent : '#ffd166'
+  return {
+    pageBackground: 'linear-gradient(rgba(255, 255, 255, 0.04) 1px, transparent 1px) 0 0 / 16px 16px, linear-gradient(90deg, rgba(255, 255, 255, 0.04) 1px, transparent 1px) 0 0 / 16px 16px, #1a1c2c',
+    cardBackground: '#262b44',
+    cardBorder: '#f4f4f4',
+    text: '#f4f4f4',
+    muted: '#b8c0e0',
+    accent: color,
+    badgeBackground: color,
+    badgeText: socialButtonTextColor(color),
+    buttonBackground: color,
+    buttonText: socialButtonTextColor(color),
+    surface: '#1a1c2c',
+    surfaceBorder: '#f4f4f4',
+    dark: true,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '0',
+      cardBorderWidth: '4px',
+      cardShadow: '8px 8px 0 #000000',
+      // A raised, bevelled button: light edge on top, dark edge below, and a hard shadow.
+      buttonShadow: 'inset -4px -4px 0 rgba(0, 0, 0, 0.35), inset 4px 4px 0 rgba(255, 255, 255, 0.35), 4px 4px 0 #000000',
+      squareButtons: true,
+      highlightIcon: 'i-lucide-square-check',
+      fontFamily: '"Press Start 2P", ui-monospace, "SF Mono", Menlo, monospace',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap',
+      skin: 'pixel',
+    },
+  }
+}
+
+/** Warm cream paper, espresso brown writing, and a cafe-menu serif. */
+function coffeePalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#6b4226')
+  const brown = hexLuminance(accent) > 0.6 ? '#6b4226' : accent
+  return {
+    pageBackground: 'radial-gradient(70% 50% at 20% 0%, rgba(176, 125, 82, 0.18) 0%, transparent 70%), radial-gradient(60% 40% at 100% 100%, rgba(120, 78, 48, 0.16) 0%, transparent 70%), #efe3cf',
+    cardBackground: '#fbf5ea',
+    cardBorder: '#c9ab86',
+    text: '#3b2416',
+    muted: '#7a5c45',
+    accent: brown,
+    badgeBackground: `${brown}1f`,
+    badgeText: brown,
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#f4ead8',
+    surfaceBorder: '#b99876',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '0.9rem',
+      cardBorderWidth: '2px',
+      cardShadow: '0 14px 30px -16px rgba(59, 36, 22, 0.5)',
+      fontFamily: '"Lora", Georgia, "Times New Roman", serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Lora:wght@400;500;600;700&display=swap',
+      skin: 'coffee',
+    },
+  }
+}
+
+/** Early-2000s: glossy pink, cyan and lilac, sparkles, a chrome-edged card and a tech font. */
+function y2kPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#ff3fb4')
+  // A very light color would vanish on the pale page, so small accents fall back to the signature pink.
+  const readable = hexLuminance(accent) > 0.75 ? '#ff3fb4' : accent
+  return {
+    pageBackground: `${Y2K_SPARKLES} 0 0 / 120px 120px, linear-gradient(160deg, #ffd6f0 0%, #dcd3ff 46%, #c4f1ff 100%)`,
+    cardBackground: 'rgba(255, 255, 255, 0.82)',
+    cardBorder: 'transparent',
+    text: '#2b1b5a',
+    muted: '#5d4a8f',
+    accent: readable,
+    badgeBackground: readable,
+    badgeText: socialButtonTextColor(readable),
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: 'rgba(255, 255, 255, 0.7)',
+    surfaceBorder: '#ff8fd2',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.75rem',
+      cardBorderWidth: '3px',
+      cardShadow: '0 0 0 5px rgba(255, 255, 255, 0.55), 0 22px 44px -16px rgba(255, 63, 180, 0.5)',
+      cardBlur: 'blur(10px)',
+      buttonShadow: `0 8px 18px -6px ${accent}aa, inset 0 -3px 0 rgba(0, 0, 0, 0.14)`,
+      buttonImage: 'linear-gradient(180deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.08) 52%, rgba(255, 255, 255, 0) 53%)',
+      fontFamily: '"Nunito", ui-rounded, system-ui, sans-serif',
+      headingFamily: '"Orbitron", "Nunito", system-ui, sans-serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700&family=Orbitron:wght@600;800&display=swap',
+      skin: 'y2k',
+    },
+  }
+}
+
+/** Little four-point stars, tiled over the Y2K page. */
+const Y2K_SPARKLES = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><g fill="#ffffff" fill-opacity="0.6"><path d="M22 10l3 9 9 3-9 3-3 9-3-9-9-3 9-3z"/><path d="M92 62l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/><path d="M58 98l1.5 4.5 4.5 1.5-4.5 1.5L58 110l-1.5-4.5L52 104l4.5-1.5z"/></g></svg>')}")`
+
+/** Gallery paper with paint splashes, a card like a framed print, and a marker headline. */
+function artPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#ef476f')
+  const ink = '#161616'
+  return {
+    pageBackground: 'radial-gradient(34% 26% at 8% 6%, rgba(239, 71, 111, 0.4) 0%, transparent 100%), radial-gradient(30% 24% at 96% 14%, rgba(255, 209, 102, 0.55) 0%, transparent 100%), radial-gradient(36% 28% at 90% 92%, rgba(17, 138, 178, 0.38) 0%, transparent 100%), radial-gradient(30% 24% at 4% 88%, rgba(6, 214, 160, 0.38) 0%, transparent 100%), #fbf7ef',
+    cardBackground: '#ffffff',
+    cardBorder: ink,
+    text: ink,
+    muted: '#4a4a4a',
+    accent: hexLuminance(accent) > 0.75 ? '#ef476f' : accent,
+    badgeBackground: '#ffd166',
+    badgeText: ink,
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#fff9e8',
+    surfaceBorder: ink,
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '0.375rem',
+      cardBorderWidth: '3px',
+      // A flat offset shadow, like a print leaning on the wall.
+      cardShadow: `8px 8px 0 ${ink}`,
+      buttonShadow: `3px 3px 0 ${ink}`,
+      headingFamily: '"Permanent Marker", "Comic Sans MS", cursive',
+      fontFamily: '"DM Sans", system-ui, sans-serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Permanent+Marker&display=swap',
+      skin: 'art',
+    },
+  }
+}
+
+/** A snowy page, a card with a candy-cane edge, red and green, and a festive headline. */
+function christmasPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#c1121f')
+  const readable = hexLuminance(accent) > 0.75 ? '#c1121f' : accent
+  return {
+    pageBackground: `${CHRISTMAS_SNOW} 0 0 / 160px 160px, linear-gradient(180deg, #cfe8dc 0%, #f1f8f4 52%, #fde6e6 100%)`,
+    cardBackground: '#fffaf1',
+    cardBorder: 'transparent',
+    text: '#1d3b2c',
+    muted: '#58695d',
+    accent: readable,
+    badgeBackground: '#1b7f4b',
+    badgeText: '#ffffff',
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#f4f9f1',
+    surfaceBorder: '#1b7f4b',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.5rem',
+      cardBorderWidth: '6px',
+      cardShadow: '0 18px 36px -16px rgba(27, 127, 75, 0.55)',
+      buttonShadow: `0 6px 14px -6px ${accent}b3, inset 0 -3px 0 rgba(0, 0, 0, 0.14)`,
+      headingFamily: '"Mountains of Christmas", "Georgia", serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Mountains+of+Christmas:wght@700&display=swap',
+      highlightIcon: 'i-lucide-gift',
+      skin: 'christmas',
+    },
+  }
+}
+
+/** Soft snowflakes, tiled over the Christmas page. */
+const CHRISTMAS_SNOW = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><g fill="#ffffff"><circle cx="18" cy="22" r="3.2"/><circle cx="74" cy="48" r="2"/><circle cx="130" cy="16" r="2.6"/><circle cx="104" cy="92" r="3.4"/><circle cx="36" cy="110" r="2.2"/><circle cx="144" cy="132" r="2"/><circle cx="82" cy="146" r="2.8"/></g></svg>')}")`
+
+/** Underground zine: photocopied paper, film grain, a typewriter, tape, and an ink-stamp badge. */
+function indiePalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#d1432f')
+  const ink = '#1b1b1b'
+  return {
+    pageBackground: `${INDIE_GRAIN} 0 0 / 220px 220px, radial-gradient(130% 90% at 50% 0%, #e6e1d2 0%, #cdc7b5 100%)`,
+    cardBackground: '#f5f0e4',
+    cardBorder: ink,
+    text: ink,
+    muted: '#4d483f',
+    accent: hexLuminance(accent) > 0.75 ? '#d1432f' : accent,
+    badgeBackground: 'transparent',
+    badgeText: hexLuminance(accent) > 0.75 ? '#d1432f' : accent,
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#ebe5d3',
+    surfaceBorder: ink,
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '0.125rem',
+      cardBorderWidth: '2px',
+      cardShadow: `5px 6px 0 rgba(27, 27, 27, 0.85)`,
+      cardImage: INDIE_GRAIN,
+      buttonShadow: `3px 3px 0 ${ink}`,
+      fontFamily: '"Courier Prime", "Courier New", monospace',
+      headingFamily: '"Special Elite", "Courier New", monospace',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Courier+Prime:wght@400;700&family=Special+Elite&display=swap',
+      highlightIcon: 'i-lucide-asterisk',
+      skin: 'indie',
+    },
+  }
+}
+
+/** Film grain: fine dark specks, tiled over the paper. */
+const INDIE_GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="220" height="220"><filter id="n" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 0.1  0 0 0 0 0.09  0 0 0 0 0.07  0 0 0 0.32 0"/></filter><rect width="100%" height="100%" filter="url(#n)"/></svg>')}")`
 
 /** Storage image URLs come from our own bucket, but never let one break out of `url("…")`. */
 function cssUrl(url: string) {
@@ -357,6 +693,22 @@ export function promoQrPalette(theme: PromoQrTheme, accentColor: string, imageUr
       return boldPalette(accent)
     case 'night':
       return darkPalette(accent, BRAND_DARK)
+    case 'aesthetic':
+      return aestheticPalette(accent)
+    case 'modern':
+      return modernPalette(accent)
+    case 'pixel':
+      return pixelPalette(accent)
+    case 'coffee':
+      return coffeePalette(accent)
+    case 'y2k':
+      return y2kPalette(accent)
+    case 'art':
+      return artPalette(accent)
+    case 'christmas':
+      return christmasPalette(accent)
+    case 'indie':
+      return indiePalette(accent)
     case 'poster':
       return darkPalette(
         accent,
@@ -369,7 +721,10 @@ export function promoQrPalette(theme: PromoQrTheme, accentColor: string, imageUr
   }
 }
 
-export function promoQrButtonRadius(shape: PromoQrButtonShape) {
+export function promoQrButtonRadius(shape: PromoQrButtonShape, look?: Pick<PromoQrLook, 'squareButtons'>) {
+  if (look?.squareButtons) {
+    return '0'
+  }
   switch (normalizePromoQrButtonShape(shape)) {
     case 'square':
       return '0.25rem'
@@ -401,6 +756,10 @@ export interface PromoQrRow {
   /** Missing on databases that have not run the random giveaway SQL yet. */
   giveaway_pool?: unknown
   giveaway_required_link_uuids?: string[] | null
+  /** Missing on databases that have not run the Join Wi-Fi SQL yet. */
+  wifi_ssid?: string | null
+  wifi_password?: string | null
+  wifi_security?: string | null
   is_active: boolean
   disabled_at: string | null
   created_at: string | null
@@ -438,6 +797,7 @@ function sharedFields(row: PromoQrRow, supabaseUrl: string) {
     imageUrl: publicSocialAdImageUrl(supabaseUrl, row.image_storage_path),
     buttonLabel: button ? row.button_label : null,
     buttonUrl: button ? row.button_url : null,
+    wifi: readWifiNetwork({ ssid: row.wifi_ssid, password: row.wifi_password, security: row.wifi_security }),
     theme: normalizePromoQrTheme(row.theme),
     accentColor: normalizeSocialButtonColor(row.accent_color, DEFAULT_PROMO_QR_ACCENT),
     textAlign: normalizePromoQrTextAlign(row.text_align),

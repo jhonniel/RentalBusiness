@@ -26,6 +26,7 @@ import {
 } from '../../utils/promo-qr'
 import { DEFAULT_SOCIAL_BUTTON_COLOR, toPublicSocialAdVoucher } from '../../utils/social-link'
 import { STORAGE_BUCKETS } from '../../utils/storage'
+import { normalizeWifiSecurity } from '../../utils/wifi'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
@@ -87,6 +88,22 @@ async function toAdminList(
 async function toAdmin(client: Client, row: PromoQrRow): Promise<AdminPromoQr> {
   const [item] = await toAdminList(client, [row])
   return item!
+}
+
+const AUDIT_HIDDEN = '[hidden]'
+
+/** What the audit log keeps of a promotion: everything except the Wi-Fi password itself. */
+function auditView(item: AdminPromoQr, passwordChanged?: boolean): Json {
+  return {
+    ...item,
+    wifi: item.wifi
+      ? {
+          ...item.wifi,
+          password: item.wifi.password ? AUDIT_HIDDEN : null,
+          ...(passwordChanged === undefined ? {} : { passwordChanged }),
+        }
+      : null,
+  } as unknown as Json
 }
 
 /** The voucher the shop gives as a feedback thank-you. It is for feedback only. */
@@ -162,6 +179,7 @@ async function contentFrom(client: Client, input: PromoQrInput): Promise<PromoQr
   const giveawayPool = await resolveGiveawayPool(client, input)
   // A random giveaway replaces the single voucher; the two never show together.
   const voucherId = giveawayPool.length ? null : await resolveVoucherId(client, input.voucherUuid)
+  const wifiSecurity = normalizeWifiSecurity(input.wifiSecurity)
   return {
     name: input.name,
     badge: input.badge,
@@ -175,6 +193,10 @@ async function contentFrom(client: Client, input: PromoQrInput): Promise<PromoQr
     scratchVoucher: input.scratchVoucher && voucherId !== null,
     giveawayPool,
     giveawayRequiredLinkUuids: giveawayPool.length ? await resolveRequiredLinks(client, input) : [],
+    wifiSsid: input.wifiSsid,
+    // An open network has no password, and a password without a network name is never kept.
+    wifiPassword: input.wifiSsid && wifiSecurity !== 'open' ? input.wifiPassword : null,
+    wifiSecurity: input.wifiSsid ? wifiSecurity : 'wpa',
     theme: normalizePromoQrTheme(input.theme),
     accentColor: input.accentColor.toLowerCase(),
     textAlign: normalizePromoQrTextAlign(input.textAlign),
@@ -203,6 +225,7 @@ export async function getAdminPromoQrs(client: Client): Promise<AdminPromoQrList
     scratchReady: list?.scratchReady ?? false,
     giveawayReady: list?.giveawayReady ?? false,
     statsReady: stats !== null,
+    wifiReady: list?.wifiReady ?? false,
     limit: PROMO_QR_LIMIT,
     items: await toAdminList(client, list?.rows ?? [], stats),
   }
@@ -232,7 +255,7 @@ export async function createAdminPromoQr(event: H3Event, client: Client, input: 
     action: 'promo_qr.create',
     entity: 'promo_qr_codes',
     entityId: next.uuid,
-    next: next as unknown as Json,
+    next: auditView(next),
   })
   return next
 }
@@ -242,12 +265,14 @@ export async function updateAdminPromoQr(event: H3Event, client: Client, uuid: s
   const previous = await requirePromoQr(client, uuid)
   const row = await updatePromoQr(client, uuid, await contentFrom(client, input))
   const next = await toAdmin(client, row)
+  const before = await toAdmin(client, previous)
   await recordAudit(event, client, {
     action: 'promo_qr.update',
     entity: 'promo_qr_codes',
     entityId: uuid,
-    previous: await toAdmin(client, previous) as unknown as Json,
-    next: next as unknown as Json,
+    previous: auditView(before),
+    // The log says whether the password was changed, never what it is.
+    next: auditView(next, (before.wifi?.password ?? null) !== (next.wifi?.password ?? null)),
   })
   return next
 }

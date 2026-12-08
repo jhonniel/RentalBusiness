@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, FACEBOOK_URL, INSTAGRAM_URL } from '~/utils/constants'
+import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, BUSINESS_PHONE_DISPLAY, FACEBOOK_URL, INSTAGRAM_URL } from '~/utils/constants'
 
 const year = new Date().getFullYear()
 const { isAuthenticated } = useAuth()
@@ -119,6 +119,14 @@ const { isAuthenticated } = useAuth()
               class="hover:text-white"
             >
               {{ BUSINESS_EMAIL }}
+            </a>
+          </li>
+          <li>
+            <a
+              :href="`tel:${BUSINESS_PHONE}`"
+              class="hover:text-white"
+            >
+              {{ BUSINESS_PHONE_DISPLAY }}
             </a>
           </li>
           <li>{{ BUSINESS_ADDRESS }}</li>

@@ -17,6 +17,7 @@ import {
 } from '~/utils/promo-qr'
 import { promoQrInputSchema } from '~/utils/promo-qr-validation'
 import { DEFAULT_SOCIAL_BUTTON_COLOR } from '~/utils/social-link'
+import { WIFI_PASSWORD_MAX_LENGTH, WIFI_SECURITIES, WIFI_SSID_MAX_BYTES, readWifiNetwork } from '~/utils/wifi'
 
 const props = withDefaults(defineProps<{
   /** Social Media buttons currently shown, for the live preview. */
@@ -37,6 +38,7 @@ const ready = computed(() => data.value?.ready ?? false)
 const scratchReady = computed(() => data.value?.scratchReady ?? false)
 const giveawayReady = computed(() => data.value?.giveawayReady ?? false)
 const statsReady = computed(() => data.value?.statsReady ?? false)
+const wifiReady = computed(() => data.value?.wifiReady ?? false)
 const items = computed(() => data.value?.items ?? [])
 // The server decides which vouchers a promotion may use: feedback vouchers and personal codes are not in this list.
 const vouchers = computed(() => data.value?.vouchers ?? [])
@@ -74,6 +76,10 @@ const form = reactive({
   textAlign: 'center',
   buttonShape: 'pill',
   showSocialLinks: false,
+  wifiOn: false,
+  wifiSsid: '',
+  wifiSecurity: 'wpa',
+  wifiPassword: '',
 })
 const editingUuid = ref<string | null>(null)
 const formError = ref('')
@@ -197,6 +203,9 @@ const previewPromo = computed<PublicPromoQr>(() => {
     buttonShape: form.buttonShape as PublicPromoQr['buttonShape'],
     socialLinks: form.showSocialLinks ? props.socialLinks : [],
     socialButtonColor: props.socialButtonColor,
+    wifi: form.wifiOn
+      ? readWifiNetwork({ ssid: form.wifiSsid, password: form.wifiPassword.trim(), security: form.wifiSecurity })
+      : null,
   }
 })
 
@@ -255,6 +264,10 @@ function resetForm() {
   form.textAlign = 'center'
   form.buttonShape = 'pill'
   form.showSocialLinks = false
+  form.wifiOn = false
+  form.wifiSsid = ''
+  form.wifiSecurity = 'wpa'
+  form.wifiPassword = ''
   formError.value = ''
   clearImageSelection()
 }
@@ -281,6 +294,10 @@ function startEdit(item: AdminPromoQr) {
   form.textAlign = item.textAlign
   form.buttonShape = item.buttonShape
   form.showSocialLinks = item.showSocialLinks
+  form.wifiOn = Boolean(item.wifi)
+  form.wifiSsid = item.wifi?.ssid || ''
+  form.wifiSecurity = item.wifi?.security || 'wpa'
+  form.wifiPassword = item.wifi?.password || ''
   formError.value = ''
   clearImageSelection()
   formSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -312,6 +329,11 @@ async function onSubmit() {
       return
     }
   }
+  if (form.wifiOn && !form.wifiSsid.trim()) {
+    formError.value = 'Add the Wi-Fi name, or turn off the Join Wi-Fi button.'
+    return
+  }
+  const wifiOpen = form.wifiSecurity === 'open'
   const parsed = promoQrInputSchema.safeParse({
     name: form.name,
     badge: form.badge || null,
@@ -334,6 +356,9 @@ async function onSubmit() {
     textAlign: form.textAlign,
     buttonShape: form.buttonShape,
     showSocialLinks: form.showSocialLinks,
+    wifiSsid: form.wifiOn ? form.wifiSsid : null,
+    wifiPassword: form.wifiOn && !wifiOpen ? form.wifiPassword : null,
+    wifiSecurity: form.wifiOn ? form.wifiSecurity : 'wpa',
   })
   if (!parsed.success) {
     formError.value = parsed.error.issues[0]?.message || 'Check the promotion details.'
@@ -914,6 +939,81 @@ onBeforeUnmount(() => {
 
           <fieldset class="min-w-0 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
             <legend class="px-1 text-sm font-medium text-stone-800">
+              Wi-Fi
+            </legend>
+            <USwitch
+              v-model="form.wifiOn"
+              label="Show a Join Wi-Fi button on the promotion"
+              :disabled="saving || !ready || !wifiReady"
+            />
+            <p class="mt-1.5 text-xs text-stone-500">
+              {{ !wifiReady && ready
+                ? 'Run supabase/migrations/20261208140000_promo_qr_wifi.sql in the Supabase SQL editor to turn this on.'
+                : 'People tap it to see the Wi-Fi name and password, with a Copy button and a Wi-Fi QR code.' }}
+            </p>
+
+            <div
+              v-if="form.wifiOn"
+              class="mt-4 space-y-4"
+            >
+              <div class="grid gap-4 sm:grid-cols-2">
+                <label class="block text-sm">
+                  <span class="mb-1.5 block text-stone-700">Wi-Fi name</span>
+                  <UInput
+                    v-model="form.wifiSsid"
+                    class="w-full"
+                    :maxlength="WIFI_SSID_MAX_BYTES"
+                    placeholder="JRY Guest"
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                    :disabled="saving || !ready"
+                  />
+                  <span class="mt-1.5 block text-xs text-stone-500">
+                    Exactly as phones show it, capital letters included.
+                  </span>
+                </label>
+                <label class="block text-sm">
+                  <span class="mb-1.5 block text-stone-700">Kind of Wi-Fi</span>
+                  <select
+                    v-model="form.wifiSecurity"
+                    class="w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800"
+                    :disabled="saving || !ready"
+                  >
+                    <option
+                      v-for="option in WIFI_SECURITIES"
+                      :key="option.key"
+                      :value="option.key"
+                    >
+                      {{ option.label }}
+                    </option>
+                  </select>
+                </label>
+              </div>
+              <label
+                v-if="form.wifiSecurity !== 'open'"
+                class="block text-sm"
+              >
+                <span class="mb-1.5 block text-stone-700">Wi-Fi password</span>
+                <UInput
+                  v-model="form.wifiPassword"
+                  class="w-full font-mono"
+                  :maxlength="WIFI_PASSWORD_MAX_LENGTH"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  :disabled="saving || !ready"
+                />
+              </label>
+              <p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
+                Everyone who opens this promotion can read the password, and the link can be passed on.
+                Use a guest Wi-Fi, not the one your own devices are on.
+              </p>
+            </div>
+          </fieldset>
+
+          <fieldset class="min-w-0 rounded-lg border border-stone-100 bg-stone-50/80 p-3">
+            <legend class="px-1 text-sm font-medium text-stone-800">
               Style
             </legend>
             <div class="grid grid-cols-2 gap-2">
@@ -1056,7 +1156,7 @@ onBeforeUnmount(() => {
         <p class="mt-1 text-xs text-stone-500">
           {{ ready && !statsReady
             ? 'Run supabase/migrations/20261208120000_promo_qr_stats.sql in the Supabase SQL editor to see visits and vouchers given.'
-            : 'Visits count each person once a day. Your own visits while signed in as admin are not counted.' }}
+            : 'Visits count each person once a day, so opening the page again on the same day does not add a visit. Your own scans count too.' }}
         </p>
       </div>
       <ul
@@ -1096,6 +1196,7 @@ onBeforeUnmount(() => {
                 <span v-if="item.scratchVoucher"> · Scratch to reveal</span>
                 <span v-if="item.giveaway"> · Random giveaway ({{ item.giveaway.vouchers.length }} {{ item.giveaway.vouchers.length === 1 ? 'voucher' : 'vouchers' }})</span>
                 <span v-if="item.giveaway?.requiredLinkUuids.length"> · Follow us first</span>
+                <span v-if="item.wifi"> · Wi-Fi {{ item.wifi.ssid }}</span>
               </p>
               <div
                 v-if="item.stats"

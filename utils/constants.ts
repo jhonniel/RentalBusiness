@@ -7,6 +7,7 @@ export const BUSINESS_CURRENCY = 'PHP'
 export const BUSINESS_LOCALE = 'en-PH'
 export const BUSINESS_EMAIL = 'jryrentals@gmail.com'
 export const BUSINESS_PHONE = '+639695217476'
+export const BUSINESS_PHONE_DISPLAY = '+63 969 521 7476'
 /** Shop inbox for new booking alerts. */
 export const RENTAL_REQUEST_NOTIFY_EMAIL = BUSINESS_EMAIL
 export const BUSINESS_CITY = 'Davao City'

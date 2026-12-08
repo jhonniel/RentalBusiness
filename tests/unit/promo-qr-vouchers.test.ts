@@ -11,9 +11,11 @@ import { promoQrInputSchema } from '../../utils/promo-qr-validation'
 const db = vi.hoisted(() => ({
   countPromoQrs: vi.fn(),
   createPromoQr: vi.fn(),
+  findPromoQrByUuid: vi.fn(),
   findPromoQrGiveawayVouchers: vi.fn(),
   listPromoQrVoucherChoices: vi.fn(),
   listPromoQrs: vi.fn(),
+  updatePromoQr: vi.fn(),
   findSettingByKey: vi.fn(),
   recordAudit: vi.fn(),
 }))
@@ -32,17 +34,17 @@ vi.mock('../../server/repositories/promo-qr.repository', () => ({
   countPromoQrs: db.countPromoQrs,
   createPromoQr: db.createPromoQr,
   findPromoQrByCode: vi.fn(),
-  findPromoQrByUuid: vi.fn(),
+  findPromoQrByUuid: db.findPromoQrByUuid,
   findPromoQrGiveawayVouchers: db.findPromoQrGiveawayVouchers,
   listPromoQrVoucherChoices: db.listPromoQrVoucherChoices,
   listPromoQrs: db.listPromoQrs,
-  updatePromoQr: vi.fn(),
+  updatePromoQr: db.updatePromoQr,
   updatePromoQrImagePath: vi.fn(),
   updatePromoQrStatus: vi.fn(),
 }))
 vi.stubGlobal('useRuntimeConfig', () => ({ public: { siteUrl: 'https://jry.test', supabaseUrl: 'https://db.test' } }))
 
-const { createAdminPromoQr, getAdminPromoQrs } = await import('../../server/services/promo-qr.service')
+const { createAdminPromoQr, getAdminPromoQrs, updateAdminPromoQr } = await import('../../server/services/promo-qr.service')
 
 type Client = Parameters<typeof getAdminPromoQrs>[0]
 const client = {} as Client
@@ -96,7 +98,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   db.countPromoQrs.mockResolvedValue(0)
   db.createPromoQr.mockResolvedValue(savedRow(shop))
-  db.listPromoQrs.mockResolvedValue({ rows: [], scratchReady: true, giveawayReady: true })
+  db.listPromoQrs.mockResolvedValue({ rows: [], scratchReady: true, giveawayReady: true, wifiReady: true })
   db.listPromoQrVoucherChoices.mockResolvedValue([shop, second, feedbackTemplate, oldFeedbackCode])
   db.findPromoQrGiveawayVouchers.mockImplementation(async (_client: unknown, uuids: string[]) =>
     all.filter(voucher => uuids.includes(voucher.uuid)))
@@ -175,5 +177,59 @@ describe('vouchers a promotion QR may use', () => {
         { voucherUuid: second.uuid, chancePercent: 40 },
       ],
     })
+  })
+})
+
+describe('Join Wi-Fi on a promotion QR', () => {
+  const wifi = { wifiSsid: 'JRY Guest', wifiPassword: 'surfsup2026', wifiSecurity: 'wpa' as const }
+  const wifiRow = (password: string) => ({
+    ...savedRow(null),
+    wifi_ssid: 'JRY Guest',
+    wifi_password: password,
+    wifi_security: 'wpa',
+  })
+
+  it('tells the admin page whether the database can store Wi-Fi yet', async () => {
+    expect((await getAdminPromoQrs(client)).wifiReady).toBe(true)
+    db.listPromoQrs.mockResolvedValue({ rows: [], scratchReady: true, giveawayReady: true, wifiReady: false })
+    expect((await getAdminPromoQrs(client)).wifiReady).toBe(false)
+  })
+
+  it('saves the network the admin typed', async () => {
+    db.createPromoQr.mockResolvedValue(wifiRow('surfsup2026'))
+    const saved = await createAdminPromoQr(event, client, promoQrInputSchema.parse({ ...input, ...wifi }))
+    expect(db.createPromoQr.mock.calls[0]?.[2]).toMatchObject(wifi)
+    // The admin gets the password back, to edit it later.
+    expect(saved.wifi).toEqual({ ssid: 'JRY Guest', password: 'surfsup2026', security: 'wpa' })
+  })
+
+  it('keeps no password for an open network, and nothing without a network name', async () => {
+    await createAdminPromoQr(event, client, promoQrInputSchema.parse({ ...input, ...wifi, wifiSecurity: 'open' }))
+    expect(db.createPromoQr.mock.calls[0]?.[2]).toMatchObject({ wifiSsid: 'JRY Guest', wifiPassword: null, wifiSecurity: 'open' })
+
+    await createAdminPromoQr(event, client, promoQrInputSchema.parse({ ...input, wifiSecurity: 'open' }))
+    expect(db.createPromoQr.mock.calls[1]?.[2]).toMatchObject({ wifiSsid: null, wifiPassword: null, wifiSecurity: 'wpa' })
+  })
+
+  it('never writes the Wi-Fi password to the audit log', async () => {
+    db.createPromoQr.mockResolvedValue(wifiRow('surfsup2026'))
+    await createAdminPromoQr(event, client, promoQrInputSchema.parse({ ...input, ...wifi }))
+
+    db.findPromoQrByUuid.mockResolvedValue(wifiRow('surfsup2026'))
+    db.updatePromoQr.mockResolvedValue(wifiRow('newpassword9'))
+    const saved = await updateAdminPromoQr(event, client, savedRow(null).uuid, promoQrInputSchema.parse({ ...input, ...wifi, wifiPassword: 'newpassword9' }))
+    expect(saved.wifi?.password).toBe('newpassword9')
+
+    expect(db.recordAudit).toHaveBeenCalledTimes(2)
+    const logged = JSON.stringify(db.recordAudit.mock.calls.map(call => call[2]))
+    expect(logged).not.toContain('surfsup2026')
+    expect(logged).not.toContain('newpassword9')
+    expect(db.recordAudit.mock.calls[1]?.[2].next.wifi).toEqual({
+      ssid: 'JRY Guest',
+      password: '[hidden]',
+      security: 'wpa',
+      passwordChanged: true,
+    })
+    expect(db.recordAudit.mock.calls[1]?.[2].previous.wifi).toEqual({ ssid: 'JRY Guest', password: '[hidden]', security: 'wpa' })
   })
 })

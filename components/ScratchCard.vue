@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { createScratchCoverage } from '~/utils/scratch-coverage'
+import type { ScratchPoint } from '~/utils/scratch-coverage'
+
 /**
  * Scratch-off cover. The slot content sits under a gold foil that the visitor
  * rubs away with a finger or the mouse. Once enough is cleared the rest fades out.
@@ -30,8 +33,10 @@ const state = ref<'loading' | 'covered' | 'clearing' | 'revealed'>(revealed.valu
 
 let context: CanvasRenderingContext2D | null = null
 let painted = { width: 0, height: 0 }
-let last: { x: number, y: number } | null = null
-let lastMeasure = 0
+let last: ScratchPoint | null = null
+// How much is rubbed away is worked out from the strokes, never read back from the canvas:
+// reading pixels on every stroke makes phones stutter.
+let coverage: ReturnType<typeof createScratchCoverage> | null = null
 let fadeTimer: ReturnType<typeof setTimeout> | null = null
 
 function paintFoil() {
@@ -50,7 +55,7 @@ function paintFoil() {
   const ratio = Math.min(window.devicePixelRatio || 1, 2)
   target.width = Math.round(width * ratio)
   target.height = Math.round(height * ratio)
-  context = target.getContext('2d', { willReadFrequently: true })
+  context = target.getContext('2d')
   if (!context) {
     // No canvas support: show the content instead of leaving it hidden.
     state.value = 'revealed'
@@ -90,19 +95,26 @@ function paintFoil() {
   context.fillText(`✦  ${props.hint.toUpperCase()}  ✦`, width / 2, height / 2, width - 24)
 
   painted = { width, height }
+  coverage = createScratchCoverage(width, height, BRUSH)
   state.value = 'covered'
 }
 
-function pointOf(event: PointerEvent) {
+/** Turns finger positions on the screen into positions on the foil. The card is measured once per call. */
+function pointMapper() {
   const rect = canvas.value!.getBoundingClientRect()
   // The foil is painted in layout pixels; a scaled parent shows it at another size on screen.
   const scaleX = rect.width && painted.width ? painted.width / rect.width : 1
   const scaleY = rect.height && painted.height ? painted.height / rect.height : 1
-  return { x: (event.clientX - rect.left) * scaleX, y: (event.clientY - rect.top) * scaleY }
+  return (event: PointerEvent): ScratchPoint => ({
+    x: (event.clientX - rect.left) * scaleX,
+    y: (event.clientY - rect.top) * scaleY,
+  })
 }
 
-function rub(from: { x: number, y: number }, to: { x: number, y: number }) {
-  if (!context) {
+/** Rubs the foil off along a path of points, in one drawing call. */
+function rub(points: ScratchPoint[]) {
+  const first = points[0]
+  if (!context || !first) {
     return
   }
   context.globalCompositeOperation = 'destination-out'
@@ -110,31 +122,18 @@ function rub(from: { x: number, y: number }, to: { x: number, y: number }) {
   context.lineCap = 'round'
   context.lineJoin = 'round'
   context.beginPath()
-  context.moveTo(from.x, from.y)
-  // A tap has no length, so nudge the end to still rub off a dot.
-  context.lineTo(to.x + 0.01, to.y)
+  context.moveTo(first.x, first.y)
+  if (points.length === 1) {
+    // A tap has no length, so nudge the end to still rub off a dot.
+    context.lineTo(first.x + 0.01, first.y)
+    coverage?.mark(first, first)
+  }
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index]!
+    context.lineTo(point.x, point.y)
+    coverage?.mark(points[index - 1]!, point)
+  }
   context.stroke()
-}
-
-function clearedShare() {
-  const target = canvas.value
-  if (!context || !target || !target.width || !target.height) {
-    return 0
-  }
-  const { data } = context.getImageData(0, 0, target.width, target.height)
-  // Every 8th pixel in each direction is plenty to judge progress.
-  const step = 8
-  let seen = 0
-  let cleared = 0
-  for (let y = 0; y < target.height; y += step) {
-    for (let x = 0; x < target.width; x += step) {
-      seen += 1
-      if (data[(y * target.width + x) * 4 + 3]! < 40) {
-        cleared += 1
-      }
-    }
-  }
-  return seen ? cleared / seen : 0
 }
 
 function reveal() {
@@ -150,13 +149,8 @@ function reveal() {
   }, FADE_MS)
 }
 
-function checkProgress(force = false) {
-  const now = performance.now()
-  if (!force && now - lastMeasure < 120) {
-    return
-  }
-  lastMeasure = now
-  if (clearedShare() >= CLEAR_AT) {
+function checkProgress() {
+  if (coverage && coverage.share() >= CLEAR_AT) {
     reveal()
   }
 }
@@ -172,17 +166,20 @@ function onPointerDown(event: PointerEvent) {
   catch {
     // Capture is a nicety; scratching works without it.
   }
-  last = pointOf(event)
-  rub(last, last)
+  last = pointMapper()(event)
+  rub([last])
 }
 
 function onPointerMove(event: PointerEvent) {
   if (!last || state.value !== 'covered') {
     return
   }
-  const next = pointOf(event)
-  rub(last, next)
-  last = next
+  // A phone reports several finger positions per screen frame. Using all of them
+  // gives a round stroke instead of straight pieces.
+  const moves = typeof event.getCoalescedEvents === 'function' ? event.getCoalescedEvents() : []
+  const path = [last, ...(moves.length ? moves : [event]).map(pointMapper())]
+  rub(path)
+  last = path[path.length - 1]!
   checkProgress()
 }
 
@@ -191,7 +188,7 @@ function onPointerUp() {
     return
   }
   last = null
-  checkProgress(true)
+  checkProgress()
 }
 
 onMounted(() => {

@@ -12,6 +12,14 @@ import {
   promoQrChanceTotal,
   roundPromoQrChance,
 } from './promo-qr'
+import type { WifiSecurity } from './wifi'
+import {
+  WIFI_PASSWORD_MAX_LENGTH,
+  WIFI_SECURITIES,
+  WIFI_SSID_MAX_BYTES,
+  wifiPasswordProblem,
+  wifiSsidByteLength,
+} from './wifi'
 
 /** Public giveaway requests: the visitor id is a random id kept in the visitor's browser. */
 export const promoQrGiveawayVisitorSchema = z.object({
@@ -29,6 +37,7 @@ const hexColor = z.string().trim().regex(/^#[0-9A-Fa-f]{6}$/, 'Choose a color li
 const themeKeys = PROMO_QR_THEMES.map(item => item.key) as [PromoQrTheme, ...PromoQrTheme[]]
 const alignKeys = PROMO_QR_TEXT_ALIGNS.map(item => item.key) as [PromoQrTextAlign, ...PromoQrTextAlign[]]
 const shapeKeys = PROMO_QR_BUTTON_SHAPES.map(item => item.key) as [PromoQrButtonShape, ...PromoQrButtonShape[]]
+const wifiSecurityKeys = WIFI_SECURITIES.map(item => item.key) as [WifiSecurity, ...WifiSecurity[]]
 
 function optionalText(max: number, message: string) {
   return z.string().trim().max(max, message).nullable().optional()
@@ -67,7 +76,25 @@ export const promoQrInputSchema = z.object({
   textAlign: z.enum(alignKeys, { error: 'Choose how the text lines up.' }),
   buttonShape: z.enum(shapeKeys, { error: 'Choose a button shape.' }),
   showSocialLinks: z.boolean().default(false),
+  // Join Wi-Fi button. No network name: no button.
+  wifiSsid: optionalText(WIFI_SSID_MAX_BYTES, `Keep the Wi-Fi name under ${WIFI_SSID_MAX_BYTES} characters.`),
+  wifiPassword: optionalText(WIFI_PASSWORD_MAX_LENGTH, `A Wi-Fi password has up to ${WIFI_PASSWORD_MAX_LENGTH} characters.`),
+  wifiSecurity: z.enum(wifiSecurityKeys, { error: 'Choose the kind of Wi-Fi from the list.' }).default('wpa'),
 }).strict().superRefine((value, context) => {
+  if (value.wifiSsid) {
+    // Letters with accents and emoji take more than one of the 32 bytes a network name can hold.
+    if (wifiSsidByteLength(value.wifiSsid) > WIFI_SSID_MAX_BYTES) {
+      context.addIssue({ code: 'custom', path: ['wifiSsid'], message: 'That Wi-Fi name is too long. Check it against your router.' })
+    }
+    const problem = wifiPasswordProblem(value.wifiSecurity, value.wifiPassword)
+    if (problem) {
+      context.addIssue({ code: 'custom', path: ['wifiPassword'], message: problem })
+    }
+  }
+  else if (value.wifiPassword) {
+    context.addIssue({ code: 'custom', path: ['wifiSsid'], message: 'Add the Wi-Fi name that goes with the password.' })
+  }
+
   if (value.buttonLabel && !value.buttonUrl) {
     context.addIssue({ code: 'custom', path: ['buttonUrl'], message: 'Add the link the button opens.' })
   }

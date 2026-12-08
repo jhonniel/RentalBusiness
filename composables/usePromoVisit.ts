@@ -28,14 +28,12 @@ export function promoVisitorId() {
 /**
  * Tells the server that a promotion page was opened, so the shop can see how many people scanned the QR.
  * Sent from the browser only, so link previews and search robots are not counted.
- * A signed-in administrator checking the page is not counted either.
+ * Everyone who opens the page counts, the shop's own admin included, so a test scan shows up.
  */
 export function usePromoVisit(promo: Ref<PublicPromoQr | null | undefined>) {
-  const { isAdmin } = useAuth()
-
   onMounted(() => {
     const code = promo.value?.code
-    if (!code || isAdmin.value) {
+    if (!code) {
       return
     }
     // Counting must never get in the visitor's way: a failure is ignored.

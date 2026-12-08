@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import FeedbackStarRating from '~/components/feedback/FeedbackStarRating.vue'
 import type { PublicLandingFeedback, PublicLandingFeedbackList } from '~/types/feedback'
+import { pickShowcaseChange, pickShowcaseSlots } from '~/utils/feedback-showcase'
 
 const DESKTOP_PAGE_SIZE = 4
 const MOBILE_PAGE_SIZE = 1
 const ROTATE_MS = 3200
 const GAP_MS = 40
+// Safety net only: a fade normally reports when it ends. This stops a missed report from freezing the rotation,
+// and is long enough that a slow device never starts the next card while one is still fading.
+const FADE_FALLBACK_MS = 2500
 const DESKTOP_MQ = '(min-width: 640px)'
 
 const { data } = await useFetch<PublicLandingFeedbackList>('/api/feedback/showcase', {
@@ -21,7 +25,8 @@ const leaveWaiters = new Map<number, () => void>()
 const enterWaiters = new Map<number, () => void>()
 let rotateTimer: ReturnType<typeof setInterval> | undefined
 let stepTimer: ReturnType<typeof setTimeout> | undefined
-let swapCursor = 0
+/** The card that changed last, so the next random pick is a different card when it can be. */
+let lastSwappedSlot: number | null = null
 let desktopMq: MediaQueryList | undefined
 
 const pageSize = computed(() => (isDesktop.value ? DESKTOP_PAGE_SIZE : MOBILE_PAGE_SIZE))
@@ -36,45 +41,10 @@ function sleep(ms: number) {
   })
 }
 
-function shuffle<T>(list: T[]) {
-  const next = [...list]
-  for (let i = next.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(Math.random() * (i + 1))
-    const left = next[i]!
-    next[i] = next[j]!
-    next[j] = left
-  }
-  return next
-}
-
+/** One card per customer: a customer with several feedback entries is on screen once at a time. */
 function seedSlots() {
-  const unique = new Map<string, PublicLandingFeedback>()
-  for (const item of items.value) {
-    if (!unique.has(item.uuid)) {
-      unique.set(item.uuid, item)
-    }
-  }
-  const size = Math.min(pageSize.value, unique.size)
-  const pool = shuffle([...unique.values()]).slice(0, size)
-  slotItems.value = Array.from({ length: pool.length }, (_, index) => pool[index] ?? null)
-  swapCursor = 0
-}
-
-/** Never reuse a feedback that is already visible in another slot. */
-function pickReplacement(slotIndex: number, currentUuid: string) {
-  const othersShown = new Set(
-    slotItems.value.flatMap((item, index) => {
-      if (index === slotIndex || !item) {
-        return []
-      }
-      return [item.uuid]
-    }),
-  )
-  const pool = items.value.filter(item => item.uuid !== currentUuid && !othersShown.has(item.uuid))
-  if (!pool.length) {
-    return null
-  }
-  return pool[Math.floor(Math.random() * pool.length)] ?? null
+  slotItems.value = pickShowcaseSlots<PublicLandingFeedback>(items.value, pageSize.value)
+  lastSwappedSlot = null
 }
 
 function waitForLeave(index: number) {
@@ -82,7 +52,7 @@ function waitForLeave(index: number) {
     const timer = setTimeout(() => {
       leaveWaiters.delete(index)
       resolve()
-    }, isDesktop.value ? 900 : 650)
+    }, FADE_FALLBACK_MS)
     leaveWaiters.set(index, () => {
       clearTimeout(timer)
       resolve()
@@ -95,7 +65,7 @@ function waitForEnter(index: number) {
     const timer = setTimeout(() => {
       enterWaiters.delete(index)
       resolve()
-    }, isDesktop.value ? 850 : 700)
+    }, FADE_FALLBACK_MS)
     enterWaiters.set(index, () => {
       clearTimeout(timer)
       resolve()
@@ -113,31 +83,12 @@ function onAfterEnter(index: number) {
   enterWaiters.delete(index)
 }
 
-/** Keep visible slots on screen — only one shrinks out and grows in a new random feedback. */
-async function swapOneSlot() {
-  if (busy.value || items.value.length < 2 || slotItems.value.length < 1) {
-    return
-  }
-  busy.value = true
-
-  const count = slotItems.value.length
-  const slotIndex = swapCursor % count
-  swapCursor = (swapCursor + 1) % count
-
-  const current = slotItems.value[slotIndex]
-  if (!current) {
-    busy.value = false
-    return
-  }
-
-  const next = pickReplacement(slotIndex, current.uuid)
-  if (!next || next.uuid === current.uuid || slotItems.value.some((item, index) => index !== slotIndex && item?.uuid === next.uuid)) {
-    busy.value = false
-    return
-  }
-
-  const leaveDone = waitForLeave(slotIndex)
-  const enterDone = waitForEnter(slotIndex)
+/** One card fades out, then the new feedback fades in on the same spot. */
+async function runChange(slotIndex: number, next: PublicLandingFeedback) {
+  const hadCard = Boolean(slotItems.value[slotIndex])
+  const leaveDone = hadCard ? waitForLeave(slotIndex) : Promise.resolve()
+  // With nothing to fade out, the new card starts to enter right away, so wait for it now.
+  let enterDone = hadCard ? Promise.resolve() : waitForEnter(slotIndex)
 
   // Keep slot placement stable while content swaps — changing seed mid-leave feels like a toggle.
   const updated = slotItems.value.slice()
@@ -145,9 +96,28 @@ async function swapOneSlot() {
   slotItems.value = updated
 
   await leaveDone
+  // The new card enters only after the old one has left. Its wait starts here, so the next
+  // change never begins while this card is still fading in.
+  if (hadCard) {
+    enterDone = waitForEnter(slotIndex)
+  }
   await sleep(GAP_MS)
   await enterDone
+}
 
+/** Keep visible slots on screen — one random card at a time shrinks out and grows in a new feedback. */
+async function swapOneSlot() {
+  if (busy.value || items.value.length < 2 || slotItems.value.length < 1) {
+    return
+  }
+  busy.value = true
+
+  // A random card, not left to right. No spot is left empty while the card changes.
+  const change = pickShowcaseChange<PublicLandingFeedback>(items.value, slotItems.value, lastSwappedSlot)
+  if (change) {
+    lastSwappedSlot = change.slotIndex
+    await runChange(change.slotIndex, change.next)
+  }
   busy.value = false
 }
 

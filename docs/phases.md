@@ -190,9 +190,9 @@ Admin **Give Aways** controls a random voucher giveaway on `/links/[code]`: enab
 
 ## Phase 35 — Promotion QR codes (completed)
 
-Admin **Social Media** gains **Promotion QR codes**: each promotion gets its own QR and public page `/promo/[code]`. The code is permanent (never rotated or deleted); the admin disables a QR when the promotion is over, turns it back on, or creates a new one, and can still edit what the page shows. Each page follows the admin's content (small label, headline, message, highlights, image, voucher, button, optional Social Media buttons) and style (Clean, Bold, Night, or Poster theme, color, text alignment, button shape) with a live preview. QR codes can be copied, downloaded as PNG, or printed. Paste `supabase/migrations/20261207100000_promo_qr_codes.sql`.
+Admin **Social Media** gains **Promotion QR codes**: each promotion gets its own QR and public page `/promo/[code]`. The code is permanent (never rotated or deleted); the admin disables a QR when the promotion is over, turns it back on, or creates a new one, and can still edit what the page shows. Each page follows the admin's content (small label, headline, message, highlights, image, voucher, button, optional Social Media buttons) and style (Clean, Bold, Night, Poster, Aesthetic, Modern, Pixel, or Coffee theme, color, text alignment, button shape) with a live preview. QR codes can be copied, downloaded as PNG, or printed. Paste `supabase/migrations/20261207100000_promo_qr_codes.sql`.
 
-Giveaway option: when a promotion has a voucher, the admin can switch on **scratch to reveal**. Scanning the QR then opens a popup with a scratch card; the voucher code shows only after it is scratched, with a reveal animation (card pop, gold rings and rays, letters landing one by one, confetti) that is skipped for visitors who prefer reduced motion. The popup shows the voucher as a coupon: a green stub with the discount, a notch on each side with a dashed tear line, and the code under the gold strip below. The coupon swings down into place when the popup opens and a glint keeps crossing the stub (both also skipped for reduced motion). When the code is revealed, a short "ta-da" plays once (`public/sounds/voucher-tada.mp3`, served from the site itself, so the content security policy is unchanged). Phones only allow sound from a tap, so if the browser holds it back mid-scratch it plays when the finger lifts, or not at all if that takes longer than 1.5 seconds. It does not play when the voucher was already scratched earlier. Paste `supabase/migrations/20261208100000_promo_qr_scratch_voucher.sql`.
+Giveaway option: when a promotion has a voucher, the admin can switch on **scratch to reveal**. Scanning the QR then opens a popup with a scratch card; the voucher code shows only after it is scratched, with a reveal animation (card pop, gold rings and rays, letters landing one by one, confetti) that is skipped for visitors who prefer reduced motion. The popup shows the voucher as a coupon: a green stub with the discount, a notch on each side with a dashed tear line, and the code under the gold strip below. The discount ("5% OFF") is part of the surprise: the stub shows "? ? ?" and the page says only "Voucher code" until the code is revealed. For smooth scratching on phones, the coupon uses no shadow filter or mask around the foil, and the scratch card works out how much is rubbed away from the strokes themselves (`utils/scratch-coverage.ts`) instead of reading the foil's pixels back. The coupon swings down into place when the popup opens and a glint keeps crossing the stub (both also skipped for reduced motion). When the code is revealed, a short "ta-da" plays once (`public/sounds/voucher-tada.mp3`, served from the site itself, so the content security policy is unchanged). Phones only allow sound from a tap, so if the browser holds it back mid-scratch it plays when the finger lifts, or not at all if that takes longer than 1.5 seconds. It does not play when the voucher was already scratched earlier. Paste `supabase/migrations/20261208100000_promo_qr_scratch_voucher.sql`.
 
 ## Phase 36 — Promotion QR random voucher giveaway (completed)
 
@@ -218,7 +218,7 @@ Not in this phase: the shop's phone number and opening hours in the business dat
 
 Admin → Social Media → **Your promotion QR codes** now shows, for each promotion: **visits** (how many times the page was opened, counting a person once per day), **people** (different visitors), and **vouchers given** by the random giveaway, with the count per voucher.
 
-- Visits are reported by the page when it opens in a browser (`POST /api/promo/[code]/visit`) and stored in `promo_qr_visits`. Reloads on the same day, disabled promotions, and a signed-in admin are not counted. Link-preview robots do not run the page, so they are not counted either.
+- Visits are reported by the page when it opens in a browser (`POST /api/promo/[code]/visit`) and stored in `promo_qr_visits`. Reloads on the same day and disabled promotions are not counted. A signed-in admin is counted like anyone else, so the shop's own test scan shows up (and matches the vouchers given, which always counted the admin's own draws). Link-preview robots do not run the page, so they are not counted either.
 - Vouchers given are counted from `promo_qr_draws`, so vouchers handed out before this phase are included. A promotion with one fixed voucher shows the same code to everyone, so it has visits but no "given" number.
 - Counting starts when `supabase/migrations/20261208120000_promo_qr_stats.sql` is pasted into the Supabase SQL editor; earlier visits were not recorded. Until then the list shows a hint instead of numbers and the public page works as before.
 - The numbers are a guide: a visitor who clears browser data or scans on a second phone counts as a new person.
@@ -234,6 +234,49 @@ The rental detail **Assigned devices** box used to list only the devices a booki
 A booking lists only the devices that were bound to it. A device an admin takes off a booking by hand (**Remove** on the booking, or **Release** on Registered Devices) is marked removed: it leaves the booking's record, the device's list, and the usage count, and can be put back by assigning it again. A device that stays until the booking ends is released by the system and stays on the record. A released device that does not belong on a record can be removed there too. This needs `supabase/migrations/20261208130000_device_assignment_removed.sql` (one new nullable column; it also marks past hand removals found in the audit log); until it is pasted, removed devices keep showing.
 
 Otherwise no rule changed: when a device is released, who can unlock its details, and stock counting are the same. Every assign already saves a row in `rental_asset_assignments` (device, booking, time), the booking gives the customer, and both lists are read from those rows.
+
+## Phase 40 — Join Wi-Fi on a promotion QR (completed)
+
+A promotion QR can carry the shop's guest Wi-Fi. In the promotion form (Admin → Social Media → Promotion QR codes) the admin switches on **Show a Join Wi-Fi button** and types the Wi-Fi name, the kind of Wi-Fi (with a password, old WEP, or no password), and the password.
+
+- The promotion page then shows **Join our Wi-Fi** to everyone who opens it, under the promotion's own button. Tapping it opens a popup with the Wi-Fi name, the password with a **Copy password** button, three short steps, and a Wi-Fi QR code for joining with a second device. Nothing else happens on the tap: no voucher, no sign-up, no count.
+- A web page cannot connect a phone to Wi-Fi by itself. The visitor copies the password and picks the network in their phone's Wi-Fi settings; a second phone or a laptop can scan the Wi-Fi QR with its camera and join in one tap.
+- The password is public: anyone who opens the promotion link can read it, and the link can be passed on. The form says so and asks for a guest Wi-Fi. A disabled promotion shows nothing, as before.
+- Needs `supabase/migrations/20261208140000_promo_qr_wifi.sql` (three new columns on `promo_qr_codes`). Until it is pasted the Wi-Fi switch is off with a note, and everything else about promotion QR codes works as before.
+- The audit log records that a promotion's Wi-Fi was set or its password changed, never the password itself.
+
+Code: `utils/wifi.ts` (kinds of Wi-Fi, password rules, the Wi-Fi QR text), `components/promo/PromoWifiJoin.vue` (button and popup, loaded only for promotions that have Wi-Fi), and the existing promotion flow (`promo-qr-validation.ts` → `promo-qr.service.ts` → `promo-qr.repository.ts`).
+
+Not in this phase: counting who tapped the button, hiding the Wi-Fi behind a voucher or a follow rule, and changing the password on a schedule.
+
+## Phase 41 — More promotion QR styles (completed)
+
+The **Style** list of a promotion QR (Admin → Social Media → Promotion QR codes) gains eight looks next to Clean, Bold, Night, and Poster:
+
+- **Aesthetic**: soft pastel page, frosted white card, elegant serif headline.
+- **Modern**: dark gradient page, glass card, a button that glows in the promotion color.
+- **Pixel**: retro 8-bit page with a grid, thick square borders, hard shadows, a pixel font, bevelled square buttons that press down when tapped, square tick boxes, and square corners everywhere.
+- **Coffee**: warm cream paper, espresso brown writing, a cafe-menu serif.
+- **Y2K**: pink, lilac and cyan page with little sparkles, a card with a pink-to-cyan edge, glossy buttons with a glow, and an early-2000s tech headline font (Orbitron) over a rounded body font (Nunito).
+- **Art**: gallery paper with paint splashes, a card like a framed print with a flat offset shadow, and a marker headline (Permanent Marker).
+- **Christmas**: snowy mint page, a card with a red and white candy-cane edge and a row of snowflakes on top, a gift icon for each highlight, and a festive headline (Mountains of Christmas).
+- **Indie** (underground analog zine): photocopied paper with film grain on the page and the card, a sheet pinned a little crooked with a strip of tape on top, an ink-stamp badge, typewriter text (Special Elite headline, Courier Prime body), asterisk bullets, hard-shadow buttons that press in, and ink red as the signature color.
+
+Each style keeps the admin's color for the button. Until the admin picks a color of their own (the default dark green), a style uses its own signature color. The web font a style needs is loaded only on that promotion page, never on other pages.
+
+Needs `supabase/migrations/20261208150000_promo_qr_styles.sql` (paste it again if an earlier version without Indie was pasted; only widens the allowed style values; existing promotions are untouched). Until it is pasted, choosing one of the new styles is refused with a message naming that file, and the four old styles work as before.
+
+Code: `utils/promo-qr.ts` (style list, palettes, `look`), `components/promo/PromoQrView.vue`. The scratch-to-claim popup uses the same style (colors, corners, fonts, and buttons) so the look holds until the voucher is claimed.
+
+## Phase 42 — Recurring expenses run on Cloudflare (completed)
+
+The nightly posting of recurring expenses moved from the Vercel daily job to a Cloudflare Worker with a Cron Trigger. The Worker (`cloudflare/recurring-expenses/`) wakes at `0 16 * * *` UTC (midnight Asia/Manila, the same time as before) and calls `POST /api/cron/recurring-expenses` with the shared `CRON_SECRET`. It retries up to 3 times when the site is busy or unreachable and fails the run in Cloudflare's logs if it still did not work.
+
+- No rule changed: which expenses are due, catching up missed days (up to 24), skipping a paused or ended template, and never posting the same date twice all stay in the app (`utils/cron.ts`, `server/services/cron.service.ts`, `unique(recurring_expense_id, occurs_on)`).
+- `/api/cron/daily` on Vercel no longer includes recurring expenses; it still keeps Supabase awake, expires unconfirmed requests, sends reminders, and marks overdue rentals. Admins can still press **Post due** on Admin → Expenses.
+- The Worker holds only the cron secret (a Wrangler secret) and has no database access. Deploy steps are in `docs/deployment.md` → Cloudflare cron. Deploy the Worker before this change goes live, or nothing posts recurring expenses automatically until it is deployed.
+
+Not in this phase: moving the other daily jobs to Cloudflare, and alerting when a run fails.
 
 ## Phase report template
 

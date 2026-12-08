@@ -41,9 +41,21 @@ const emit = defineEmits<{
 }>()
 
 const palette = computed(() => promoQrPalette(props.promo.theme, props.promo.accentColor, props.promo.imageUrl))
-const buttonRadius = computed(() => promoQrButtonRadius(props.promo.buttonShape))
+const look = computed(() => palette.value.look)
+const buttonRadius = computed(() => promoQrButtonRadius(props.promo.buttonShape, look.value))
 const centered = computed(() => props.promo.textAlign === 'center')
 const onCard = computed(() => palette.value.cardBackground !== 'transparent')
+
+// Styles with their own writing load their web font here, so other pages never pay for it.
+useHead({
+  link: computed(() => look.value.fontUrl
+    ? [
+        { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+        { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+        { rel: 'stylesheet', href: look.value.fontUrl },
+      ]
+    : []),
+})
 // The Poster style uses the photo as the page background, so it is not repeated inside the page.
 const inlineImage = computed(() => props.promo.theme === 'poster' ? null : props.promo.imageUrl)
 const internalButton = computed(() => isPromoQrInternalUrl(props.promo.buttonUrl))
@@ -197,6 +209,64 @@ const buttonStyle = computed(() => ({
   backgroundColor: palette.value.buttonBackground,
   color: palette.value.buttonText,
   borderRadius: buttonRadius.value,
+  boxShadow: look.value.buttonShadow || undefined,
+  backgroundImage: look.value.buttonImage || undefined,
+}))
+
+// Join Wi-Fi is a second, quieter button: an outline in the promotion's own colors.
+const wifiButtonStyle = computed(() => ({
+  borderColor: palette.value.surfaceBorder,
+  borderRadius: buttonRadius.value,
+  color: palette.value.text,
+}))
+
+/**
+ * The scratch popup uses the same style as the page: colors, corners, fonts, and button look,
+ * so claiming the voucher still matches Aesthetic, Pixel, Indie, Christmas, and the rest.
+ */
+const couponStyle = computed(() => {
+  const colors = palette.value
+  const shape = look.value
+  const accent = colors.accent
+  const stub = colors.dark
+    ? `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${accent} 35%, transparent) 0%, transparent 55%), linear-gradient(160deg, color-mix(in srgb, ${accent} 55%, #0b1020) 0%, #0b1020 75%)`
+    : `radial-gradient(120% 90% at 0% 0%, color-mix(in srgb, ${accent} 28%, transparent) 0%, transparent 55%), linear-gradient(160deg, color-mix(in srgb, ${accent} 45%, #1d3a2e) 0%, #12201a 70%)`
+  const codeBg = colors.cardBackground === 'transparent' || colors.cardBackground.startsWith('rgba')
+    ? (colors.dark ? '#1a1c2c' : '#ffffff')
+    : colors.cardBackground
+  return {
+    'fontFamily': shape.fontFamily || undefined,
+    '--promo-coupon-radius': shape.squareButtons ? '0' : '1rem',
+    '--promo-coupon-shadow': shape.cardShadow !== 'none' ? shape.cardShadow : '0 1px 2px rgb(18 32 26 / 14%), 0 12px 24px -8px rgb(18 32 26 / 24%)',
+    '--promo-coupon-stub-bg': stub,
+    '--promo-coupon-stub-label': colorMixSoft(accent),
+    '--promo-coupon-amount': '#f6d77a',
+    '--promo-coupon-body-bg': colors.surface,
+    '--promo-coupon-body-text': colors.muted,
+    '--promo-coupon-code-bg': codeBg,
+    '--promo-coupon-code-border': colors.surfaceBorder,
+    '--promo-coupon-code-text': colors.dark ? '#ffffff' : colors.text,
+    '--promo-coupon-name': colors.muted,
+  } as Record<string, string | undefined>
+})
+
+function colorMixSoft(accent: string) {
+  return `color-mix(in srgb, ${accent} 55%, #ffffff)`
+}
+
+const claimCopyStyle = computed(() => ({
+  ...buttonStyle.value,
+  width: '100%',
+  minHeight: '2.75rem',
+}))
+
+const claimDoneStyle = computed(() => ({
+  width: '100%',
+  minHeight: '2.5rem',
+  borderRadius: buttonRadius.value,
+  color: palette.value.text,
+  border: `1px solid ${palette.value.surfaceBorder}`,
+  backgroundColor: 'transparent',
 }))
 
 function socialStyle(linkColor: string | null | undefined) {
@@ -205,8 +275,9 @@ function socialStyle(linkColor: string | null | undefined) {
     backgroundColor: background,
     color: socialButtonTextColor(background),
     borderRadius: buttonRadius.value,
+    backgroundImage: look.value.buttonImage || undefined,
     // Dark buttons need an outline to stay visible on a dark page.
-    boxShadow: palette.value.dark ? '0 0 0 1px rgba(255, 255, 255, 0.28)' : undefined,
+    boxShadow: look.value.buttonShadow || (palette.value.dark ? '0 0 0 1px rgba(255, 255, 255, 0.28)' : undefined),
   }
 }
 
@@ -231,8 +302,8 @@ async function copyVoucher() {
 <template>
   <div
     class="w-full"
-    :class="preview ? 'overflow-hidden rounded-2xl' : 'min-h-dvh'"
-    :style="{ background: palette.pageBackground, color: palette.text }"
+    :class="[preview ? 'overflow-hidden rounded-2xl' : 'min-h-dvh', `promo-skin-${look.skin}`]"
+    :style="{ background: palette.pageBackground, color: palette.text, fontFamily: look.fontFamily || undefined }"
   >
     <div
       class="mx-auto flex w-full max-w-md flex-col px-4"
@@ -254,8 +325,17 @@ async function copyVoucher() {
 
       <article
         class="mt-6 w-full overflow-hidden"
-        :class="onCard ? 'rounded-[1.25rem] border' : ''"
-        :style="{ backgroundColor: palette.cardBackground, borderColor: palette.cardBorder }"
+        :class="onCard ? 'border' : ''"
+        :style="{
+          backgroundColor: palette.cardBackground,
+          borderColor: palette.cardBorder,
+          borderRadius: look.cardRadius,
+          borderWidth: onCard ? look.cardBorderWidth : undefined,
+          boxShadow: onCard ? look.cardShadow : undefined,
+          backgroundImage: onCard && look.cardImage ? look.cardImage : undefined,
+          backdropFilter: onCard && look.cardBlur ? look.cardBlur : undefined,
+          WebkitBackdropFilter: onCard && look.cardBlur ? look.cardBlur : undefined,
+        }"
       >
         <img
           v-if="inlineImage"
@@ -277,6 +357,7 @@ async function copyVoucher() {
           <h1
             class="text-balance text-2xl font-semibold leading-tight tracking-tight sm:text-[1.75rem]"
             :class="promo.badge ? 'mt-3' : ''"
+            :style="{ fontFamily: look.headingFamily || undefined }"
           >
             {{ promo.headline }}
           </h1>
@@ -299,7 +380,7 @@ async function copyVoucher() {
               class="flex items-start gap-2.5"
             >
               <UIcon
-                name="i-lucide-circle-check"
+                :name="look.highlightIcon"
                 class="mt-0.5 size-4 shrink-0"
                 :style="{ color: palette.accent }"
               />
@@ -316,7 +397,10 @@ async function copyVoucher() {
               class="text-[10px] font-semibold uppercase tracking-[0.24em]"
               :style="{ color: palette.muted }"
             >
-              Voucher code · {{ voucherAmount }}
+              <!-- The discount is part of the surprise: it shows with the code, not before. -->
+              Voucher code<template v-if="voucherRevealed">
+                · {{ voucherAmount }}
+              </template>
             </p>
             <template v-if="voucherRevealed">
               <p class="mt-2 break-all font-mono text-[1.55rem] font-bold leading-none tracking-[0.12em]">
@@ -497,6 +581,15 @@ async function copyVoucher() {
               {{ promo.buttonLabel }}
             </a>
           </template>
+
+          <!-- Loaded only for promotions that have Wi-Fi set. -->
+          <LazyPromoWifiJoin
+            v-if="promo.wifi"
+            :class="promo.buttonLabel && promo.buttonUrl ? 'mt-3' : 'mt-6'"
+            :wifi="promo.wifi"
+            :button-style="wifiButtonStyle"
+            :preview="preview"
+          />
         </div>
       </article>
 
@@ -545,10 +638,15 @@ async function copyVoucher() {
           : 'Scratch the gold strip with your finger or mouse to reveal your voucher code.'"
         :fullscreen="false"
         :transition="false"
-        :ui="{ content: modalContentFit('max-w-sm'), header: 'shrink-0 pr-12', body: 'overflow-x-hidden' }"
+        :ui="{ content: modalContentFit('max-w-sm'), header: 'shrink-0 pr-12', body: 'overflow-x-hidden', title: 'text-pretty', description: 'text-pretty' }"
       >
         <template #body>
-          <div class="text-center">
+          <!-- Skin class travels with the teleported popup so Pixel, Indie, Y2K and the rest still style the claim. -->
+          <div
+            class="text-center"
+            :class="`promo-skin-${look.skin}`"
+            :style="couponStyle"
+          >
             <!-- The coupon drops in when the popup opens. The pop after the scratch sits on its own
                  element, so ending it never replays the drop. -->
             <div class="promo-coupon-enter">
@@ -567,81 +665,97 @@ async function copyVoucher() {
                   />
                 </template>
 
-                <!-- Stub: what the coupon is worth. -->
-                <div class="promo-coupon-stub relative overflow-hidden px-4 pt-5 pb-6">
-                  <p class="relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#f3d374]/80">
-                    <UIcon
-                      name="i-lucide-ticket"
-                      class="size-3.5 shrink-0"
-                    />
-                    {{ APP_NAME }} voucher
-                  </p>
-                  <p class="relative mt-2 text-[2.1rem] font-extrabold leading-none tracking-tight text-[#f6d77a]">
-                    <!-- Only the words grow, so the pulse never widens the popup. -->
-                    <span
-                      class="inline-block"
-                      :class="revealPlaying ? 'promo-reveal-amount' : ''"
-                    >{{ voucherAmount }}</span>
-                  </p>
-                  <span
-                    class="promo-coupon-shine"
-                    aria-hidden="true"
-                  />
-                </div>
-
-                <!-- Tear-off part: the code, under the scratch foil. -->
-                <div class="promo-coupon-body relative px-4 pt-5 pb-4">
-                  <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#7a6a3f]">
-                    {{ voucherRevealed ? 'Your voucher code' : 'Your code is under the gold strip' }}
-                  </p>
-                  <ScratchCard
-                    v-model:revealed="voucherRevealed"
-                    class="relative mt-2.5"
-                    hint="Scratch here"
-                    @scratched="onVoucherScratched"
-                  >
-                    <div
-                      class="promo-coupon-code relative flex min-h-24 flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-3 py-4"
-                      :class="revealPlaying ? 'promo-reveal-box' : ''"
-                    >
-                      <span
-                        v-if="revealPlaying"
-                        class="promo-reveal-burst"
-                        aria-hidden="true"
+                <div class="promo-coupon">
+                  <!-- Stub: what the coupon is worth. The discount stays a surprise until the code is revealed. -->
+                  <div class="promo-coupon-stub relative overflow-hidden px-4 pt-5 pb-6">
+                    <p class="promo-coupon-stub-label relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em]">
+                      <UIcon
+                        name="i-lucide-ticket"
+                        class="size-3.5 shrink-0"
                       />
-                      <p
-                        v-if="revealPlaying"
-                        class="relative select-all break-all font-mono font-bold tracking-[0.12em] text-[#12201a]"
-                        :class="voucherCodeSize"
+                      {{ APP_NAME }} voucher
+                    </p>
+                    <p class="promo-coupon-amount relative mt-2 text-[2.1rem] font-extrabold leading-none tracking-tight">
+                      <!-- Only the words grow, so the pop never widens the popup. -->
+                      <span
+                        v-if="voucherRevealed"
+                        class="inline-block"
+                        :class="revealPlaying ? 'promo-reveal-amount' : ''"
+                      >{{ voucherAmount }}</span>
+                      <span
+                        v-else
+                        class="inline-block tracking-[0.18em]"
+                        aria-label="Your discount is hidden until you scratch"
+                      >? ? ?</span>
+                    </p>
+                    <span
+                      class="promo-coupon-shine"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <!-- Tear-off part: the code, under the scratch foil. -->
+                  <div class="promo-coupon-body relative px-4 pt-5 pb-4">
+                    <span
+                      class="promo-coupon-notch promo-coupon-notch--left"
+                      aria-hidden="true"
+                    />
+                    <span
+                      class="promo-coupon-notch promo-coupon-notch--right"
+                      aria-hidden="true"
+                    />
+                    <p class="promo-coupon-body-label text-[10px] font-semibold uppercase tracking-[0.24em]">
+                      {{ voucherRevealed ? 'Your voucher code' : 'Your code is under the gold strip' }}
+                    </p>
+                    <ScratchCard
+                      v-model:revealed="voucherRevealed"
+                      class="relative mt-2.5"
+                      hint="Scratch here"
+                      @scratched="onVoucherScratched"
+                    >
+                      <div
+                        class="promo-coupon-code relative flex min-h-24 flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-3 py-4"
+                        :class="revealPlaying ? 'promo-reveal-box' : ''"
                       >
                         <span
-                          v-for="(char, index) in voucherChars"
-                          :key="index"
-                          class="promo-reveal-char"
-                          :style="{ animationDelay: `${160 + index * charStepMs}ms` }"
-                        >{{ char }}</span>
-                      </p>
-                      <p
-                        v-else
-                        class="relative select-all break-all font-mono font-bold tracking-[0.12em] text-[#12201a]"
-                        :class="voucherCodeSize"
-                      >
-                        {{ voucher.code }}
-                      </p>
-                      <p
-                        class="relative mt-2 text-sm text-stone-500"
-                        :class="revealPlaying ? 'promo-reveal-rise' : ''"
-                        :style="revealPlaying ? { animationDelay: '820ms' } : undefined"
-                      >
-                        {{ voucher.name }}
-                      </p>
-                      <span
-                        v-if="revealPlaying"
-                        class="promo-reveal-sweep"
-                        aria-hidden="true"
-                      />
-                    </div>
-                  </ScratchCard>
+                          v-if="revealPlaying"
+                          class="promo-reveal-burst"
+                          aria-hidden="true"
+                        />
+                        <p
+                          v-if="revealPlaying"
+                          class="promo-coupon-code-text relative select-all break-all font-mono font-bold tracking-[0.12em]"
+                          :class="voucherCodeSize"
+                        >
+                          <span
+                            v-for="(char, index) in voucherChars"
+                            :key="index"
+                            class="promo-reveal-char"
+                            :style="{ animationDelay: `${160 + index * charStepMs}ms` }"
+                          >{{ char }}</span>
+                        </p>
+                        <p
+                          v-else
+                          class="promo-coupon-code-text relative select-all break-all font-mono font-bold tracking-[0.12em]"
+                          :class="voucherCodeSize"
+                        >
+                          {{ voucher.code }}
+                        </p>
+                        <p
+                          class="promo-coupon-name relative mt-2 text-sm"
+                          :class="revealPlaying ? 'promo-reveal-rise' : ''"
+                          :style="revealPlaying ? { animationDelay: '820ms' } : undefined"
+                        >
+                          {{ voucher.name }}
+                        </p>
+                        <span
+                          v-if="revealPlaying"
+                          class="promo-reveal-sweep"
+                          aria-hidden="true"
+                        />
+                      </div>
+                    </ScratchCard>
+                  </div>
                 </div>
               </div>
             </div>
@@ -651,23 +765,26 @@ async function copyVoucher() {
               :class="revealPlaying ? 'promo-reveal-rise' : ''"
               :style="revealPlaying ? { animationDelay: '1000ms' } : undefined"
             >
-              <UButton
-                color="neutral"
-                size="lg"
-                class="min-h-11 w-full justify-center rounded-full"
-                :icon="voucherCopied ? 'i-lucide-check' : 'i-lucide-copy'"
+              <button
+                type="button"
+                class="inline-flex items-center justify-center gap-2 px-5 text-sm font-semibold transition hover:opacity-90"
+                :style="claimCopyStyle"
                 @click="copyVoucher"
               >
+                <UIcon
+                  :name="voucherCopied ? 'i-lucide-check' : 'i-lucide-copy'"
+                  class="size-4"
+                />
                 {{ voucherCopied ? 'Code copied' : 'Copy code' }}
-              </UButton>
-              <UButton
-                color="neutral"
-                variant="ghost"
-                class="w-full justify-center"
+              </button>
+              <button
+                type="button"
+                class="inline-flex items-center justify-center px-5 text-sm font-medium transition hover:opacity-80"
+                :style="claimDoneStyle"
                 @click="scratchOpen = false"
               >
                 Done
-              </UButton>
+              </button>
             </div>
           </div>
         </template>
@@ -686,6 +803,190 @@ async function copyVoucher() {
 </template>
 
 <style scoped>
+/* Pixel: the pixel font is wide, so every size on the page steps down to stay readable. */
+.promo-skin-pixel h1 {
+  font-size: 1.05rem;
+  line-height: 1.7;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+.promo-skin-pixel :where(p, li, span, a, button) {
+  font-size: 0.64rem;
+  line-height: 1.9;
+  letter-spacing: 0;
+  font-weight: 400;
+}
+
+/* Y2K: a card with a chrome-pink-to-cyan edge, a tech headline, and glossy buttons. */
+.promo-skin-y2k h1 {
+  font-size: 1.4rem;
+  line-height: 1.3;
+  letter-spacing: 0.01em;
+  font-weight: 800;
+}
+
+.promo-skin-y2k article {
+  border-color: transparent !important;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.84), rgba(255, 255, 255, 0.84)) padding-box,
+    linear-gradient(135deg, #ff3fb4 0%, #7c5cff 50%, #22d3ee 100%) border-box !important;
+}
+
+/* Indie: a photocopied sheet pinned a little crooked, a strip of tape on top, and an ink-stamp badge. */
+.promo-skin-indie h1 {
+  font-size: 1.6rem;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  font-weight: 400;
+}
+
+.promo-skin-indie article {
+  position: relative;
+  transform: rotate(-0.7deg);
+}
+
+/* A short strip of masking tape, not a banner: soft torn ends, see-through yellow. */
+.promo-skin-indie article::before {
+  content: '';
+  position: absolute;
+  z-index: 1;
+  top: 0.4rem;
+  left: 50%;
+  width: 4.75rem;
+  height: 0.9rem;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.28) 0%, transparent 18%, transparent 82%, rgba(0, 0, 0, 0.06) 100%),
+    rgba(236, 205, 120, 0.72);
+  box-shadow: 0 1px 1px rgba(27, 27, 27, 0.18);
+  transform: translateX(-50%) rotate(-1.5deg);
+  clip-path: polygon(
+    0 18%,
+    3% 0,
+    97% 4%,
+    100% 22%,
+    100% 78%,
+    97% 100%,
+    3% 96%,
+    0 80%
+  );
+}
+
+.promo-skin-indie article > div {
+  padding-top: 1.85rem;
+}
+
+.promo-skin-indie p.inline-flex {
+  border: 2px solid currentColor;
+  border-radius: 0.125rem;
+  transform: rotate(-2.5deg);
+  letter-spacing: 0.18em;
+}
+
+.promo-skin-indie :is(a, button)[style*='box-shadow'] {
+  border: 2px solid #1b1b1b;
+}
+
+.promo-skin-indie :is(a, button)[style*='box-shadow']:active {
+  transform: translate(3px, 3px);
+  box-shadow: none !important;
+}
+
+/* Art: buttons sit on a flat shadow and press into it, like the card. */
+.promo-skin-art h1 {
+  font-size: 1.6rem;
+  line-height: 1.25;
+  letter-spacing: 0.01em;
+  font-weight: 400;
+}
+
+.promo-skin-art :is(a, button)[style*='box-shadow']:active {
+  transform: translate(3px, 3px);
+  box-shadow: none !important;
+}
+
+.promo-skin-art :is(a, button)[style*='box-shadow'] {
+  border: 2px solid #161616;
+}
+
+/* Christmas: a red and white candy-cane edge, a row of snowflakes on top, and a festive headline. */
+.promo-skin-christmas h1 {
+  font-size: 1.85rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.promo-skin-christmas article {
+  border-color: transparent !important;
+  background:
+    linear-gradient(#fffaf1, #fffaf1) padding-box,
+    repeating-linear-gradient(45deg, #c1121f 0, #c1121f 12px, #ffffff 12px, #ffffff 24px) border-box !important;
+}
+
+.promo-skin-christmas article::before {
+  content: '❄  ✦  ❄  ✦  ❄';
+  display: block;
+  padding-top: 0.9rem;
+  text-align: center;
+  font-size: 0.8rem;
+  letter-spacing: 0.35em;
+  color: #1b7f4b;
+}
+
+/* Claim popup follows each skin: square Pixel coupon, Y2K shine already on the buttons. */
+.promo-skin-pixel .promo-coupon,
+.promo-skin-pixel .promo-coupon-code,
+.promo-skin-indie .promo-coupon,
+.promo-skin-art .promo-coupon {
+  border-radius: 0;
+}
+
+.promo-skin-pixel .promo-coupon-code,
+.promo-skin-indie .promo-coupon-code,
+.promo-skin-art .promo-coupon-code {
+  border-radius: 0;
+}
+
+.promo-skin-indie .promo-coupon {
+  transform: rotate(-0.6deg);
+}
+
+.promo-skin-y2k .promo-coupon {
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.55), 0 18px 36px -14px rgba(255, 63, 180, 0.45);
+}
+
+.promo-skin-christmas .promo-coupon-stub {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(243 211 116 / 22%) 0%, transparent 55%),
+    linear-gradient(160deg, #1b7f4b 0%, #0f3d28 70%) !important;
+}
+
+/* Pixel buttons press down: they slide onto their shadow while held. */
+.promo-skin-pixel :is(a, button)[style*='box-shadow']:active {
+  transform: translate(4px, 4px);
+  box-shadow: inset -4px -4px 0 rgba(0, 0, 0, 0.35), inset 4px 4px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+/* The voucher box and the Copy button keep a chunky pixel outline. */
+.promo-skin-pixel [class*='border-dashed'] {
+  border-style: solid;
+  border-width: 4px;
+}
+
+.promo-skin-pixel button.border {
+  border-width: 3px;
+}
+
+/* Everything on a pixel page has square corners, the badge and the voucher box included. */
+.promo-skin-pixel [class*='rounded'] {
+  border-radius: 0 !important;
+}
+
+.promo-skin-pixel .font-mono {
+  font-size: 0.9rem;
+  letter-spacing: 0.04em;
+}
+
 /* Same gold foil as the scratch card, shown where the hidden code will appear. */
 .promo-scratch-foil {
   background: linear-gradient(120deg, #f7e3a1 0%, #e3ad3a 28%, #fff4c8 50%, #d79f2c 72%, #f3d374 100%);
@@ -696,37 +997,74 @@ async function copyVoucher() {
  * Coupon in the scratch popup: a green stub on top of a cream tear-off part,
  * a half circle bitten out of each side where they meet, and a dashed tear line between them.
  * It swings down into place when the popup opens, and a glint keeps crossing the stub.
+ *
+ * Kept cheap to draw on purpose. The scratch foil sits inside it and changes with every finger
+ * movement, so a shadow filter or a cut-out mask here would be redone on each one and make
+ * scratching stutter on phones. The shadow is a plain box shadow and the notches are plain circles.
  */
 .promo-coupon-enter {
-  --promo-coupon-notch: 0.75rem;
-  filter: drop-shadow(0 1px 1px rgb(18 32 26 / 14%)) drop-shadow(0 12px 20px rgb(18 32 26 / 16%));
   transform-origin: 50% 0;
   animation: promo-coupon-enter 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+.promo-coupon {
+  --promo-coupon-notch: 0.75rem;
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--promo-coupon-radius, 1rem);
+  box-shadow: var(--promo-coupon-shadow, 0 1px 2px rgb(18 32 26 / 14%), 0 12px 24px -8px rgb(18 32 26 / 24%));
+}
+
 .promo-coupon-stub {
-  border-radius: 1rem 1rem 0 0;
-  background:
+  background: var(
+    --promo-coupon-stub-bg,
     radial-gradient(120% 90% at 0% 0%, rgb(243 211 116 / 22%) 0%, transparent 55%),
-    linear-gradient(160deg, #1d3a2e 0%, #12201a 70%);
-  /* Each half of the mask cuts a quarter circle out of its own bottom corner. */
-  -webkit-mask:
-    radial-gradient(circle at 0 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
-  mask:
-    radial-gradient(circle at 0 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+    linear-gradient(160deg, #1d3a2e 0%, #12201a 70%)
+  );
+}
+
+.promo-coupon-stub-label {
+  color: var(--promo-coupon-stub-label, rgb(243 211 116 / 80%));
+}
+
+.promo-coupon-amount {
+  color: var(--promo-coupon-amount, #f6d77a);
+  font-family: inherit;
 }
 
 .promo-coupon-body {
-  border-radius: 0 0 1rem 1rem;
-  background-color: #fdf7e7;
-  -webkit-mask:
-    radial-gradient(circle at 0 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
-  mask:
-    radial-gradient(circle at 0 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+  background-color: var(--promo-coupon-body-bg, #fdf7e7);
+}
+
+.promo-coupon-body-label {
+  color: var(--promo-coupon-body-text, #7a6a3f);
+}
+
+.promo-coupon-code-text {
+  color: var(--promo-coupon-code-text, #12201a);
+}
+
+.promo-coupon-name {
+  color: var(--promo-coupon-name, #78716c);
+}
+
+/* A circle in the popup's own color, centered where the stub meets the tear-off part. Only its inner half shows. */
+.promo-coupon-notch {
+  position: absolute;
+  top: calc(var(--promo-coupon-notch) * -1);
+  width: calc(var(--promo-coupon-notch) * 2);
+  height: calc(var(--promo-coupon-notch) * 2);
+  border-radius: 9999px;
+  background-color: var(--ui-bg, #ffffff);
+  box-shadow: inset 0 1px 2px rgb(18 32 26 / 18%);
+}
+
+.promo-coupon-notch--left {
+  left: calc(var(--promo-coupon-notch) * -1);
+}
+
+.promo-coupon-notch--right {
+  right: calc(var(--promo-coupon-notch) * -1);
 }
 
 /* The tear line, running from one notch to the other. */
@@ -740,8 +1078,9 @@ async function copyVoucher() {
 }
 
 .promo-coupon-code {
-  border-color: #e3c877;
-  background-color: #ffffff;
+  border-color: var(--promo-coupon-code-border, #e3c877);
+  background-color: var(--promo-coupon-code-bg, #ffffff);
+  border-radius: var(--promo-coupon-radius, 0.75rem);
 }
 
 .promo-coupon-shine {
@@ -936,13 +1275,16 @@ async function copyVoucher() {
   }
 }
 
+/* The discount appears at this moment, so it pops in from nothing. */
 @keyframes promo-reveal-amount {
   0% {
-    transform: scale(1);
+    opacity: 0;
+    transform: scale(0.5);
     color: #f6d77a;
     text-shadow: 0 0 0 rgb(246 215 122 / 0%);
   }
   35% {
+    opacity: 1;
     transform: scale(1.14);
     color: #fff4c8;
     text-shadow: 0 0 18px rgb(246 215 122 / 75%);
