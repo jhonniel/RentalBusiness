@@ -92,6 +92,14 @@ function onRequiredLinkClick(uuid: string) {
 }
 const scratchOpen = ref(false)
 const { canvas: confettiCanvas, celebrate } = useConfettiBurst()
+const revealSound = useRevealSound()
+
+// The "ta-da" is fetched while the scratch card is on screen, so it plays the moment the code shows.
+watch(scratchOpen, (open) => {
+  if (open && !voucherRevealed.value) {
+    revealSound.prepare()
+  }
+})
 
 // The reveal animation plays only when the code is uncovered just now, not when it was scratched earlier.
 const REVEAL_ANIMATION_MS = 2600
@@ -100,6 +108,14 @@ let revealTimer: ReturnType<typeof setTimeout> | null = null
 const voucherChars = computed(() => Array.from(voucher.value?.code ?? ''))
 // Letters land one after another. Long codes go faster so the whole code is readable within a second.
 const charStepMs = computed(() => Math.min(70, Math.round(700 / Math.max(voucherChars.value.length, 1))))
+// Long codes get smaller letters so they stay on one line inside the coupon.
+const voucherCodeSize = computed(() => {
+  const length = voucherChars.value.length
+  if (length > 18) {
+    return 'text-lg'
+  }
+  return length > 15 ? 'text-xl' : 'text-2xl'
+})
 
 function scratchedToken() {
   return voucher.value ? promoQrScratchedToken(props.promo.code, voucher.value.uuid) : ''
@@ -114,6 +130,7 @@ function onVoucherScratched() {
     revealPlaying.value = false
   }, REVEAL_ANIMATION_MS)
   void celebrate()
+  revealSound.play()
   // Remembered for this tab so a reload does not ask for a second scratch.
   try {
     sessionStorage.setItem(PROMO_QR_SCRATCHED_STORAGE_KEY, scratchedToken())
@@ -532,77 +549,105 @@ async function copyVoucher() {
       >
         <template #body>
           <div class="text-center">
-            <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-stone-500">
-              <!-- Only the words grow, so the pulse never widens the popup. -->
-              <span
-                class="inline-block"
-                :class="revealPlaying ? 'promo-reveal-amount' : ''"
-              >{{ voucherAmount }}</span>
-            </p>
-            <div
-              class="relative mt-3"
-              :class="revealPlaying ? 'promo-reveal-stage' : ''"
-            >
-              <template v-if="revealPlaying">
-                <span
-                  class="promo-reveal-ring"
-                  aria-hidden="true"
-                />
-                <span
-                  class="promo-reveal-ring promo-reveal-ring--late"
-                  aria-hidden="true"
-                />
-              </template>
-              <ScratchCard
-                v-model:revealed="voucherRevealed"
+            <!-- The coupon drops in when the popup opens. The pop after the scratch sits on its own
+                 element, so ending it never replays the drop. -->
+            <div class="promo-coupon-enter">
+              <div
                 class="relative"
-                hint="Scratch here"
-                @scratched="onVoucherScratched"
+                :class="revealPlaying ? 'promo-reveal-stage' : ''"
               >
-                <div
-                  class="relative flex min-h-24 flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed border-stone-300 bg-[#faf9f7] px-3 py-4"
-                  :class="revealPlaying ? 'promo-reveal-box' : ''"
-                >
+                <template v-if="revealPlaying">
                   <span
-                    v-if="revealPlaying"
-                    class="promo-reveal-burst"
+                    class="promo-reveal-ring"
                     aria-hidden="true"
                   />
-                  <p
-                    v-if="revealPlaying"
-                    class="relative select-all break-all font-mono text-2xl font-bold tracking-[0.12em] text-[#12201a]"
-                  >
+                  <span
+                    class="promo-reveal-ring promo-reveal-ring--late"
+                    aria-hidden="true"
+                  />
+                </template>
+
+                <!-- Stub: what the coupon is worth. -->
+                <div class="promo-coupon-stub relative overflow-hidden px-4 pt-5 pb-6">
+                  <p class="relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em] text-[#f3d374]/80">
+                    <UIcon
+                      name="i-lucide-ticket"
+                      class="size-3.5 shrink-0"
+                    />
+                    {{ APP_NAME }} voucher
+                  </p>
+                  <p class="relative mt-2 text-[2.1rem] font-extrabold leading-none tracking-tight text-[#f6d77a]">
+                    <!-- Only the words grow, so the pulse never widens the popup. -->
                     <span
-                      v-for="(char, index) in voucherChars"
-                      :key="index"
-                      class="promo-reveal-char"
-                      :style="{ animationDelay: `${160 + index * charStepMs}ms` }"
-                    >{{ char }}</span>
-                  </p>
-                  <p
-                    v-else
-                    class="relative select-all break-all font-mono text-2xl font-bold tracking-[0.12em] text-[#12201a]"
-                  >
-                    {{ voucher.code }}
-                  </p>
-                  <p
-                    class="relative mt-2 text-sm text-stone-500"
-                    :class="revealPlaying ? 'promo-reveal-rise' : ''"
-                    :style="revealPlaying ? { animationDelay: '820ms' } : undefined"
-                  >
-                    {{ voucher.name }}
+                      class="inline-block"
+                      :class="revealPlaying ? 'promo-reveal-amount' : ''"
+                    >{{ voucherAmount }}</span>
                   </p>
                   <span
-                    v-if="revealPlaying"
-                    class="promo-reveal-sweep"
+                    class="promo-coupon-shine"
                     aria-hidden="true"
                   />
                 </div>
-              </ScratchCard>
+
+                <!-- Tear-off part: the code, under the scratch foil. -->
+                <div class="promo-coupon-body relative px-4 pt-5 pb-4">
+                  <p class="text-[10px] font-semibold uppercase tracking-[0.24em] text-[#7a6a3f]">
+                    {{ voucherRevealed ? 'Your voucher code' : 'Your code is under the gold strip' }}
+                  </p>
+                  <ScratchCard
+                    v-model:revealed="voucherRevealed"
+                    class="relative mt-2.5"
+                    hint="Scratch here"
+                    @scratched="onVoucherScratched"
+                  >
+                    <div
+                      class="promo-coupon-code relative flex min-h-24 flex-col items-center justify-center overflow-hidden rounded-xl border border-dashed px-3 py-4"
+                      :class="revealPlaying ? 'promo-reveal-box' : ''"
+                    >
+                      <span
+                        v-if="revealPlaying"
+                        class="promo-reveal-burst"
+                        aria-hidden="true"
+                      />
+                      <p
+                        v-if="revealPlaying"
+                        class="relative select-all break-all font-mono font-bold tracking-[0.12em] text-[#12201a]"
+                        :class="voucherCodeSize"
+                      >
+                        <span
+                          v-for="(char, index) in voucherChars"
+                          :key="index"
+                          class="promo-reveal-char"
+                          :style="{ animationDelay: `${160 + index * charStepMs}ms` }"
+                        >{{ char }}</span>
+                      </p>
+                      <p
+                        v-else
+                        class="relative select-all break-all font-mono font-bold tracking-[0.12em] text-[#12201a]"
+                        :class="voucherCodeSize"
+                      >
+                        {{ voucher.code }}
+                      </p>
+                      <p
+                        class="relative mt-2 text-sm text-stone-500"
+                        :class="revealPlaying ? 'promo-reveal-rise' : ''"
+                        :style="revealPlaying ? { animationDelay: '820ms' } : undefined"
+                      >
+                        {{ voucher.name }}
+                      </p>
+                      <span
+                        v-if="revealPlaying"
+                        class="promo-reveal-sweep"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </ScratchCard>
+                </div>
+              </div>
             </div>
             <div
               v-if="voucherRevealed"
-              class="mt-4 grid gap-2"
+              class="mt-6 grid gap-2"
               :class="revealPlaying ? 'promo-reveal-rise' : ''"
               :style="revealPlaying ? { animationDelay: '1000ms' } : undefined"
             >
@@ -648,9 +693,102 @@ async function copyVoucher() {
 }
 
 /*
+ * Coupon in the scratch popup: a green stub on top of a cream tear-off part,
+ * a half circle bitten out of each side where they meet, and a dashed tear line between them.
+ * It swings down into place when the popup opens, and a glint keeps crossing the stub.
+ */
+.promo-coupon-enter {
+  --promo-coupon-notch: 0.75rem;
+  filter: drop-shadow(0 1px 1px rgb(18 32 26 / 14%)) drop-shadow(0 12px 20px rgb(18 32 26 / 16%));
+  transform-origin: 50% 0;
+  animation: promo-coupon-enter 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.promo-coupon-stub {
+  border-radius: 1rem 1rem 0 0;
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(243 211 116 / 22%) 0%, transparent 55%),
+    linear-gradient(160deg, #1d3a2e 0%, #12201a 70%);
+  /* Each half of the mask cuts a quarter circle out of its own bottom corner. */
+  -webkit-mask:
+    radial-gradient(circle at 0 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 100%, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+}
+
+.promo-coupon-body {
+  border-radius: 0 0 1rem 1rem;
+  background-color: #fdf7e7;
+  -webkit-mask:
+    radial-gradient(circle at 0 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+  mask:
+    radial-gradient(circle at 0 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% 0, transparent calc(var(--promo-coupon-notch) - 0.5px), #000 var(--promo-coupon-notch)) right / 51% 100% no-repeat;
+}
+
+/* The tear line, running from one notch to the other. */
+.promo-coupon-body::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: calc(var(--promo-coupon-notch) + 0.375rem);
+  left: calc(var(--promo-coupon-notch) + 0.375rem);
+  border-top: 2px dashed rgb(18 32 26 / 32%);
+}
+
+.promo-coupon-code {
+  border-color: #e3c877;
+  background-color: #ffffff;
+}
+
+.promo-coupon-shine {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 0%, rgb(255 255 255 / 32%) 50%, transparent 100%);
+  transform: translateX(-160%) skewX(-18deg);
+  animation: promo-coupon-shine 3600ms ease-in-out 800ms infinite;
+}
+
+@keyframes promo-coupon-enter {
+  0% {
+    opacity: 0;
+    transform: translateY(-34px) rotate(-5deg) scale(0.84);
+  }
+  /* The overshoot stays inside the popup's padding, so no scrollbar flashes. */
+  50% {
+    opacity: 1;
+    transform: translateY(2px) rotate(1.2deg) scale(1.015);
+  }
+  76% {
+    transform: translateY(-2px) rotate(-0.5deg) scale(0.995);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes promo-coupon-shine {
+  0% {
+    transform: translateX(-160%) skewX(-18deg);
+  }
+  38%,
+  100% {
+    transform: translateX(460%) skewX(-18deg);
+  }
+}
+
+/*
  * Voucher reveal, played once right after the scratch:
- * the card pops and throws two gold rings, rays spin out behind the code,
- * the letters drop into focus one by one, a glint crosses the card, then the buttons rise in.
+ * the coupon pops and throws two gold rings, rays spin out behind the code,
+ * the letters drop into focus one by one, a glint crosses the code, then the buttons rise in.
  */
 .promo-reveal-stage {
   animation: promo-reveal-pop 780ms cubic-bezier(0.22, 1, 0.36, 1) both;
@@ -659,7 +797,7 @@ async function copyVoucher() {
 .promo-reveal-ring {
   position: absolute;
   inset: 0;
-  border-radius: 0.75rem;
+  border-radius: 1rem;
   pointer-events: none;
   animation: promo-reveal-ring 1100ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
@@ -746,8 +884,8 @@ async function copyVoucher() {
     border-color: #d79f2c;
   }
   100% {
-    background-color: #faf9f7;
-    border-color: #d6d3d1;
+    background-color: #ffffff;
+    border-color: #e3c877;
   }
 }
 
@@ -801,15 +939,18 @@ async function copyVoucher() {
 @keyframes promo-reveal-amount {
   0% {
     transform: scale(1);
-    color: #78716c;
+    color: #f6d77a;
+    text-shadow: 0 0 0 rgb(246 215 122 / 0%);
   }
   35% {
-    transform: scale(1.22);
-    color: #a8770f;
+    transform: scale(1.14);
+    color: #fff4c8;
+    text-shadow: 0 0 18px rgb(246 215 122 / 75%);
   }
   100% {
     transform: scale(1);
-    color: #78716c;
+    color: #f6d77a;
+    text-shadow: 0 0 0 rgb(246 215 122 / 0%);
   }
 }
 
@@ -826,6 +967,7 @@ async function copyVoucher() {
 
 /* Reduced motion: the code simply appears. */
 @media (prefers-reduced-motion: reduce) {
+  .promo-coupon-enter,
   .promo-reveal-stage,
   .promo-reveal-box,
   .promo-reveal-char,
@@ -834,6 +976,7 @@ async function copyVoucher() {
     animation: none !important;
   }
 
+  .promo-coupon-shine,
   .promo-reveal-ring,
   .promo-reveal-burst,
   .promo-reveal-sweep {

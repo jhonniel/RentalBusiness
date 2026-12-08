@@ -40,7 +40,9 @@ function paintFoil() {
   if (!target || !box) {
     return
   }
-  const { width, height } = box.getBoundingClientRect()
+  // Layout size, not the on-screen box: a parent that is mid-animation (scaled or tilted) must not shrink the foil.
+  const width = box.offsetWidth
+  const height = box.offsetHeight
   if (!width || !height) {
     return
   }
@@ -93,7 +95,10 @@ function paintFoil() {
 
 function pointOf(event: PointerEvent) {
   const rect = canvas.value!.getBoundingClientRect()
-  return { x: event.clientX - rect.left, y: event.clientY - rect.top }
+  // The foil is painted in layout pixels; a scaled parent shows it at another size on screen.
+  const scaleX = rect.width && painted.width ? painted.width / rect.width : 1
+  const scaleY = rect.height && painted.height ? painted.height / rect.height : 1
+  return { x: (event.clientX - rect.left) * scaleX, y: (event.clientY - rect.top) * scaleY }
 }
 
 function rub(from: { x: number, y: number }, to: { x: number, y: number }) {
@@ -201,8 +206,7 @@ useResizeObserver(surface, () => {
   if (!box || (state.value !== 'loading' && state.value !== 'covered')) {
     return
   }
-  const { width, height } = box.getBoundingClientRect()
-  if (Math.abs(width - painted.width) > 1 || Math.abs(height - painted.height) > 1) {
+  if (Math.abs(box.offsetWidth - painted.width) > 1 || Math.abs(box.offsetHeight - painted.height) > 1) {
     paintFoil()
   }
 })
