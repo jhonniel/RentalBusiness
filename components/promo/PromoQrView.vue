@@ -96,7 +96,7 @@ const giveawayButtonLabel = computed(() => {
     return 'Checking…'
   }
   if (remainingLinks.value > 0) {
-    return remainingLinks.value === 1 ? 'Open 1 more button to unlock' : `Open ${remainingLinks.value} more buttons to unlock`
+    return remainingLinks.value === 1 ? 'Open 1 more button' : `Open ${remainingLinks.value} more buttons`
   }
   return 'Get my voucher'
 })
@@ -449,54 +449,33 @@ async function copyVoucher() {
               </p>
             </template>
             <template v-else>
-              <!-- Same voucher look as the claim popup, text only — gold foil is only for scratching inside the popup. -->
               <div
-                class="mt-3 text-left"
-                :style="{ ...couponStyle, '--promo-coupon-notch-bg': palette.surface }"
+                v-if="promo.voucherLogoUrl"
+                class="mt-3 flex max-h-28 items-center justify-center"
+              >
+                <img
+                  :src="promo.voucherLogoUrl"
+                  alt=""
+                  class="max-h-28 w-full object-contain"
+                  decoding="async"
+                  loading="lazy"
+                >
+              </div>
+              <p
+                v-else-if="promo.voucherLabel"
+                class="mt-3 text-center text-sm font-semibold"
+              >
+                {{ promo.voucherLabel }}
+              </p>
+              <div
+                class="promo-scratch-foil mt-3 flex min-h-14 items-center justify-center gap-2 rounded-xl px-3 py-3"
                 aria-hidden="true"
               >
-                <div class="promo-coupon">
-                  <div class="promo-coupon-stub relative overflow-hidden px-4 pt-4 pb-5">
-                    <p class="promo-coupon-stub-label relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em]">
-                      <UIcon
-                        name="i-lucide-ticket"
-                        class="size-3.5 shrink-0"
-                      />
-                      {{ APP_NAME }} voucher
-                    </p>
-                    <div
-                      v-if="promo.voucherLogoUrl"
-                      class="relative mt-3 flex max-h-28 items-center justify-center"
-                    >
-                      <img
-                        :src="promo.voucherLogoUrl"
-                        alt=""
-                        class="max-h-28 w-full object-contain"
-                        decoding="async"
-                        loading="lazy"
-                      >
-                    </div>
-                    <p
-                      v-else-if="promo.voucherLabel"
-                      class="promo-coupon-amount relative mt-3 text-center text-[1.15rem] font-extrabold leading-snug tracking-tight"
-                    >
-                      {{ promo.voucherLabel }}
-                    </p>
-                  </div>
-                  <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
-                    <span
-                      class="promo-coupon-notch promo-coupon-notch--left"
-                      aria-hidden="true"
-                    />
-                    <span
-                      class="promo-coupon-notch promo-coupon-notch--right"
-                      aria-hidden="true"
-                    />
-                    <p class="promo-coupon-body-label text-sm font-semibold uppercase tracking-[0.18em] sm:text-base">
-                      Your voucher code
-                    </p>
-                  </div>
-                </div>
+                <span class="shrink-0 text-sm leading-none sm:text-base">✦</span>
+                <span class="min-w-0 text-center text-xs font-bold uppercase leading-snug tracking-wide sm:text-sm sm:tracking-[0.14em]">
+                  Your voucher code
+                </span>
+                <span class="shrink-0 text-sm leading-none sm:text-base">✦</span>
               </div>
               <p
                 v-if="preview"
@@ -534,52 +513,32 @@ async function copyVoucher() {
               Surprise voucher
             </p>
             <div
-              class="mt-3 text-left"
-              :style="{ ...couponStyle, '--promo-coupon-notch-bg': palette.surface }"
+              v-if="promo.voucherLogoUrl"
+              class="mt-3 flex max-h-28 items-center justify-center"
+            >
+              <img
+                :src="promo.voucherLogoUrl"
+                alt=""
+                class="max-h-28 w-full object-contain"
+                decoding="async"
+                loading="lazy"
+              >
+            </div>
+            <p
+              v-else-if="promo.voucherLabel"
+              class="mt-3 text-center text-sm font-semibold"
+            >
+              {{ promo.voucherLabel }}
+            </p>
+            <div
+              class="promo-scratch-foil mt-3 flex min-h-14 items-center justify-center gap-2 rounded-xl px-3 py-3"
               aria-hidden="true"
             >
-              <div class="promo-coupon">
-                <div class="promo-coupon-stub relative overflow-hidden px-4 pt-4 pb-5">
-                  <p class="promo-coupon-stub-label relative flex items-center justify-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.24em]">
-                    <UIcon
-                      name="i-lucide-ticket"
-                      class="size-3.5 shrink-0"
-                    />
-                    {{ APP_NAME }} voucher
-                  </p>
-                  <div
-                    v-if="promo.voucherLogoUrl"
-                    class="relative mt-3 flex max-h-28 items-center justify-center"
-                  >
-                    <img
-                      :src="promo.voucherLogoUrl"
-                      alt=""
-                      class="max-h-28 w-full object-contain"
-                      decoding="async"
-                      loading="lazy"
-                    >
-                  </div>
-                  <p
-                    v-else-if="promo.voucherLabel"
-                    class="promo-coupon-amount relative mt-3 text-center text-[1.15rem] font-extrabold leading-snug tracking-tight"
-                  >
-                    {{ promo.voucherLabel }}
-                  </p>
-                </div>
-                <div class="promo-coupon-body relative px-4 pt-4 pb-4 text-center">
-                  <span
-                    class="promo-coupon-notch promo-coupon-notch--left"
-                    aria-hidden="true"
-                  />
-                  <span
-                    class="promo-coupon-notch promo-coupon-notch--right"
-                    aria-hidden="true"
-                  />
-                  <p class="promo-coupon-body-label text-sm font-semibold uppercase tracking-[0.18em] sm:text-base">
-                    Your voucher code
-                  </p>
-                </div>
-              </div>
+              <span class="shrink-0 text-sm leading-none sm:text-base">✦</span>
+              <span class="min-w-0 text-center text-xs font-bold uppercase leading-snug tracking-wide sm:text-sm sm:tracking-[0.14em]">
+                Your voucher code
+              </span>
+              <span class="shrink-0 text-sm leading-none sm:text-base">✦</span>
             </div>
 
             <p
@@ -640,7 +599,7 @@ async function copyVoucher() {
                 </p>
                 <button
                   type="button"
-                  class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55"
+                  class="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 px-3 py-2.5 text-center text-xs font-semibold leading-snug transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-55 sm:px-4 sm:text-sm"
                   :style="buttonStyle"
                   :disabled="!canDraw"
                   @click="emit('draw')"
@@ -650,7 +609,7 @@ async function copyVoucher() {
                     class="size-4 shrink-0"
                     :class="giveawayBusy ? 'animate-spin' : ''"
                   />
-                  {{ giveawayButtonLabel }}
+                  <span class="min-w-0 text-balance">{{ giveawayButtonLabel }}</span>
                 </button>
               </template>
             </template>
@@ -1096,8 +1055,14 @@ async function copyVoucher() {
   letter-spacing: 0.04em;
 }
 
+/* Gold ticket teaser on the page (the real scratch foil is only inside the claim popup). */
+.promo-scratch-foil {
+  background: linear-gradient(120deg, #f7e3a1 0%, #e3ad3a 28%, #fff4c8 50%, #d79f2c 72%, #f3d374 100%);
+  color: #5b3d05;
+}
+
 /*
- * Coupon ticket: a styled stub on top of a tear-off part,
+ * Coupon in the scratch popup: a green stub on top of a cream tear-off part,
  * a half circle bitten out of each side where they meet, and a dashed tear line between them.
  * It swings down into place when the popup opens, and a glint keeps crossing the stub.
  *
