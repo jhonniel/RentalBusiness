@@ -7,6 +7,10 @@ export interface ReceiptSnapshotItem {
   billingUnit?: 'day' | 'hour'
   billedHours?: number | null
   hourlyPrice?: number | null
+  /** Regular daily price crossed out when this line was charged the daily sale price. */
+  originalDailyPrice?: number | null
+  /** Regular hourly price crossed out when this line was charged the hourly sale price. */
+  originalHourlyPrice?: number | null
 }
 
 export interface ReceiptSnapshotAddonItem {

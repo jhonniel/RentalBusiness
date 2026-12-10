@@ -235,6 +235,8 @@ export function productJsonLd(origin: string, product: {
   description: string
   sku: string
   dailyPrice: number | null
+  onSale?: boolean
+  saleEndsAt?: string | null
   availableQuantity: number
   images: Array<{ url: string }>
   category?: { name: string } | null
@@ -260,6 +262,7 @@ export function productJsonLd(origin: string, product: {
         ? {}
         : {
             price: product.dailyPrice,
+            ...(product.onSale && product.saleEndsAt ? { priceValidUntil: product.saleEndsAt } : {}),
             priceSpecification: {
               '@type': 'UnitPriceSpecification',
               'price': product.dailyPrice,

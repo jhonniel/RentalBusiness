@@ -12,7 +12,7 @@ import {
 } from '../../utils/constants'
 import { formatMoney } from '../../utils/currency'
 import { formatBusinessDate } from '../../utils/datetime'
-import { RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptBookingWindow, receiptKitItems } from '../../utils/receipt'
+import { RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptBookingWindow, receiptItemSaleOriginal, receiptKitItems } from '../../utils/receipt'
 import { sanitizeWaiverPdfText, wrapWaiverPdfLines } from './waiver-pdf'
 
 /** ISO A4 in PDF points. */
@@ -171,6 +171,49 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, _siteUrl?: stri
     y -= size + 8
   }
 
+  const drawSaleKitRow = (prefix: string, original: number | null, detail: string, right: string) => {
+    if (original == null) {
+      drawRow(`${prefix}${detail ? `  ${detail}` : ''}`, right)
+      return
+    }
+    const size = FONT_SIZE
+    ensureSpace(size + 8)
+    const rightWidth = font.widthOfTextAtSize(right, size)
+    const startY = y
+    const baseline = y - size
+    let x = MARGIN_X
+    page.drawText(prefix, { x, y: baseline, size, font, color: INK })
+    x += font.widthOfTextAtSize(`${prefix}  `, size)
+    const originalText = pdfMoney(original, snapshot.currency)
+    const originalWidth = font.widthOfTextAtSize(originalText, size)
+    page.drawText(originalText, { x, y: baseline, size, font, color: MUTED })
+    page.drawLine({
+      start: { x, y: baseline + size * 0.35 },
+      end: { x: x + originalWidth, y: baseline + size * 0.35 },
+      thickness: 0.7,
+      color: MUTED,
+    })
+    x += originalWidth + font.widthOfTextAtSize(' ', size)
+    const rest = sanitizeWaiverPdfText(detail)
+    const restWidth = font.widthOfTextAtSize(rest, size)
+    const limit = MARGIN_X + contentWidth - rightWidth - 12
+    if (rest && x + restWidth > limit) {
+      y -= size + 3
+      page.drawText(rest, { x: MARGIN_X, y: y - size, size, font, color: INK })
+    }
+    else if (rest) {
+      page.drawText(rest, { x, y: baseline, size, font, color: INK })
+    }
+    page.drawText(right, {
+      x: MARGIN_X + contentWidth - rightWidth,
+      y: startY - size,
+      size,
+      font,
+      color: INK,
+    })
+    y -= size + 8
+  }
+
   const drawRule = () => {
     ensureSpace(12)
     page.drawLine({
@@ -309,7 +352,12 @@ export async function buildReceiptPdf(snapshot: ReceiptSnapshot, _siteUrl?: stri
             : `${pdfMoney(item.dailyPrice, snapshot.currency)} / day x ${rentedDays} day${rentedDays === 1 ? '' : 's'}`)
         : ''
       drawLeft(item.name, { weight: 'bold', gap: 12 })
-      drawRow(`Qty ${item.quantity}${detail ? `  ${detail}` : ''}`, item.lineTotal > 0 ? pdfMoney(item.lineTotal, snapshot.currency) : '')
+      drawSaleKitRow(
+        `Qty ${item.quantity}`,
+        detail ? receiptItemSaleOriginal(item) : null,
+        detail,
+        item.lineTotal > 0 ? pdfMoney(item.lineTotal, snapshot.currency) : '',
+      )
     }
     const addons = receiptAddonItems(snapshot)
     if (addons.length) {

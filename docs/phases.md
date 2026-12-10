@@ -268,6 +268,18 @@ Needs `supabase/migrations/20261208150000_promo_qr_styles.sql` (paste it again i
 
 Code: `utils/promo-qr.ts` (style list, palettes, `look`), `components/promo/PromoQrView.vue`. The scratch-to-claim popup uses the same style (colors, corners, fonts, and buttons) so the look holds until the voucher is claimed.
 
+## Phase 44 — Equipment sale price (completed)
+
+An admin can put equipment on sale from the product editor. The daily sale and the hourly sale are separate: each has its own sale price and its own Asia/Manila end time. A daily sale price must be lower than the real daily price. An hourly sale price must be lower than the real hourly rate, and hourly rental must be on. Either sale can be set without the other.
+
+While the daily sale is on, the catalog and product page show the real daily price crossed out next to the sale price, and daily quotes, bookings, and extension days charge the sale price. While the hourly sale is on, the real hourly price is crossed out and hourly quotes, bookings, and hourly extensions charge the hourly sale price. After each end time, that real price is shown and charged again. The stored real prices are not overwritten. Add-ons are unchanged. Existing bookings keep the price saved on the line. A booking receipt shows that saved rate, and when the rate is the sale price it crosses out the regular daily or hourly price on the receipt page, the acknowledgement email, and the A4 PDF. Long-stay and hourly discounts on the receipt stay based on the charged rate.
+
+Weekly is calculated from the daily price as 7 days of that rate. The regular weekly price also takes off Less per day for those 7 days when a week reaches Apply from this many days. While a daily sale is on, weekly uses the sale daily price, and the catalog shows that regular weekly amount crossed out. Less per day stays in the sale weekly amount unless the daily sale turns Less per day off. After the daily sale ends, weekly returns to the regular weekly price, including that discount.
+
+While a daily sale is on, the admin can still apply Less per day, or turn it off for that daily sale. While an hourly sale is on, the admin can still apply the hourly discount, or turn it off for that hourly sale. Both stay on unless unchecked. After the matching sale ends, that discount applies again as usual.
+
+Needs `supabase/migrations/20261210140000_product_sale_price.sql` (`sale_daily_price`, `sale_ends_at`, and the booking price trigger), `supabase/migrations/20261210150000_product_sale_discount_options.sql` (`sale_keep_long_stay_less`, `sale_keep_hourly_discount`), and `supabase/migrations/20261210160000_product_sale_hourly_price.sql` (`sale_hourly_price`, `sale_hourly_ends_at`, and the trigger that charges the hourly sale price). Until the sale SQL is pasted, the catalog still loads and saving a sale is refused with a message naming that file. Until the discount-options SQL is pasted, both discounts stay on during a sale, and turning either one off is refused with a message naming that file. Until the hourly sale SQL is pasted, the catalog still loads and saving an hourly sale is refused with a message naming that file.
+
 ## Phase 43 — Promotion QR voucher logo (completed)
 
 Each promotion QR can add a **voucher logo** or custom **extra ticket text** under the fixed “JRY Rentals voucher” stub line (logo wins when both are set). That brand line stays static. Separate from the page image. Logo files live in the public `social-ad-images` bucket under `promo-qr/{uuid}/voucher-logo/`.

@@ -4,7 +4,9 @@ import type { PublicCategory, PublicProduct } from '~/types/catalog'
 import { PRICE_FIELD_KEYS, PRODUCT_STATUSES, type PriceFieldKey } from '~/utils/constants'
 import { fieldErrors } from '~/utils/auth-validation'
 import { isPriceFieldHidden } from '~/utils/price-visibility'
+import { weeklyPriceFromDaily } from '~/utils/pricing'
 import { productInputSchema } from '~/utils/product-validation'
+import { utcIsoToManilaLocal } from '~/utils/product-sale'
 import { slugify } from '~/utils/slug'
 
 const props = defineProps<{
@@ -36,6 +38,12 @@ const form = reactive({
   shortDescription: props.product?.shortDescription ?? '',
   description: props.product?.description ?? '',
   dailyPrice: props.product?.dailyPrice ?? 0,
+  saleDailyPrice: props.product?.saleDailyPrice ?? '',
+  saleEndsAt: props.product?.saleEndsAt ? utcIsoToManilaLocal(props.product.saleEndsAt) : '',
+  saleKeepLongStayLess: props.product?.saleKeepLongStayLess ?? true,
+  saleKeepHourlyDiscount: props.product?.saleKeepHourlyDiscount ?? true,
+  saleHourlyPrice: props.product?.saleHourlyPrice ?? '',
+  saleHourlyEndsAt: props.product?.saleHourlyEndsAt ? utcIsoToManilaLocal(props.product.saleHourlyEndsAt) : '',
   weeklyPrice: props.product?.weeklyPrice ?? '',
   monthlyPrice: props.product?.monthlyPrice ?? '',
   hourlyEnabled: props.product?.hourlyEnabled ?? false,
@@ -71,6 +79,24 @@ const form = reactive({
   isFeatured: props.product?.isFeatured ?? false,
 })
 
+const calculatedWeekly = computed(() => weeklyPriceFromDaily(
+  Number(form.dailyPrice) || 0,
+  Number(form.longStayLess) || 0,
+  Number(form.longStayMinDays) || 3,
+))
+const calculatedSaleWeekly = computed(() => {
+  const sale = Number(form.saleDailyPrice)
+  const daily = Number(form.dailyPrice)
+  if (form.saleDailyPrice === '' || !Number.isFinite(sale) || !Number.isFinite(daily) || sale >= daily) {
+    return null
+  }
+  return weeklyPriceFromDaily(
+    sale,
+    form.saleKeepLongStayLess ? (Number(form.longStayLess) || 0) : 0,
+    Number(form.longStayMinDays) || 3,
+  )
+})
+
 function parseSpecifications(value: string) {
   const entries = value.split('\n').map(line => line.trim()).filter(Boolean)
   return Object.fromEntries(entries.map((line) => {
@@ -86,7 +112,15 @@ async function onSubmit() {
   const { accessories, specifications, hideOnStorefront, ...fields } = form
   const parsed = productInputSchema.safeParse({
     ...fields,
-    weeklyPrice: form.weeklyPrice === '' ? null : form.weeklyPrice,
+    saleDailyPrice: form.saleDailyPrice === '' ? null : form.saleDailyPrice,
+    saleEndsAt: form.saleEndsAt === '' ? null : form.saleEndsAt,
+    saleHourlyPrice: form.hourlyEnabled && form.saleHourlyPrice !== '' ? form.saleHourlyPrice : null,
+    saleHourlyEndsAt: form.hourlyEnabled && form.saleHourlyEndsAt !== '' ? form.saleHourlyEndsAt : null,
+    weeklyPrice: weeklyPriceFromDaily(
+      Number(form.dailyPrice) || 0,
+      Number(form.longStayLess) || 0,
+      Number(form.longStayMinDays) || 3,
+    ),
     monthlyPrice: form.monthlyPrice === '' ? null : form.monthlyPrice,
     hourlyPrice: form.hourlyPrice === '' ? null : form.hourlyPrice,
     hourlyLateFee: form.hourlyLateFee === '' ? 0 : form.hourlyLateFee,
@@ -242,7 +276,6 @@ async function onSubmit() {
         <div
           v-for="field in [
             ['dailyPrice', 'daily', 'Daily (₱)'],
-            ['weeklyPrice', 'weekly', 'Weekly (₱)'],
             ['monthlyPrice', 'monthly', 'Monthly (₱)'],
             ['depositAmount', 'deposit', 'Deposit (₱)'],
             ['lateFee', 'lateFee', 'Late fee (₱)'],
@@ -278,6 +311,97 @@ async function onSubmit() {
             class="mt-1 block text-xs text-red-700"
           >{{ errors[field[0]] }}</span>
         </div>
+        <div class="text-sm">
+          <div class="mb-1.5 flex flex-wrap items-center gap-2">
+            <span class="text-stone-700">Weekly (₱)</span>
+            <label class="inline-flex items-center gap-1 rounded-md bg-stone-100 px-1.5 py-0.5 text-xs text-stone-600">
+              <input
+                v-model="form.hideOnStorefront.weekly"
+                type="checkbox"
+                :disabled="pending"
+              >
+              Hide
+            </label>
+          </div>
+          <UInput
+            :model-value="calculatedWeekly"
+            type="number"
+            disabled
+          />
+          <span class="mt-1 block text-xs text-stone-500">
+            Calculated as 7 days of the daily price, less Less per day when a week reaches Apply from this many days.
+            <template v-if="calculatedSaleWeekly !== null">
+              While the daily sale is on, customers see
+              <span class="line-through">{{ formatMoney(calculatedWeekly) }}</span>
+              {{ formatMoney(calculatedSaleWeekly) }} per week.
+            </template>
+            <template v-else>
+              It follows the daily price, including when a daily sale is on.
+            </template>
+          </span>
+        </div>
+      </div>
+      <div class="mt-4 rounded-lg border border-stone-200 p-4">
+        <h4 class="text-sm font-medium text-stone-900">
+          Daily sale
+        </h4>
+        <p class="mt-1 text-xs text-stone-500">
+          Set a daily sale price lower than the real daily price, and when that daily sale ends. The hourly sale is separate and has its own price and end time. While the daily sale is on, the catalog crosses out the real daily price and daily bookings use the sale price. After that time the real daily price is charged again. Leave the sale price empty to end the daily sale now. Times are Asia/Manila.
+        </p>
+        <div class="mt-3 grid gap-4 sm:grid-cols-2">
+          <label class="block text-sm">
+            <span class="mb-1.5 block text-stone-700">Daily sale price (₱)</span>
+            <UInput
+              v-model="form.saleDailyPrice"
+              type="number"
+              min="0"
+              step="0.01"
+              :disabled="pending"
+            />
+            <span
+              v-if="errors.saleDailyPrice"
+              class="mt-1 block text-xs text-red-700"
+            >{{ errors.saleDailyPrice }}</span>
+          </label>
+          <label class="block text-sm">
+            <span class="mb-1.5 block text-stone-700">Daily sale ends</span>
+            <UInput
+              v-model="form.saleEndsAt"
+              type="datetime-local"
+              :disabled="pending"
+            />
+            <span
+              v-if="errors.saleEndsAt"
+              class="mt-1 block text-xs text-red-700"
+            >{{ errors.saleEndsAt }}</span>
+          </label>
+        </div>
+        <label class="mt-3 flex items-start gap-2 text-sm text-stone-700">
+          <input
+            v-model="form.saleKeepLongStayLess"
+            type="checkbox"
+            class="mt-1"
+            :disabled="pending"
+          >
+          <span>Still apply Less per day during the daily sale</span>
+        </label>
+        <p class="mt-1 text-xs text-stone-500">
+          When this box is unchecked, Less per day is skipped while the daily sale is on. After the daily sale ends, Less per day applies again as usual.
+        </p>
+        <p
+          v-if="props.product?.saleActive"
+          class="mt-2 text-xs text-stone-600"
+        >
+          Daily sale is on. Customers see
+          <span class="line-through">{{ formatMoney(props.product.dailyPrice) }}</span>
+          {{ formatMoney(props.product.effectiveDailyPrice) }} per day.
+        </p>
+        <p
+          v-else-if="props.product?.saleEndsAt"
+          class="mt-2 text-xs text-stone-600"
+        >
+          This daily sale has ended. The real daily price is charged again.
+        </p>
       </div>
       <div class="mt-4 grid gap-4 sm:grid-cols-2">
         <label class="block text-sm">
@@ -336,6 +460,68 @@ async function onSubmit() {
             class="mt-1 block text-xs text-red-700"
           >{{ errors.hourlyPrice }}</span>
         </label>
+        <div class="mt-4 rounded-lg border border-stone-200 p-4">
+          <h4 class="text-sm font-medium text-stone-900">
+            Hourly sale
+          </h4>
+          <p class="mt-1 text-xs text-stone-500">
+            Set an hourly sale price lower than the real hourly rate, and when that hourly sale ends. This is separate from the daily sale. While it is on, the catalog crosses out the real hourly price and hourly bookings use the sale price. After that time the real hourly rate is charged again. Leave the hourly sale price empty to end the hourly sale now. Times are Asia/Manila.
+          </p>
+          <div class="mt-3 grid gap-4 sm:grid-cols-2">
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Hourly sale price (₱)</span>
+              <UInput
+                v-model="form.saleHourlyPrice"
+                type="number"
+                min="0"
+                step="0.01"
+                :disabled="pending || !form.hourlyEnabled"
+              />
+              <span
+                v-if="errors.saleHourlyPrice"
+                class="mt-1 block text-xs text-red-700"
+              >{{ errors.saleHourlyPrice }}</span>
+            </label>
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Hourly sale ends</span>
+              <UInput
+                v-model="form.saleHourlyEndsAt"
+                type="datetime-local"
+                :disabled="pending || !form.hourlyEnabled"
+              />
+              <span
+                v-if="errors.saleHourlyEndsAt"
+                class="mt-1 block text-xs text-red-700"
+              >{{ errors.saleHourlyEndsAt }}</span>
+            </label>
+          </div>
+          <label class="mt-3 flex items-start gap-2 text-sm text-stone-700">
+            <input
+              v-model="form.saleKeepHourlyDiscount"
+              type="checkbox"
+              class="mt-1"
+              :disabled="pending || !form.hourlyEnabled"
+            >
+            <span>Still apply Hourly discount during the hourly sale</span>
+          </label>
+          <p class="mt-1 text-xs text-stone-500">
+            When this box is unchecked, the hourly discount is skipped while the hourly sale is on. After the hourly sale ends, the hourly discount applies again as usual.
+          </p>
+          <p
+            v-if="props.product?.hourlySaleActive && props.product.hourlyPrice !== null && props.product.effectiveHourlyPrice !== null"
+            class="mt-2 text-xs text-stone-600"
+          >
+            Hourly sale is on. Customers see
+            <span class="line-through">{{ formatMoney(props.product.hourlyPrice) }}</span>
+            {{ formatMoney(props.product.effectiveHourlyPrice) }} per hour.
+          </p>
+          <p
+            v-else-if="props.product?.saleHourlyEndsAt"
+            class="mt-2 text-xs text-stone-600"
+          >
+            This hourly sale has ended. The real hourly rate is charged again.
+          </p>
+        </div>
         <label class="mt-3 block text-sm">
           <span class="mb-1.5 block text-stone-700">Hourly late fee (₱)</span>
           <UInput

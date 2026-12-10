@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addMoney, inclusiveRentalDays, quoteExtensionLine, quoteHourlyExtensionLine, quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
+import { addMoney, inclusiveRentalDays, quoteExtensionLine, quoteHourlyExtensionLine, quoteHourlyRentalLine, quoteRentalLine, weeklyPriceFromDaily } from '../../utils/pricing'
 
 describe('hourly rental quotes', () => {
   it('multiplies the hourly rate by the hours and the quantity', () => {
@@ -202,5 +202,20 @@ describe('rental quotes', () => {
       hourlyLessMinHours: 3,
     })
     expect(discounted).toMatchObject({ hours: 3, rentAmount: 600, lessAmount: 60, lineTotal: 540 })
+  })
+
+  it('calculates the weekly display price as seven days of the daily rate', () => {
+    expect(weeklyPriceFromDaily(1000)).toBe(7000)
+    expect(weeklyPriceFromDaily(500)).toBe(3500)
+    expect(weeklyPriceFromDaily(1999)).toBe(13993)
+  })
+
+  it('includes Less per day in the weekly price when a week reaches the minimum days', () => {
+    expect(weeklyPriceFromDaily(1000, 100, 3)).toBe(6300)
+    expect(weeklyPriceFromDaily(500, 100, 3)).toBe(2800)
+    expect(weeklyPriceFromDaily(1000, 100, 7)).toBe(6300)
+    expect(weeklyPriceFromDaily(1000, 100, 8)).toBe(7000)
+    expect(weeklyPriceFromDaily(1000, 0, 3)).toBe(7000)
+    expect(weeklyPriceFromDaily(50, 100, 3)).toBe(0)
   })
 })

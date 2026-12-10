@@ -5,6 +5,7 @@ import type { CategoryInput, EquipmentInput, ProductImageUpdateInput, ProductInp
 import { PUBLIC_CATALOG_PRODUCT_STATUSES, isPublicCatalogProductStatus } from '../../utils/constants'
 import { toHiddenPriceFieldDb } from '../../utils/price-visibility'
 import { canDeleteProduct, labelRentedAssets, toCatalogProduct, toPublicAsset, toPublicCategory, toPublicImage, toPublicProduct } from '../../utils/catalog'
+import { weeklyPriceFromDaily } from '../../utils/pricing'
 import { isUuid, normalizeSku, slugify } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -173,7 +174,13 @@ function toProductWrite(input: ProductInput, categoryId: number, slug: string, s
     description: input.description,
     short_description: input.shortDescription,
     daily_price: input.dailyPrice,
-    weekly_price: input.weeklyPrice,
+    sale_daily_price: input.saleDailyPrice,
+    sale_ends_at: input.saleEndsAt,
+    sale_keep_long_stay_less: input.saleKeepLongStayLess,
+    sale_keep_hourly_discount: input.saleKeepHourlyDiscount,
+    sale_hourly_price: input.saleHourlyPrice,
+    sale_hourly_ends_at: input.saleHourlyEndsAt,
+    weekly_price: weeklyPriceFromDaily(input.dailyPrice, input.longStayLess, input.longStayMinDays),
     monthly_price: input.monthlyPrice,
     hourly_enabled: input.hourlyEnabled,
     hourly_price: input.hourlyPrice,

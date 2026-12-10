@@ -55,6 +55,22 @@ describe('receipt PDF', () => {
     expect(receiptPdfFilename('RCP-20260913-00001')).toBe('RCP-20260913-00001-A4.pdf')
   })
 
+  it('builds an A4 PDF when a kit line was charged the sale price', async () => {
+    const pdf = await buildReceiptPdf({
+      ...snapshot,
+      items: [{
+        name: 'Starlink Mini',
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 599,
+        originalDailyPrice: 1000,
+        lineTotal: 1797,
+      }],
+    }, 'https://jryrentals.online')
+    expect(pdf.bytes.subarray(0, 4).toString('utf8')).toBe('%PDF')
+    expect(pdf.bytes.length).toBeGreaterThan(500)
+  })
+
   it('builds an A4 PDF buffer for email attachment', async () => {
     const pdf = await buildReceiptPdf(snapshot, 'https://jryrentals.online')
     expect(pdf.filename).toBe('RCP-20260913-00001-A4.pdf')

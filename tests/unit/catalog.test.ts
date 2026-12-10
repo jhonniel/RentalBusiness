@@ -223,7 +223,7 @@ describe('catalog mappers', () => {
     const catalog = toCatalogProduct(hiddenRow, [], 'https://example.supabase.co')
 
     expect(admin.hiddenPriceFields).toEqual(['weekly', 'lateFee', 'replacementValue'])
-    expect(admin.weeklyPrice).toBe(14000)
+    expect(admin.weeklyPrice).toBe(17500)
     expect(admin.lateFee).toBe(500)
     expect(catalog.weeklyPrice).toBeNull()
     expect(catalog.lateFee).toBeNull()

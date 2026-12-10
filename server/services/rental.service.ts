@@ -8,6 +8,7 @@ import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import { evaluateAvailability } from '../../utils/availability'
 import { isPastBusinessDate } from '../../utils/datetime'
 import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
+import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow } from '../../utils/product-sale'
 import { resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
 import { isRentalCode, toPublicRental } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
@@ -99,7 +100,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     requestedQuantity: query.quantity,
     hasBlockedDates,
   })
-  const hourlyPrice = Number(product.hourly_price)
+  const hourlyPrice = chargedHourlyPriceFromRow(product)
   if (hourly && (!product.hourly_enabled || !(hourlyPrice > 0))) {
     throw new AppError('Hourly rental is not available for this equipment.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
@@ -109,17 +110,17 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
         depositAmount: Number(product.deposit_amount),
         quantity: query.quantity,
         hours: window.hours,
-        hourlyDiscount: product.hourly_discount,
+        hourlyDiscount: chargedHourlyDiscountFromRow(product),
         hourlyLess: Number(product.hourly_less ?? 0),
         hourlyLessHours: Number(product.hourly_less_hours ?? 0),
         hourlyLessMinHours: Number(product.hourly_less_min_hours ?? 1),
       })
     : quoteRentalLine({
-        dailyPrice: Number(product.daily_price),
+        dailyPrice: chargedDailyPriceFromRow(product),
         weeklyPrice: product.weekly_price === null ? null : Number(product.weekly_price),
         monthlyPrice: product.monthly_price === null ? null : Number(product.monthly_price),
         depositAmount: Number(product.deposit_amount),
-        longStayLess: Number(product.long_stay_less ?? 0),
+        longStayLess: chargedLongStayLessFromRow(product),
         longStayMinDays: Number(product.long_stay_min_days ?? 3),
         quantity: query.quantity,
         days: window.days,
@@ -159,7 +160,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     billingUnit,
     hourlyPrice: hourly ? hourlyPrice : null,
     quantity: line.quantity,
-    dailyPrice: Number(product.daily_price),
+    dailyPrice: chargedDailyPriceFromRow(product),
     rentAmount: line.rentAmount,
     lessAmount: line.lessAmount,
     lineTotal: line.lineTotal,

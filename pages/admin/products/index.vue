@@ -229,8 +229,23 @@ async function deleteProduct(uuid: string) {
                 </p>
               </td>
               <td class="px-4 py-3 text-stone-600">
-                {{ money(product.dailyPrice) }}/day
-                <span v-if="product.hourlyEnabled && product.hourlyPrice !== null"> · {{ money(product.hourlyPrice) }}/hour</span>
+                <template v-if="product.saleActive">
+                  <span class="mr-1 text-stone-400 line-through">{{ money(product.dailyPrice) }}</span>
+                  {{ money(product.effectiveDailyPrice) }}/day
+                </template>
+                <template v-else>
+                  {{ money(product.dailyPrice) }}/day
+                </template>
+                <span v-if="product.hourlyEnabled && product.hourlyPrice !== null">
+                  ·
+                  <template v-if="product.hourlySaleActive && product.effectiveHourlyPrice !== null">
+                    <span class="mr-1 text-stone-400 line-through">{{ money(product.hourlyPrice) }}</span>
+                    {{ money(product.effectiveHourlyPrice) }}/hour
+                  </template>
+                  <template v-else>
+                    {{ money(product.hourlyPrice) }}/hour
+                  </template>
+                </span>
               </td>
               <td class="px-4 py-3 text-stone-600">
                 {{ product.availableQuantity }} / {{ product.quantity }}
@@ -295,7 +310,24 @@ async function deleteProduct(uuid: string) {
           <StatusBadge :status="product.status" />
         </div>
         <p class="mt-1 text-sm text-stone-500">
-          {{ product.category.name }} · {{ money(product.dailyPrice) }}/day
+          {{ product.category.name }} ·
+          <template v-if="product.saleActive">
+            <span class="line-through">{{ money(product.dailyPrice) }}</span>
+            {{ money(product.effectiveDailyPrice) }}/day
+          </template>
+          <template v-else>
+            {{ money(product.dailyPrice) }}/day
+          </template>
+          <template v-if="product.hourlyEnabled && product.hourlyPrice !== null">
+            ·
+            <template v-if="product.hourlySaleActive && product.effectiveHourlyPrice !== null">
+              <span class="line-through">{{ money(product.hourlyPrice) }}</span>
+              {{ money(product.effectiveHourlyPrice) }}/hour
+            </template>
+            <template v-else>
+              {{ money(product.hourlyPrice) }}/hour
+            </template>
+          </template>
         </p>
         <p class="mt-1 text-sm text-stone-500">
           {{ product.availableQuantity }} of {{ product.quantity }} available

@@ -14,6 +14,7 @@ import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { canModifyAdminRental } from '../../utils/waiver-invite'
 import { advanceReturnByHours, rentalPeriodDays, rentalScheduleChange, resolveRentalWindow } from '../../utils/rental-window'
 import { addMoney, quoteExtensionLine, quoteHourlyExtensionLine } from '../../utils/pricing'
+import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow } from '../../utils/product-sale'
 import { evaluateAvailability } from '../../utils/availability'
 import { getBookedQuantity, listBlockedRanges } from '../repositories/availability.repository'
 import { adminRentalGroupOf } from '../../utils/analytics'
@@ -767,10 +768,10 @@ async function quoteAdminExtension(
     })
 
     const extension = quoteHourlyExtensionLine({
-      hourlyPrice: Number(product.hourly_price),
+      hourlyPrice: chargedHourlyPriceFromRow(product),
       quantity: item.quantity,
       extensionHours: advanced.hours,
-      hourlyDiscount: product.hourly_discount,
+      hourlyDiscount: chargedHourlyDiscountFromRow(product),
       hourlyLess: Number(product.hourly_less ?? 0),
       hourlyLessHours: Number(product.hourly_less_hours ?? 0),
       hourlyLessMinHours: Number(product.hourly_less_min_hours ?? 1),
@@ -816,10 +817,10 @@ async function quoteAdminExtension(
   })
 
   const extension = quoteExtensionLine({
-    dailyPrice: Number(product.daily_price),
+    dailyPrice: chargedDailyPriceFromRow(product),
     weeklyPrice: product.weekly_price === null ? null : Number(product.weekly_price),
     monthlyPrice: product.monthly_price === null ? null : Number(product.monthly_price),
-    longStayLess: Number(product.long_stay_less ?? 0),
+    longStayLess: chargedLongStayLessFromRow(product),
     longStayMinDays: Number(product.long_stay_min_days ?? 3),
     quantity: item.quantity,
     extensionDays: rentalPeriodDays(base.endsOn, endsOn),

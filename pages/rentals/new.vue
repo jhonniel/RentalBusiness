@@ -342,7 +342,17 @@ async function onSubmit() {
                 v-if="activeRateLabel"
                 :key="billing"
                 class="inline-block tabular-nums"
-              >{{ activeRateLabel }}</span>
+              >
+                <span
+                  v-if="hourlyBooking && product?.onHourlySale && product.originalHourlyPrice != null"
+                  class="mr-1 font-normal text-stone-400 line-through"
+                >{{ formatMoney(product.originalHourlyPrice) }}</span>
+                <span
+                  v-else-if="!hourlyBooking && product?.onSale && product.originalDailyPrice != null"
+                  class="mr-1 font-normal text-stone-400 line-through"
+                >{{ formatMoney(product.originalDailyPrice) }}</span>
+                {{ activeRateLabel }}
+              </span>
             </Transition>
           </p>
           <div class="relative">

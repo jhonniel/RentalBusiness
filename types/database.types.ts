@@ -154,6 +154,12 @@ export interface Database {
           description: string
           short_description: string
           daily_price: number
+          sale_daily_price: number | null
+          sale_ends_at: string | null
+          sale_keep_long_stay_less: boolean
+          sale_keep_hourly_discount: boolean
+          sale_hourly_price: number | null
+          sale_hourly_ends_at: string | null
           weekly_price: number | null
           monthly_price: number | null
           hourly_enabled: boolean
@@ -193,6 +199,12 @@ export interface Database {
           category_id: number
           name: string
           daily_price: number
+          sale_daily_price?: number | null
+          sale_ends_at?: string | null
+          sale_keep_long_stay_less?: boolean
+          sale_keep_hourly_discount?: boolean
+          sale_hourly_price?: number | null
+          sale_hourly_ends_at?: string | null
           uuid?: string
           description?: string
           short_description?: string
@@ -229,6 +241,12 @@ export interface Database {
           description?: string
           short_description?: string
           daily_price?: number
+          sale_daily_price?: number | null
+          sale_ends_at?: string | null
+          sale_keep_long_stay_less?: boolean
+          sale_keep_hourly_discount?: boolean
+          sale_hourly_price?: number | null
+          sale_hourly_ends_at?: string | null
           weekly_price?: number | null
           monthly_price?: number | null
           hourly_enabled?: boolean

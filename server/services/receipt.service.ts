@@ -6,7 +6,7 @@ import type { RentalReminderInput } from '../../utils/receipt-validation'
 import { APP_NAME, BUSINESS_CURRENCY, RECEIPT_RECEIVED_BY } from '../../utils/constants'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { receiptCopyEmail, receiptIssuedEmail, rentalReminderEmail } from '../../utils/email-templates'
-import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, toPublicReceipt } from '../../utils/receipt'
+import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { rentalPeriodDays } from '../../utils/rental-window'
 import { formatBookingDate } from '../../utils/datetime'
 import { LATE_FEE_TYPE_LABELS, type LateFeeType } from '../../utils/late-fee'
@@ -16,6 +16,7 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { findBusinessProfile } from '../repositories/business.repository'
+import { findProductByUuid } from '../repositories/product.repository'
 import { findProfileById } from '../repositories/profile.repository'
 import { findRentalByCode, findRentalByUuid, findRentalIdentity, findRentalIdentityById } from '../repositories/rental.repository'
 import { findReceiptByNumber, findReceiptByPaymentId, findReceiptByUuid, insertReceipt, listReceiptsByRentalId } from '../repositories/receipt.repository'
@@ -176,7 +177,7 @@ export async function issueReceiptForPayment(
   const business = await findBusinessProfile(admin)
   const rental = toPublicRental(rentalRow)
   const purpose = paymentPurpose(payment.metadata)
-  const snapshot = buildSnapshot({
+  const snapshot = await withSalePricesOnSnapshot(admin, rental, buildSnapshot({
     rental,
     payment,
     purpose,
@@ -185,7 +186,7 @@ export async function issueReceiptForPayment(
     customerEmail: email,
     business,
     receivedBySignature,
-  })
+  }))
 
   let row
   try {
@@ -262,6 +263,51 @@ export async function issueReceiptForPayment(
   return receipt
 }
 
+async function withSalePricesOnSnapshot(
+  admin: Client,
+  rental: ReturnType<typeof toPublicRental>,
+  snapshot: ReceiptSnapshot,
+): Promise<ReceiptSnapshot> {
+  try {
+    const products = new Map<string, Awaited<ReturnType<typeof findProductByUuid>>>()
+    for (const item of rental.items) {
+      if (!products.has(item.product.uuid)) {
+        products.set(item.product.uuid, await findProductByUuid(admin, item.product.uuid).catch(() => null))
+      }
+    }
+    const sources = rental.items.flatMap((item) => {
+      const product = products.get(item.product.uuid)
+      if (!product) {
+        return []
+      }
+      return [{
+        sku: item.product.sku,
+        quantity: item.quantity,
+        dailyPrice: item.dailyPrice,
+        hourlyPrice: item.hourlyPrice,
+        billingUnit: item.billingUnit,
+        regularDailyPrice: Number(product.daily_price),
+        saleDailyPrice: product.sale_daily_price === null || product.sale_daily_price === undefined
+          ? null
+          : Number(product.sale_daily_price),
+        regularHourlyPrice: product.hourly_price === null || product.hourly_price === undefined
+          ? null
+          : Number(product.hourly_price),
+        saleHourlyPrice: product.sale_hourly_price === null || product.sale_hourly_price === undefined
+          ? null
+          : Number(product.sale_hourly_price),
+      }]
+    })
+    return {
+      ...snapshot,
+      items: withReceiptSaleOriginals(snapshot.items, sources),
+    }
+  }
+  catch {
+    return snapshot
+  }
+}
+
 function currentDiscounts(row: NonNullable<Awaited<ReturnType<typeof findRentalByUuid>>>) {
   const rental = toPublicRental(row)
   return receiptDiscounts(rental, rentalPeriodDays(rental.startsOn, rental.endsOn))
@@ -323,11 +369,14 @@ export async function getOwnReceipt(client: Client, identifier: string) {
     findRentalIdentityById(admin, row.rental_id).catch(() => null),
   ])
   const rentalRow = rentalIdentity ? await findRentalByUuid(admin, rentalIdentity.uuid).catch(() => null) : null
+  const snapshot = rentalRow
+    ? await withSalePricesOnSnapshot(admin, toPublicRental(rentalRow), receipt.snapshot)
+    : receipt.snapshot
   const extensionRows = rentalRow
     ? await listRentalExtensions(admin, row.rental_id).catch(() => [])
     : []
   const extensions = extensionRefs(extensionRows)
-  const purpose = receipt.snapshot.purpose ?? 'booking'
+  const purpose = snapshot.purpose ?? 'booking'
   const bookingPeriod = rentalRow
     ? receiptBookingWindow({
         startsOn: rentalRow.starts_on,
@@ -338,6 +387,7 @@ export async function getOwnReceipt(client: Client, identifier: string) {
     : receiptBookingWindow({ snapshot: receipt.snapshot.rental })
   return {
     ...receipt,
+    snapshot,
     statement: buildReceiptStatement(related, receipt.receiptNumber),
     business: business
       ? { name: business.name, email: business.email, phone: business.phone, address: business.address }

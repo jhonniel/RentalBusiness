@@ -179,7 +179,7 @@ Phase 13 additions:
 Phase 15 additions:
 
 - Customers may UPDATE only `rental_requests.status` and `notifications.read_at`
-- Item `daily_price` / `line_total` are overwritten from catalog prices (`quote_rental_line`), including the product less once the booking reaches `long_stay_min_days` (`long_stay_less × days × quantity`). An hourly booking’s line total is set by the same trigger from the hourly rate, then reduced by the equipment hourly discount once the booked hours reach `hourly_less_min_hours`. Clients do not send that discount.
+- Item `daily_price` / `line_total` are overwritten from catalog prices (`quote_rental_line`), including the product less once the booking reaches `long_stay_min_days` (`long_stay_less × days × quantity`). While an equipment daily sale is active, that daily amount is `sale_daily_price`; after `sale_ends_at` it is `daily_price` again. Clients cannot set the sale price. While a daily sale is on, the long-stay less is skipped when `sale_keep_long_stay_less` is false. An hourly booking’s line total is set by the same trigger from the hourly rate, or from `sale_hourly_price` while the hourly sale is active and before `sale_hourly_ends_at`. That total is then reduced by the equipment hourly discount once the booked hours reach `hourly_less_min_hours`, unless the hourly sale is on and `sale_keep_hourly_discount` is false. Clients do not send that discount.
 - Parent rental totals are synced from items; customers cannot keep a forged `total_amount`
 - Waiver accept requires the current published version and an open `draft`/`pending` rental
 - Customer status-history inserts are limited to `draft`, `pending`, and `cancelled`

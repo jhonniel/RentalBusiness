@@ -25,6 +25,8 @@ const props = defineProps<{
   hourlyLessHours?: number
   hourlyLessMinHours?: number
   dailyPrice?: number | null
+  originalDailyPrice?: number | null
+  originalHourlyPrice?: number | null
   initialStartsOn?: string
   initialEndsOn?: string
   initialPickupTime?: string
@@ -58,6 +60,10 @@ const activeRateLabel = computed(() => {
   }
   return typeof props.dailyPrice === 'number' ? `${formatMoney(props.dailyPrice)} per day` : ''
 })
+const showSaleRate = computed(() => hourly.value
+  ? typeof props.originalHourlyPrice === 'number' && typeof props.hourlyPrice === 'number'
+  : typeof props.originalDailyPrice === 'number' && typeof props.dailyPrice === 'number')
+const struckSalePrice = computed(() => hourly.value ? props.originalHourlyPrice : props.originalDailyPrice)
 const window = computed(() => hourly.value
   ? resolveHourlyRentalWindow({
       startsOn: startsOn.value,
@@ -208,7 +214,13 @@ async function goRent() {
           v-if="activeRateLabel"
           :key="billing"
           class="inline-block"
-        >{{ activeRateLabel }}</span>
+        >
+          <span
+            v-if="showSaleRate"
+            class="mr-1 font-normal text-stone-400 line-through"
+          >{{ formatMoney(struckSalePrice as number) }}</span>
+          {{ activeRateLabel }}
+        </span>
       </Transition>
     </p>
 

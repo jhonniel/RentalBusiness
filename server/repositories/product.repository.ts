@@ -1,11 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { ProductStatus } from '../../utils/constants'
+import type { ProductRow } from '../../utils/catalog'
 import { AppError, ERROR_CODES } from '../utils/errors'
 
+type ProductQueryRow = ProductRow & { id: number }
 type Client = SupabaseClient<Database>
 
-const PRODUCT_SELECT = `
+export const PRODUCT_SALE_SETUP_MESSAGE = 'Paste the equipment sale SQL (20261210140000_product_sale_price.sql) in Supabase to set a sale price.'
+
+const PRODUCT_SELECT_BASE = `
   id,
   uuid,
   slug,
@@ -54,6 +58,155 @@ const PRODUCT_SELECT = `
   )
 `
 
+const PRODUCT_SELECT_SALE = `
+  id,
+  uuid,
+  slug,
+  sku,
+  name,
+  description,
+  short_description,
+  daily_price,
+  weekly_price,
+  monthly_price,
+  hourly_enabled,
+  hourly_price,
+  long_stay_less,
+  long_stay_min_days,
+  deposit_amount,
+  late_fee,
+  hourly_late_fee,
+  hourly_discount,
+  hourly_less,
+  hourly_less_hours,
+  hourly_less_min_hours,
+  commission_per_day,
+  replacement_value,
+  hidden_price_fields,
+  quantity,
+  reserved_quantity,
+  rented_quantity,
+  damaged_quantity,
+  maintenance_quantity,
+  lost_quantity,
+  available_quantity,
+  status,
+  condition,
+  specifications,
+  included_accessories,
+  rental_rules,
+  model_path,
+  is_featured,
+  sale_daily_price,
+  sale_ends_at,
+  product_categories (
+    uuid,
+    slug,
+    name,
+    description,
+    sort_order,
+    is_active
+  )
+`
+
+const PRODUCT_SELECT_FLAGS = PRODUCT_SELECT_SALE.replace(
+  'sale_ends_at,',
+  `sale_ends_at,
+  sale_keep_long_stay_less,
+  sale_keep_hourly_discount,`,
+)
+
+const PRODUCT_SELECT = PRODUCT_SELECT_FLAGS.replace(
+  'sale_keep_hourly_discount,',
+  `sale_keep_hourly_discount,
+  sale_hourly_price,
+  sale_hourly_ends_at,`,
+)
+
+function isMissingColumn(error: { code?: string, message?: string } | null, pattern: RegExp) {
+  if (!error) {
+    return false
+  }
+  const text = error.message ?? ''
+  return pattern.test(text)
+    && (error.code === '42703' || error.code === 'PGRST204' || /column|schema cache/i.test(text))
+}
+
+function isMissingSaleColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_daily_price|sale_ends_at/)
+}
+
+function isMissingSaleFlagColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_keep_long_stay_less|sale_keep_hourly_discount/)
+}
+
+function isMissingHourlySaleColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_hourly_price|sale_hourly_ends_at/)
+}
+
+function saleIsSet(values: { sale_daily_price?: number | null, sale_ends_at?: string | null }) {
+  return values.sale_daily_price != null || values.sale_ends_at != null
+}
+
+function hourlySaleIsSet(values: { sale_hourly_price?: number | null, sale_hourly_ends_at?: string | null }) {
+  return values.sale_hourly_price != null || values.sale_hourly_ends_at != null
+}
+
+function withoutHourlySaleColumns<T extends {
+  sale_hourly_price?: number | null
+  sale_hourly_ends_at?: string | null
+}>(values: T) {
+  const {
+    sale_hourly_price: _hourlySale,
+    sale_hourly_ends_at: _hourlyEnds,
+    ...rest
+  } = values
+  return rest
+}
+
+function withoutSaleFlagColumns<T extends {
+  sale_keep_long_stay_less?: boolean
+  sale_keep_hourly_discount?: boolean
+}>(values: T) {
+  const {
+    sale_keep_long_stay_less: _keepLess,
+    sale_keep_hourly_discount: _keepHourly,
+    ...rest
+  } = values
+  return rest
+}
+
+function withoutSaleColumns<T extends {
+  sale_daily_price?: number | null
+  sale_ends_at?: string | null
+  sale_keep_long_stay_less?: boolean
+  sale_keep_hourly_discount?: boolean
+  sale_hourly_price?: number | null
+  sale_hourly_ends_at?: string | null
+}>(values: T) {
+  const {
+    sale_daily_price: _salePrice,
+    sale_ends_at: _saleEnds,
+    sale_keep_long_stay_less: _keepLess,
+    sale_keep_hourly_discount: _keepHourly,
+    sale_hourly_price: _hourlySale,
+    sale_hourly_ends_at: _hourlyEnds,
+    ...rest
+  } = values
+  return rest
+}
+
+function saleFlagsNeedColumns(values: {
+  sale_keep_long_stay_less?: boolean
+  sale_keep_hourly_discount?: boolean
+}) {
+  return values.sale_keep_long_stay_less === false || values.sale_keep_hourly_discount === false
+}
+
+export const PRODUCT_SALE_DISCOUNT_SETUP_MESSAGE = 'Paste the equipment sale discount SQL (20261210150000_product_sale_discount_options.sql) in Supabase to choose whether Less per day and the hourly discount still apply during a sale.'
+
+export const PRODUCT_HOURLY_SALE_SETUP_MESSAGE = 'Paste the equipment hourly sale SQL (20261210160000_product_sale_hourly_price.sql) in Supabase to set an hourly sale price.'
+
 export async function listProducts(client: Client, filters: {
   search?: string
   status?: ProductStatus
@@ -64,45 +217,57 @@ export async function listProducts(client: Client, filters: {
   from: number
   to: number
 }) {
-  let query = client
-    .from('products')
-    .select(PRODUCT_SELECT, { count: 'exact' })
+  const run = (select: string) => {
+    let query = client
+      .from('products')
+      .select(select, { count: 'exact' })
 
-  if (filters.availableFirst) {
-    query = query.order('status', { ascending: true })
+    if (filters.availableFirst) {
+      query = query.order('status', { ascending: true })
+    }
+
+    query = query
+      .order('is_featured', { ascending: false })
+      .order('name')
+      .range(filters.from, filters.to)
+
+    if (filters.statuses?.length) {
+      query = query.in('status', filters.statuses)
+    }
+    else if (filters.status) {
+      query = query.eq('status', filters.status)
+    }
+
+    if (filters.featured) {
+      query = query.eq('is_featured', true)
+    }
+
+    if (filters.categoryId) {
+      query = query.eq('category_id', filters.categoryId)
+    }
+
+    if (filters.search) {
+      query = query.or(`name.ilike.%${filters.search}%,sku.ilike.%${filters.search}%,slug.ilike.%${filters.search}%`)
+    }
+
+    return query
   }
 
-  query = query
-    .order('is_featured', { ascending: false })
-    .order('name')
-    .range(filters.from, filters.to)
-
-  if (filters.statuses?.length) {
-    query = query.in('status', filters.statuses)
-  }
-  else if (filters.status) {
-    query = query.eq('status', filters.status)
-  }
-
-  if (filters.featured) {
-    query = query.eq('is_featured', true)
-  }
-
-  if (filters.categoryId) {
-    query = query.eq('category_id', filters.categoryId)
-  }
-
-  if (filters.search) {
-    query = query.or(`name.ilike.%${filters.search}%,sku.ilike.%${filters.search}%,slug.ilike.%${filters.search}%`)
-  }
-
-  const { data, error, count } = await query
+  const withHourly = await run(PRODUCT_SELECT)
+  const withFlags = isMissingHourlySaleColumn(withHourly.error) ? await run(PRODUCT_SELECT_FLAGS) : withHourly
+  const withSale = isMissingSaleFlagColumn(withFlags.error) ? await run(PRODUCT_SELECT_SALE) : withFlags
+  const result = isMissingSaleColumn(withSale.error)
+    || isMissingSaleFlagColumn(withSale.error)
+    || isMissingHourlySaleColumn(withSale.error)
+    ? await run(PRODUCT_SELECT_BASE)
+    : withSale
+  const { data, error, count } = result
 
   if (error) {
     throw new AppError('We could not load products.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return { rows: data ?? [], total: count ?? 0 }
+  return { rows: (data ?? []) as unknown as ProductQueryRow[], total: count ?? 0 }
 }
 
 /** Every public product slug for the sitemap. Pages through the catalog so it is not capped at one request. */
@@ -170,31 +335,79 @@ export async function listBookableProducts(client: Client) {
 }
 
 export async function findProductByUuid(client: Client, uuid: string) {
-  const { data, error } = await client
+  let { data, error } = await client
     .from('products')
     .select(PRODUCT_SELECT)
     .eq('uuid', uuid)
     .maybeSingle()
 
+  if (isMissingHourlySaleColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_FLAGS)
+      .eq('uuid', uuid)
+      .maybeSingle())
+  }
+
+  if (isMissingSaleFlagColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_SALE)
+      .eq('uuid', uuid)
+      .maybeSingle())
+  }
+
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_BASE)
+      .eq('uuid', uuid)
+      .maybeSingle())
+  }
+
   if (error) {
     throw new AppError('We could not load that product.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return data
+  return data as unknown as ProductQueryRow | null
 }
 
 export async function findProductBySlug(client: Client, slug: string) {
-  const { data, error } = await client
+  let { data, error } = await client
     .from('products')
     .select(PRODUCT_SELECT)
     .eq('slug', slug)
     .maybeSingle()
 
+  if (isMissingHourlySaleColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_FLAGS)
+      .eq('slug', slug)
+      .maybeSingle())
+  }
+
+  if (isMissingSaleFlagColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_SALE)
+      .eq('slug', slug)
+      .maybeSingle())
+  }
+
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_BASE)
+      .eq('slug', slug)
+      .maybeSingle())
+  }
+
   if (error) {
     throw new AppError('We could not load that product.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return data
+  return data as unknown as ProductQueryRow | null
 }
 
 export async function findProductIdByUuid(client: Client, uuid: string) {
@@ -240,17 +453,68 @@ export async function findCategoryIdByUuid(client: Client, uuid: string) {
 }
 
 export async function insertProduct(client: Client, values: Database['public']['Tables']['products']['Insert']) {
-  const { data, error } = await client
+  let writeValues: Database['public']['Tables']['products']['Insert'] = values
+  let { data, error } = await client
     .from('products')
-    .insert(values)
+    .insert(writeValues)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingHourlySaleColumn(error)) {
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutHourlySaleColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .insert(writeValues)
+      .select(PRODUCT_SELECT_FLAGS)
+      .single())
+  }
+
+  if (isMissingSaleFlagColumn(error)) {
+    if (saleFlagsNeedColumns(values)) {
+      throw new AppError(PRODUCT_SALE_DISCOUNT_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutSaleFlagColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .insert(writeValues)
+      .select(PRODUCT_SELECT_SALE)
+      .single())
+  }
+
+  if (isMissingHourlySaleColumn(error)) {
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutHourlySaleColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .insert(writeValues)
+      .select(PRODUCT_SELECT_SALE)
+      .single())
+  }
+
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+    if (saleIsSet(values)) {
+      throw new AppError(PRODUCT_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    ;({ data, error } = await client
+      .from('products')
+      .insert(withoutSaleColumns(values))
+      .select(PRODUCT_SELECT_BASE)
+      .single())
+  }
 
   if (error || !data) {
     throw new AppError('We could not save that product.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
-  return data
+  return data as unknown as ProductQueryRow
 }
 
 export async function updateProductByUuid(
@@ -258,18 +522,73 @@ export async function updateProductByUuid(
   uuid: string,
   values: Database['public']['Tables']['products']['Update'],
 ) {
-  const { data, error } = await client
+  let writeValues: Database['public']['Tables']['products']['Update'] = values
+  let { data, error } = await client
     .from('products')
-    .update(values)
+    .update(writeValues)
     .eq('uuid', uuid)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingHourlySaleColumn(error)) {
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutHourlySaleColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .update(writeValues)
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT_FLAGS)
+      .single())
+  }
+
+  if (isMissingSaleFlagColumn(error)) {
+    if (saleFlagsNeedColumns(values)) {
+      throw new AppError(PRODUCT_SALE_DISCOUNT_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutSaleFlagColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .update(writeValues)
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT_SALE)
+      .single())
+  }
+
+  if (isMissingHourlySaleColumn(error)) {
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutHourlySaleColumns(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .update(writeValues)
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT_SALE)
+      .single())
+  }
+
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+    if (saleIsSet(values)) {
+      throw new AppError(PRODUCT_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    if (hourlySaleIsSet(values)) {
+      throw new AppError(PRODUCT_HOURLY_SALE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    ;({ data, error } = await client
+      .from('products')
+      .update(withoutSaleColumns(values))
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT_BASE)
+      .single())
+  }
 
   if (error || !data) {
     throw new AppError('We could not update that product.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
-  return data
+  return data as unknown as ProductQueryRow
 }
 
 export async function listProductImages(client: Client, productId: number) {

@@ -1,6 +1,26 @@
 import { fromMinorUnits, toMinorUnits } from './currency'
 
 export const LONG_STAY_LESS_DAYS = 3
+export const WEEKLY_PRICE_DAYS = 7
+
+/**
+ * Weekly display price: seven days of the daily rate currently in effect.
+ * When a week reaches Apply from this many days, Less per day is taken off each of those days.
+ */
+export function weeklyPriceFromDaily(
+  dailyPrice: number,
+  longStayLess = 0,
+  longStayMinDays = LONG_STAY_LESS_DAYS,
+) {
+  const days = WEEKLY_PRICE_DAYS
+  const rentAmount = fromMinorUnits(toMinorUnits(Number(dailyPrice) * days))
+  const lessPerDay = Math.max(0, Number(longStayLess) || 0)
+  const minDays = Math.max(1, Math.trunc(Number(longStayMinDays) || LONG_STAY_LESS_DAYS))
+  const lessAmount = lessPerDay > 0 && days >= minDays
+    ? fromMinorUnits(toMinorUnits(lessPerDay * days))
+    : 0
+  return fromMinorUnits(toMinorUnits(Math.max(0, rentAmount - lessAmount)))
+}
 
 export function inclusiveRentalDays(startsOn: string, endsOn: string): number {
   if (startsOn > endsOn) {

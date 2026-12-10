@@ -1,9 +1,9 @@
-import type { PublicReceipt, ReceiptSnapshot } from '~/types/receipt'
+import type { PublicReceipt, ReceiptSnapshot, ReceiptSnapshotItem } from '~/types/receipt'
 import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, FACEBOOK_URL, INSTAGRAM_URL, RECEIPT_RECEIVED_BY } from './constants'
 import { formatMoney } from './currency'
 import { formatBusinessDate, formatBusinessDateTime } from './datetime'
 import { escapeHtml } from './email'
-import { RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptKitItems } from './receipt'
+import { RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptBookingWindow, receiptItemSaleOriginal, receiptKitItems } from './receipt'
 
 function publicOrigin() {
   return String(process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
@@ -93,10 +93,22 @@ function bookingSocialFooter(siteUrl: string) {
     </p>`
 }
 
+function receiptRateHtml(item: ReceiptSnapshotItem, days: number, currency: string) {
+  const original = receiptItemSaleOriginal(item)
+  const struck = original == null
+    ? ''
+    : `<span style="text-decoration:line-through;color:#a8a29e;margin-right:4px;">${escapeHtml(formatMoney(original, currency))}</span>`
+  if (item.billingUnit === 'hour' && item.billedHours) {
+    return `${struck}${escapeHtml(`${formatMoney(item.hourlyPrice ?? 0, currency)} / hour × ${item.billedHours} hour${item.billedHours === 1 ? '' : 's'}`)}`
+  }
+  return `${struck}${escapeHtml(`${formatMoney(item.dailyPrice, currency)} / day × ${days} day${days === 1 ? '' : 's'}`)}`
+}
+
 export function receiptIssuedEmail(snapshot: ReceiptSnapshot, receiptUrl: string, siteUrl?: string) {
+  const issuedDays = receiptBookingWindow({ snapshot: snapshot.rental }).days
   const kitRows = receiptKitItems(snapshot).map(item => `
     <tr>
-      <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(item.name)} × ${item.quantity}</td>
+      <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;">${escapeHtml(item.name)} × ${item.quantity}${item.lineTotal > 0 ? `<div style="color:#57534e;font-size:13px;">${receiptRateHtml(item, issuedDays, snapshot.currency)}</div>` : ''}</td>
       <td style="padding:8px 0;border-bottom:1px solid #f5f5f4;text-align:right;">${escapeHtml(formatMoney(item.lineTotal, snapshot.currency))}</td>
     </tr>
   `).join('')
@@ -184,13 +196,11 @@ export function receiptCopyEmail(receipt: Pick<PublicReceipt, 'receiptNumber' | 
     ? [
         ...kitItems.map((item) => {
           const detail = item.lineTotal > 0
-            ? (item.billingUnit === 'hour' && item.billedHours
-                ? `${formatMoney(item.hourlyPrice, snapshot.currency)} / hour × ${item.billedHours} hour${item.billedHours === 1 ? '' : 's'}`
-                : `${formatMoney(item.dailyPrice, snapshot.currency)} / day × ${days} day${days === 1 ? '' : 's'}`)
+            ? receiptRateHtml(item, days, snapshot.currency)
             : ''
           return slipLine(
             `<div style="font-weight:600;">${escapeHtml(item.name)}</div><div style="color:#57534e;">Qty ${item.quantity}</div>`,
-            escapeHtml(detail),
+            detail,
           )
         }),
         ...extensionLines.map(line => slipLine(

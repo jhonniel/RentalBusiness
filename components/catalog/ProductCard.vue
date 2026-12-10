@@ -36,6 +36,12 @@ function useFallback() {
         >
           Available soon
         </span>
+        <span
+          v-if="product.onSale || product.onHourlySale"
+          class="absolute right-4 top-4 rounded-full bg-[#9b2c2c] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
+        >
+          Sale
+        </span>
         <img
           :src="src"
           :alt="product.name"
@@ -70,6 +76,14 @@ function useFallback() {
           v-if="cardRate"
           class="mt-auto pt-4 text-sm font-semibold text-[#12201a]"
         >
+          <span
+            v-if="product.onSale && product.originalDailyPrice != null && cardRate.suffix === '/ day'"
+            class="mr-1 font-normal text-[#8a9690] line-through"
+          >{{ formatMoney(product.originalDailyPrice) }}</span>
+          <span
+            v-else-if="product.originalWeeklyPrice != null && cardRate.suffix === '/ week'"
+            class="mr-1 font-normal text-[#8a9690] line-through"
+          >{{ formatMoney(product.originalWeeklyPrice) }}</span>
           {{ formatMoney(cardRate.amount) }}
           <span class="font-normal text-[#5b6b64]">{{ cardRate.suffix }}</span>
         </p>

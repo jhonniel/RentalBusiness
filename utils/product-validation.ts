@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { DEFAULT_PICKUP_TIME, MAX_RENTAL_HOURS, MIN_RENTAL_HOURS, isPastBusinessDateTime, isPickupTime } from './rental-window'
 import { EQUIPMENT_STATUSES, PRICE_FIELD_KEYS, PRODUCT_STATUSES } from './constants'
 import { calendarDateInZone, isPastBusinessDate } from './datetime'
+import { parseSaleEndsAt } from './product-sale'
 
 const money = z.coerce.number().finite().min(0, 'Amount cannot be negative.')
 const optionalMoney = z.preprocess(
@@ -31,6 +32,18 @@ export const productInputSchema = z.object({
   description: z.string().trim().max(8000).default(''),
   shortDescription: z.string().trim().max(280).default(''),
   dailyPrice: money,
+  saleDailyPrice: optionalMoney.default(null),
+  saleEndsAt: z.preprocess(
+    value => value === '' || value === null || value === undefined ? null : value,
+    z.string().trim().max(40).nullable(),
+  ).default(null),
+  saleKeepLongStayLess: z.boolean().default(true),
+  saleKeepHourlyDiscount: z.boolean().default(true),
+  saleHourlyPrice: optionalMoney.default(null),
+  saleHourlyEndsAt: z.preprocess(
+    value => value === '' || value === null || value === undefined ? null : value,
+    z.string().trim().max(40).nullable(),
+  ).default(null),
   weeklyPrice: optionalMoney,
   hourlyEnabled: z.boolean().default(false),
   hourlyPrice: optionalMoney,
@@ -80,7 +93,40 @@ export const productInputSchema = z.object({
 }).refine(data => data.hourlyDiscount !== 'hours' || data.hourlyLessHours >= 1, {
   message: 'Enter how many hours to take off.',
   path: ['hourlyLessHours'],
-})
+}).refine(data => data.saleDailyPrice === null || Boolean(data.saleEndsAt), {
+  message: 'Choose when the sale ends.',
+  path: ['saleEndsAt'],
+}).refine(data => data.saleDailyPrice !== null || data.saleEndsAt === null, {
+  message: 'Enter a sale price lower than the daily price.',
+  path: ['saleDailyPrice'],
+}).refine(data => data.saleDailyPrice === null || data.saleDailyPrice < data.dailyPrice, {
+  message: 'Sale price must be lower than the daily price.',
+  path: ['saleDailyPrice'],
+}).refine(data => data.saleEndsAt === null || parseSaleEndsAt(data.saleEndsAt) !== null, {
+  message: 'Choose a valid sale end date and time.',
+  path: ['saleEndsAt'],
+}).refine(data => data.saleHourlyPrice === null || Boolean(data.saleHourlyEndsAt), {
+  message: 'Choose when the hourly sale ends.',
+  path: ['saleHourlyEndsAt'],
+}).refine(data => data.saleHourlyPrice !== null || data.saleHourlyEndsAt === null, {
+  message: 'Enter an hourly sale price lower than the hourly rate.',
+  path: ['saleHourlyPrice'],
+}).refine(data => data.saleHourlyPrice === null || data.hourlyEnabled, {
+  message: 'Turn on hourly rental before setting an hourly sale price.',
+  path: ['saleHourlyPrice'],
+}).refine(data => data.saleHourlyPrice === null || (typeof data.hourlyPrice === 'number' && data.saleHourlyPrice < data.hourlyPrice), {
+  message: 'Hourly sale price must be lower than the hourly rate.',
+  path: ['saleHourlyPrice'],
+}).refine(data => data.saleHourlyEndsAt === null || parseSaleEndsAt(data.saleHourlyEndsAt) !== null, {
+  message: 'Choose a valid hourly sale end date and time.',
+  path: ['saleHourlyEndsAt'],
+}).transform(data => ({
+  ...data,
+  saleDailyPrice: data.saleDailyPrice,
+  saleEndsAt: data.saleDailyPrice === null ? null : parseSaleEndsAt(data.saleEndsAt),
+  saleHourlyPrice: data.saleHourlyPrice,
+  saleHourlyEndsAt: data.saleHourlyPrice === null ? null : parseSaleEndsAt(data.saleHourlyEndsAt),
+}))
 
 export const productListQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),

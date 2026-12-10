@@ -1,5 +1,6 @@
 import type { PublicReceipt, ReceiptPurpose, ReceiptSnapshot, ReceiptSnapshotAddonItem, ReceiptSnapshotItem, ReceiptStatementLine } from '~/types/receipt'
 import type { Json } from '~/types/database.types'
+import { toMinorUnits } from './currency'
 import { paymentKind } from './payment'
 import { rentalPeriodDays } from './rental-window'
 
@@ -164,6 +165,100 @@ export function receiptBookingBaseRent(input: {
     .filter(extension => !extension.cancelledAt)
     .reduce((sum, extension) => sum + Math.max(0, extension.addedAmount), 0)
   return Math.max(0, Math.round((lines - extensionTotal) * 100) / 100)
+}
+
+function sameReceiptMoney(left: number, right: number) {
+  return Number.isFinite(left) && Number.isFinite(right) && toMinorUnits(left) === toMinorUnits(right)
+}
+
+/** Regular price to cross out when the charged rate is the stored sale price. */
+export function receiptSaleOriginalPrice(
+  charged: number,
+  regular: number | null | undefined,
+  sale: number | null | undefined,
+): number | null {
+  if (regular == null || sale == null) {
+    return null
+  }
+  const chargedAmount = Number(charged)
+  const regularAmount = Number(regular)
+  const saleAmount = Number(sale)
+  if (![chargedAmount, regularAmount, saleAmount].every(Number.isFinite)) {
+    return null
+  }
+  if (sameReceiptMoney(chargedAmount, saleAmount) && toMinorUnits(saleAmount) < toMinorUnits(regularAmount)) {
+    return regularAmount
+  }
+  return null
+}
+
+export interface ReceiptSalePriceSource {
+  sku: string
+  quantity: number
+  dailyPrice: number
+  hourlyPrice?: number | null
+  billingUnit?: 'day' | 'hour'
+  regularDailyPrice: number
+  saleDailyPrice?: number | null
+  regularHourlyPrice?: number | null
+  saleHourlyPrice?: number | null
+}
+
+/** Keep a stored original price. Otherwise mark a booked sale rate from the current sale price. */
+export function withReceiptSaleOriginals(
+  items: ReceiptSnapshotItem[],
+  sources: ReceiptSalePriceSource[],
+): ReceiptSnapshotItem[] {
+  const used = new Set<number>()
+  return items.map((item) => {
+    if (item.sku === LEGACY_ADDON_SKU) {
+      return item
+    }
+    const hourly = item.billingUnit === 'hour'
+    if (hourly ? item.originalHourlyPrice != null : item.originalDailyPrice != null) {
+      return item
+    }
+    const index = sources.findIndex((source, sourceIndex) => {
+      if (used.has(sourceIndex) || source.sku !== item.sku || source.quantity !== item.quantity) {
+        return false
+      }
+      if (hourly) {
+        return source.billingUnit === 'hour'
+          && sameReceiptMoney(Number(source.hourlyPrice ?? 0), Number(item.hourlyPrice ?? 0))
+      }
+      return source.billingUnit !== 'hour' && sameReceiptMoney(source.dailyPrice, item.dailyPrice)
+    })
+    if (index < 0) {
+      return item
+    }
+    used.add(index)
+    const source = sources[index]!
+    if (hourly) {
+      const original = receiptSaleOriginalPrice(
+        Number(item.hourlyPrice ?? 0),
+        source.regularHourlyPrice,
+        source.saleHourlyPrice,
+      )
+      return original == null ? item : { ...item, originalHourlyPrice: original }
+    }
+    const original = receiptSaleOriginalPrice(item.dailyPrice, source.regularDailyPrice, source.saleDailyPrice)
+    return original == null ? item : { ...item, originalDailyPrice: original }
+  })
+}
+
+/** Crossed-out regular price for a sale line, or null when the line was not a sale. */
+export function receiptItemSaleOriginal(item: ReceiptSnapshotItem): number | null {
+  if (item.billingUnit === 'hour') {
+    const original = item.originalHourlyPrice
+    const charged = Number(item.hourlyPrice ?? 0)
+    return original != null && Number.isFinite(Number(original)) && Number(original) > charged
+      ? Number(original)
+      : null
+  }
+  const original = item.originalDailyPrice
+  return original != null && Number.isFinite(Number(original)) && Number(original) > Number(item.dailyPrice)
+    ? Number(original)
+    : null
 }
 
 export function receiptDiscounts(rental: {

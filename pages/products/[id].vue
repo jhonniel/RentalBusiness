@@ -154,6 +154,18 @@ const shownPrices = computed(() => {
                 {{ row.label }}
               </dt>
               <dd class="text-right text-stone-900 tabular-nums">
+                <span
+                  v-if="row.key === 'daily' && product.onSale && product.originalDailyPrice != null"
+                  class="mr-2 font-normal text-stone-400 line-through"
+                >{{ formatMoney(product.originalDailyPrice) }}</span>
+                <span
+                  v-if="row.key === 'weekly' && product.originalWeeklyPrice != null"
+                  class="mr-2 font-normal text-stone-400 line-through"
+                >{{ formatMoney(product.originalWeeklyPrice) }}</span>
+                <span
+                  v-if="row.key === 'hourly' && product.onHourlySale && product.originalHourlyPrice != null"
+                  class="mr-2 font-normal text-stone-400 line-through"
+                >{{ formatMoney(product.originalHourlyPrice) }}</span>
                 {{ formatMoney(row.amount) }}
               </dd>
             </div>
@@ -181,6 +193,8 @@ const shownPrices = computed(() => {
             :hourly-less-hours="product.hourlyLessHours"
             :hourly-less-min-hours="product.hourlyLessMinHours"
             :daily-price="product.dailyPrice"
+            :original-daily-price="product.onSale ? product.originalDailyPrice : null"
+            :original-hourly-price="product.onHourlySale ? product.originalHourlyPrice : null"
             :initial-starts-on="typeof route.query.startsOn === 'string' ? route.query.startsOn : undefined"
             :initial-ends-on="typeof route.query.endsOn === 'string' ? route.query.endsOn : undefined"
             :initial-pickup-time="typeof route.query.pickupTime === 'string' ? route.query.pickupTime : undefined"

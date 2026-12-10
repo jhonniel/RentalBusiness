@@ -26,7 +26,18 @@ export interface PublicProduct {
   shortDescription: string
   category: PublicCategory
   dailyPrice: number
+  saleDailyPrice: number | null
+  saleEndsAt: string | null
+  saleActive: boolean
+  effectiveDailyPrice: number
+  saleKeepLongStayLess: boolean
+  saleKeepHourlyDiscount: boolean
+  saleHourlyPrice: number | null
+  saleHourlyEndsAt: string | null
+  hourlySaleActive: boolean
+  effectiveHourlyPrice: number | null
   weeklyPrice: number | null
+  effectiveWeeklyPrice: number
   monthlyPrice: number | null
   hourlyEnabled: boolean
   hourlyPrice: number | null
@@ -106,10 +117,17 @@ export interface CatalogProduct {
   shortDescription: string
   category: PublicCategory
   dailyPrice: number | null
+  originalDailyPrice?: number | null
+  onSale?: boolean
+  saleEndsAt?: string | null
   weeklyPrice: number | null
+  originalWeeklyPrice?: number | null
   monthlyPrice: number | null
   hourlyEnabled: boolean
   hourlyPrice: number | null
+  originalHourlyPrice?: number | null
+  onHourlySale?: boolean
+  saleHourlyEndsAt?: string | null
   hourlyLateFee: number | null
   hourlyDiscount: 'none' | 'per_hour' | 'hours'
   hourlyLess: number

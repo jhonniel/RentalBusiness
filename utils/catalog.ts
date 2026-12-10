@@ -7,6 +7,8 @@ import type {
 } from '~/types/catalog'
 import type { EquipmentStatus, ProductStatus } from './constants'
 import { isPriceFieldHidden, parseHiddenPriceFields } from './price-visibility'
+import { weeklyPriceFromDaily } from './pricing'
+import { effectiveProductDailyPrice, effectiveProductHourlyPrice, productHourlySaleActive, productSaleActive } from './product-sale'
 import { STORAGE_BUCKETS, publicStorageUrl } from './storage'
 
 interface CategoryRow {
@@ -18,7 +20,7 @@ interface CategoryRow {
   is_active: boolean
 }
 
-interface ProductRow {
+export interface ProductRow {
   id?: number
   uuid: string
   slug: string
@@ -27,6 +29,12 @@ interface ProductRow {
   description: string
   short_description: string
   daily_price: number
+  sale_daily_price?: number | string | null
+  sale_ends_at?: string | null
+  sale_keep_long_stay_less?: boolean | null
+  sale_keep_hourly_discount?: boolean | null
+  sale_hourly_price?: number | string | null
+  sale_hourly_ends_at?: string | null
   weekly_price: number | null
   monthly_price: number | null
   hourly_enabled?: boolean | null
@@ -136,7 +144,23 @@ function asStringList(value: unknown): string[] {
   return Array.isArray(value) ? value.filter(item => typeof item === 'string') : []
 }
 
+function saleDailyPriceOf(row: ProductRow) {
+  return row.sale_daily_price === null || row.sale_daily_price === undefined
+    ? null
+    : Number(row.sale_daily_price)
+}
+
 export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl: string): PublicProduct {
+  const dailyPrice = Number(row.daily_price)
+  const saleDailyPrice = saleDailyPriceOf(row)
+  const saleEndsAt = row.sale_ends_at ?? null
+  const saleActive = productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt)
+  const hourlyPrice = row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price)
+  const saleHourlyPrice = row.sale_hourly_price === null || row.sale_hourly_price === undefined
+    ? null
+    : Number(row.sale_hourly_price)
+  const saleHourlyEndsAt = row.sale_hourly_ends_at ?? null
+  const hourlySaleActive = Boolean(row.hourly_enabled) && productHourlySaleActive(hourlyPrice, saleHourlyPrice, saleHourlyEndsAt)
   return {
     uuid: row.uuid,
     slug: row.slug,
@@ -145,11 +169,30 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     description: row.description,
     shortDescription: row.short_description,
     category: toPublicCategory(asCategory(row.product_categories)),
-    dailyPrice: Number(row.daily_price),
-    weeklyPrice: row.weekly_price === null ? null : Number(row.weekly_price),
+    dailyPrice,
+    saleDailyPrice,
+    saleEndsAt,
+    saleActive,
+    effectiveDailyPrice: effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt),
+    saleKeepLongStayLess: row.sale_keep_long_stay_less !== false,
+    saleKeepHourlyDiscount: row.sale_keep_hourly_discount !== false,
+    saleHourlyPrice,
+    saleHourlyEndsAt,
+    hourlySaleActive,
+    effectiveHourlyPrice: effectiveProductHourlyPrice(hourlyPrice, saleHourlyPrice, saleHourlyEndsAt),
+    weeklyPrice: weeklyPriceFromDaily(
+      dailyPrice,
+      Number(row.long_stay_less ?? 0),
+      Math.max(1, Number(row.long_stay_min_days ?? 3) || 3),
+    ),
+    effectiveWeeklyPrice: weeklyPriceFromDaily(
+      effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt),
+      saleActive && row.sale_keep_long_stay_less === false ? 0 : Number(row.long_stay_less ?? 0),
+      Math.max(1, Number(row.long_stay_min_days ?? 3) || 3),
+    ),
     monthlyPrice: row.monthly_price === null ? null : Number(row.monthly_price),
     hourlyEnabled: Boolean(row.hourly_enabled),
-    hourlyPrice: row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price),
+    hourlyPrice,
     hourlyLateFee: Number(row.hourly_late_fee ?? 0),
     hourlyDiscount: row.hourly_discount === 'per_hour' || row.hourly_discount === 'hours' ? row.hourly_discount : 'none',
     hourlyLess: Number(row.hourly_less ?? 0),
@@ -183,6 +226,8 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
 export function toCatalogProduct(row: ProductRow, images: ImageRow[], supabaseUrl: string): CatalogProduct {
   const product = toPublicProduct(row, images, supabaseUrl)
   const hidden = product.hiddenPriceFields
+  const dailyHidden = isPriceFieldHidden(hidden, 'daily')
+  const onSale = product.saleActive && !dailyHidden
   return {
     uuid: product.uuid,
     slug: product.slug,
@@ -191,17 +236,26 @@ export function toCatalogProduct(row: ProductRow, images: ImageRow[], supabaseUr
     description: product.description,
     shortDescription: product.shortDescription,
     category: product.category,
-    dailyPrice: isPriceFieldHidden(hidden, 'daily') ? null : product.dailyPrice,
-    weeklyPrice: isPriceFieldHidden(hidden, 'weekly') ? null : product.weeklyPrice,
+    dailyPrice: dailyHidden ? null : product.effectiveDailyPrice,
+    originalDailyPrice: onSale ? product.dailyPrice : null,
+    onSale,
+    saleEndsAt: onSale ? product.saleEndsAt : null,
+    weeklyPrice: isPriceFieldHidden(hidden, 'weekly') ? null : product.effectiveWeeklyPrice,
+    originalWeeklyPrice: isPriceFieldHidden(hidden, 'weekly') || !product.saleActive ? null : product.weeklyPrice,
     monthlyPrice: isPriceFieldHidden(hidden, 'monthly') ? null : product.monthlyPrice,
     hourlyEnabled: product.hourlyEnabled,
-    hourlyPrice: product.hourlyEnabled ? product.hourlyPrice : null,
+    hourlyPrice: product.hourlyEnabled ? product.effectiveHourlyPrice : null,
+    originalHourlyPrice: product.hourlyEnabled && product.hourlySaleActive ? product.hourlyPrice : null,
+    onHourlySale: product.hourlyEnabled && product.hourlySaleActive,
+    saleHourlyEndsAt: product.hourlyEnabled && product.hourlySaleActive ? product.saleHourlyEndsAt : null,
     hourlyLateFee: product.hourlyEnabled && !isPriceFieldHidden(hidden, 'lateFee') ? product.hourlyLateFee : null,
-    hourlyDiscount: product.hourlyEnabled ? product.hourlyDiscount : 'none',
+    hourlyDiscount: product.hourlyEnabled
+      ? (product.hourlySaleActive && !product.saleKeepHourlyDiscount ? 'none' : product.hourlyDiscount)
+      : 'none',
     hourlyLess: product.hourlyLess,
     hourlyLessHours: product.hourlyLessHours,
     hourlyLessMinHours: product.hourlyLessMinHours,
-    longStayLess: product.longStayLess,
+    longStayLess: product.saleActive && !product.saleKeepLongStayLess ? 0 : product.longStayLess,
     longStayMinDays: product.longStayMinDays,
     depositAmount: isPriceFieldHidden(hidden, 'deposit') ? null : product.depositAmount,
     lateFee: isPriceFieldHidden(hidden, 'lateFee') ? null : product.lateFee,

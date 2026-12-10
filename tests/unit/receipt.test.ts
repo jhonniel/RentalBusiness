@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emailPayloadHash } from '../../server/utils/email-hash'
 import { escapeHtml } from '../../utils/email'
 import { feedbackRequestEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalReceivedCustomerEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
-import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptKitDays, receiptKitItems, snapshotHasInternalId, toPublicReceipt } from '../../utils/receipt'
+import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptItemSaleOriginal, receiptKitDays, receiptKitItems, receiptSaleOriginalPrice, snapshotHasInternalId, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { receiptEmailSchema, receiptIdentifierSchema, rentalReminderSchema } from '../../utils/receipt-validation'
 
 const snapshot = {
@@ -124,6 +124,81 @@ describe('receipt statement', () => {
       voucher: { code: 'JRY-SAVE100' },
       items: [{ dailyPrice: 1000, quantity: 1, lineTotal: 2000 }],
     }, 2)).toEqual({ longStay: 0, voucher: 100, voucherCode: 'JRY-SAVE100' })
+  })
+
+  it('crosses out the regular price when the booked rate is the sale price', () => {
+    expect(receiptSaleOriginalPrice(599, 1000, 599)).toBe(1000)
+    expect(receiptSaleOriginalPrice(1000, 1000, 599)).toBeNull()
+    expect(receiptSaleOriginalPrice(599, 1000, null)).toBeNull()
+    expect(receiptSaleOriginalPrice(55, 80, 55)).toBe(80)
+
+    const daily = withReceiptSaleOriginals([
+      { name: 'Starlink Mini', sku: 'STL-MINI', quantity: 1, dailyPrice: 599, lineTotal: 1797 },
+      { name: 'DJI OSMO 360', sku: 'CAM-OSMO', quantity: 1, dailyPrice: 500, lineTotal: 500 },
+    ], [
+      {
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 599,
+        billingUnit: 'day',
+        regularDailyPrice: 1000,
+        saleDailyPrice: 599,
+      },
+      {
+        sku: 'CAM-OSMO',
+        quantity: 1,
+        dailyPrice: 500,
+        billingUnit: 'day',
+        regularDailyPrice: 500,
+        saleDailyPrice: null,
+      },
+    ])
+    expect(daily[0]?.originalDailyPrice).toBe(1000)
+    expect(receiptItemSaleOriginal(daily[0]!)).toBe(1000)
+    expect(daily[1]?.originalDailyPrice).toBeUndefined()
+    expect(receiptItemSaleOriginal(daily[1]!)).toBeNull()
+
+    const kept = withReceiptSaleOriginals([
+      { name: 'Starlink Mini', sku: 'STL-MINI', quantity: 1, dailyPrice: 599, lineTotal: 599, originalDailyPrice: 1000 },
+    ], [
+      {
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 599,
+        billingUnit: 'day',
+        regularDailyPrice: 1200,
+        saleDailyPrice: 599,
+      },
+    ])
+    expect(kept[0]?.originalDailyPrice).toBe(1000)
+
+    const hourly = withReceiptSaleOriginals([
+      {
+        name: 'Starlink Mini',
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 1000,
+        lineTotal: 275,
+        billingUnit: 'hour',
+        billedHours: 5,
+        hourlyPrice: 55,
+      },
+    ], [
+      {
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 1000,
+        hourlyPrice: 55,
+        billingUnit: 'hour',
+        regularDailyPrice: 1000,
+        saleDailyPrice: 599,
+        regularHourlyPrice: 80,
+        saleHourlyPrice: 55,
+      },
+    ])
+    expect(hourly[0]?.originalHourlyPrice).toBe(80)
+    expect(receiptItemSaleOriginal(hourly[0]!)).toBe(80)
+    expect(hourly[0]?.originalDailyPrice).toBeUndefined()
   })
 
   it('counts kit days from the original window before extensions', () => {
@@ -309,6 +384,44 @@ describe('email templates', () => {
     expect(copy.html).toContain('Jhonniel Ygay')
     expect(copy.html).toContain('&lt;script&gt;')
     expect(copy.html).not.toContain('<script>alert(1)</script>')
+    expect(copy.html).not.toContain('line-through')
+
+    const saleCopy = receiptCopyEmail({
+      receiptNumber: 'RCP-20261210-00001',
+      issuedAt: '2026-12-10T00:00:00.000Z',
+      bookingPeriod: { startsOn: '2026-12-11', endsOn: '2026-12-14', days: 3 },
+      snapshot: {
+        ...snapshot,
+        receiptNumber: 'RCP-20261210-00001',
+        items: [{
+          name: 'Starlink Mini',
+          sku: 'STL-MINI',
+          quantity: 1,
+          dailyPrice: 599,
+          originalDailyPrice: 1000,
+          lineTotal: 1797,
+        }],
+      },
+    })
+    expect(saleCopy.html).toContain('line-through')
+    expect(saleCopy.html).toContain('1,000.00')
+    expect(saleCopy.html).toContain('599.00')
+    expect(saleCopy.html).toContain('/ day')
+
+    const saleIssued = receiptIssuedEmail({
+      ...snapshot,
+      items: [{
+        name: 'Starlink Mini',
+        sku: 'STL-MINI',
+        quantity: 1,
+        dailyPrice: 599,
+        originalDailyPrice: 1000,
+        lineTotal: 1797,
+      }],
+    }, 'http://localhost:3000/receipts/RCP-20261210-00001')
+    expect(saleIssued.html).toContain('line-through')
+    expect(saleIssued.html).toContain('1,000.00')
+    expect(saleIssued.html).toContain('599.00')
 
     const feedback = feedbackRequestEmail({
       customerName: '<script>alert(1)</script>',

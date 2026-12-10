@@ -36,7 +36,7 @@ const customerSearch = refDebounced(customerSearchInput, 300)
 const productSearchInput = ref('')
 const productSearch = refDebounced(productSearchInput, 300)
 const selectedCustomer = ref<CustomerOption | null>(null)
-const selectedProduct = ref<Pick<PublicProduct, 'uuid' | 'slug' | 'name' | 'dailyPrice' | 'hourlyEnabled' | 'hourlyPrice' | 'hourlyDiscount' | 'hourlyLess' | 'hourlyLessHours' | 'hourlyLessMinHours'> | null>(null)
+const selectedProduct = ref<(Pick<PublicProduct, 'uuid' | 'slug' | 'name' | 'dailyPrice' | 'hourlyEnabled' | 'hourlyPrice' | 'hourlyDiscount' | 'hourlyLess' | 'hourlyLessHours' | 'hourlyLessMinHours'> & { originalHourlyPrice?: number | null, originalDailyPrice?: number | null }) | null>(null)
 const billing = ref<'day' | 'hour'>('day')
 const form = reactive({
   startsOn: today,
@@ -160,9 +160,11 @@ function chooseProduct(product: PublicProduct) {
     uuid: product.uuid,
     slug: product.slug,
     name: product.name,
-    dailyPrice: product.dailyPrice,
+    dailyPrice: product.saleActive ? product.effectiveDailyPrice : product.dailyPrice,
+    originalDailyPrice: product.saleActive ? product.dailyPrice : null,
     hourlyEnabled: product.hourlyEnabled,
-    hourlyPrice: product.hourlyPrice,
+    hourlyPrice: product.hourlySaleActive && product.effectiveHourlyPrice !== null ? product.effectiveHourlyPrice : product.hourlyPrice,
+    originalHourlyPrice: product.hourlySaleActive ? product.hourlyPrice : null,
     hourlyDiscount: product.hourlyDiscount,
     hourlyLess: product.hourlyLess,
     hourlyLessHours: product.hourlyLessHours,
@@ -625,7 +627,23 @@ async function onSubmit() {
                 @click="chooseProduct(product)"
               >
                 <span class="min-w-0 flex-1 truncate font-medium text-stone-900">{{ product.name }}</span>
-                <span class="shrink-0 text-xs text-stone-500 tabular-nums">{{ formatMoney(product.dailyPrice) }}/day</span>
+                <span class="shrink-0 text-xs text-stone-500 tabular-nums">
+                  <span
+                    v-if="product.saleActive"
+                    class="mr-1 line-through"
+                  >{{ formatMoney(product.dailyPrice) }}</span>
+                  {{ formatMoney(product.saleActive ? product.effectiveDailyPrice : product.dailyPrice) }}/day
+                </span>
+                <span
+                  v-if="product.hourlyEnabled && product.hourlyPrice !== null"
+                  class="shrink-0 text-xs text-stone-500 tabular-nums"
+                >
+                  <span
+                    v-if="product.hourlySaleActive && product.effectiveHourlyPrice !== null"
+                    class="mr-1 line-through"
+                  >{{ formatMoney(product.hourlyPrice) }}</span>
+                  {{ formatMoney(product.hourlySaleActive && product.effectiveHourlyPrice !== null ? product.effectiveHourlyPrice : product.hourlyPrice) }}/hour
+                </span>
                 <span
                   v-if="product.hourlyEnabled"
                   class="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] font-medium text-stone-600"
@@ -668,7 +686,17 @@ async function onSubmit() {
                 v-if="activeRateLabel"
                 :key="billing"
                 class="inline-block tabular-nums"
-              >{{ activeRateLabel }}</span>
+              >
+                <span
+                  v-if="hourlyBooking && selectedProduct?.originalHourlyPrice != null"
+                  class="mr-1 font-normal text-stone-400 line-through"
+                >{{ formatMoney(selectedProduct.originalHourlyPrice) }}</span>
+                <span
+                  v-else-if="!hourlyBooking && selectedProduct?.originalDailyPrice != null"
+                  class="mr-1 font-normal text-stone-400 line-through"
+                >{{ formatMoney(selectedProduct.originalDailyPrice) }}</span>
+                {{ activeRateLabel }}
+              </span>
             </Transition>
           </p>
           <div class="relative">

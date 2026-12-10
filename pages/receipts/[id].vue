@@ -2,7 +2,7 @@
 import type { PublicReceipt } from '~/types/receipt'
 import { formatBusinessDate, formatBusinessDateTime } from '~/utils/datetime'
 import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, FACEBOOK_URL, RECEIPT_RECEIVED_BY, WEBSITE_URL } from '~/utils/constants'
-import { RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptKitItems } from '~/utils/receipt'
+import { RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, RECEIPT_PURPOSE_LABELS, receiptAddonItems, receiptItemSaleOriginal, receiptKitItems } from '~/utils/receipt'
 
 definePageMeta({
   layout: 'blank',
@@ -338,6 +338,10 @@ async function sendInvoice() {
               v-if="item.lineTotal > 0"
               class="text-right tabular-nums"
             >
+              <span
+                v-if="receiptItemSaleOriginal(item) != null"
+                class="mr-1 text-stone-400 line-through"
+              >{{ formatMoney(receiptItemSaleOriginal(item)!, snapshot.currency) }}</span>
               <template v-if="item.billingUnit === 'hour' && item.billedHours">
                 {{ formatMoney(item.hourlyPrice, snapshot.currency) }} / hour × {{ item.billedHours }} hour{{ item.billedHours === 1 ? '' : 's' }}
               </template>
