@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { commissionerBookingUrl, commissionerShareToken } from '~/utils/commissioner-referral'
 
@@ -138,8 +139,12 @@ function clientName(rental: PublicRental) {
           class="grid gap-3 px-4 py-4 hover:bg-stone-50 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
         >
           <div class="min-w-0">
-            <p class="font-medium text-stone-900">
-              {{ rental.items[0]?.product.name || rental.code }}
+            <p class="flex min-w-0 items-center gap-2 font-medium text-stone-900">
+              <span class="min-w-0 truncate">{{ rental.items[0]?.product.name || rental.code }}</span>
+              <RentalSaleBadge
+                v-if="rental.items.some(item => item.bookedOnSale)"
+                compact
+              />
             </p>
             <p class="mt-1 text-sm text-stone-500">
               {{ rental.code }} · {{ clientName(rental) }}

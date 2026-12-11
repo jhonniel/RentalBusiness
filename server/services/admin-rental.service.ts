@@ -432,6 +432,7 @@ export async function createAdminRental(
       billing_unit: quote.billingUnit,
       billed_hours: quote.billingUnit === 'hour' ? quote.hours : null,
       hourly_price: quote.billingUnit === 'hour' ? quote.hourlyPrice : null,
+      booked_on_sale: quote.bookedOnSale,
     })
 
     const { persistRentalAddonLines } = await import('./addon.service')
@@ -1761,6 +1762,7 @@ export async function continueAdminRental(
     billingUnit: quote.billingUnit,
     billedHours: quote.hours,
     hourlyPrice: quote.hourlyPrice,
+    bookedOnSale: quote.bookedOnSale,
   })
 
   const { replaceRentalAddonLines } = await import('./addon.service')

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicPaymentMethod } from '~/types/payment'
 import type { PublicRental } from '~/types/rental'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { FACEBOOK_MESSENGER_URL } from '~/utils/constants'
 import { canCustomerPayRental } from '~/utils/rental'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
@@ -484,7 +485,10 @@ async function copyValue(value: string, label: string) {
               :key="item.uuid"
               class="mt-2 truncate text-sm text-[#3b4a44]"
             >
-              {{ item.product.name }} · Qty {{ item.quantity }}
+              <span class="inline-flex items-center gap-2">
+                {{ item.product.name }} · Qty {{ item.quantity }}
+                <RentalSaleBadge v-if="item.bookedOnSale" />
+              </span>
             </p>
           </div>
           <div class="space-y-4 p-5">

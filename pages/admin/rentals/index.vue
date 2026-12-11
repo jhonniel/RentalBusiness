@@ -2,6 +2,7 @@
 import type { PublicRental, RentalListResponse } from '~/types/rental'
 import type { AdminRentalFeedback, SentFeedbackLink } from '~/types/feedback'
 import type { AdminAnalytics } from '~/types/analytics'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { ADMIN_RENTAL_GROUPS, RENTAL_STATUSES } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
@@ -354,7 +355,7 @@ async function removeRental(uuid: string) {
           >
             <div class="min-w-0 space-y-2">
               <div class="flex items-start justify-between gap-3">
-                <p class="flex min-w-0 items-center gap-2 text-base font-semibold text-stone-900 lg:text-sm lg:font-medium">
+                <p class="flex min-w-0 items-center gap-1.5 text-base font-semibold text-stone-900 lg:text-sm lg:font-medium">
                   <span
                     v-if="isAdminRentalLate(rental)"
                     class="relative mt-0.5 inline-flex size-2.5 shrink-0"
@@ -365,6 +366,11 @@ async function removeRental(uuid: string) {
                     <span class="relative inline-flex size-2.5 rounded-full bg-red-500" />
                   </span>
                   <span class="min-w-0 truncate">{{ rental.items[0]?.product.name || rental.code }}</span>
+                  <RentalSaleBadge
+                    v-if="rental.items.some(item => item.bookedOnSale)"
+                    class="shrink-0"
+                    compact
+                  />
                 </p>
                 <span class="flex shrink-0 flex-wrap justify-end gap-1.5 lg:hidden">
                   <StatusBadge

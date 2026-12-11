@@ -3,6 +3,7 @@ import type { CatalogProduct } from '~/types/catalog'
 import type { PublicAddonOffer } from '~/types/addon'
 import type { PublicRental, PublicRentalHistoryEntry, RentalPaymentChange, RentalQuote } from '~/types/rental'
 import type { AdminSystemUser } from '~/types/notification'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { fieldErrors } from '~/utils/auth-validation'
 import { calendarDateInZone, formatBusinessDateTime } from '~/utils/datetime'
 import { continueAdminRentalSchema } from '~/utils/rental-validation'
@@ -376,8 +377,9 @@ async function onSubmit() {
           <h3 class="text-sm font-medium text-stone-900">
             Equipment
           </h3>
-          <p class="mt-2 text-sm text-stone-700">
-            {{ rental.items[0]?.product.name || 'No equipment' }}
+          <p class="mt-2 inline-flex items-center gap-2 text-sm text-stone-700">
+            <span>{{ rental.items[0]?.product.name || 'No equipment' }}</span>
+            <RentalSaleBadge v-if="rental.items.some(item => item.bookedOnSale)" />
           </p>
         </section>
 

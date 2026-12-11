@@ -52,6 +52,50 @@ export interface DashboardRecurringExpense {
   nextOccurrenceOn: string
 }
 
+export interface PromoSaleComparison {
+  /** Asia/Manila month start for this comparison. */
+  startsOn: string
+  endsOn: string
+  saleBookings: number
+  regularBookings: number
+  /** Actual sales for sale-priced bookings (rent after discounts, minus commission and unpaid balance). */
+  saleRentAmount: number
+  /** Actual sales for regular-priced bookings (same rules). */
+  regularRentAmount: number
+  leader: 'sale' | 'regular' | 'tie' | 'none'
+}
+
+export interface DashboardTodayOps {
+  pickupsToday: number
+  returnsToday: number
+  awaitingPayment: number
+}
+
+export interface DashboardOpenMoney {
+  unpaidRentBalance: number
+  unpaidRentBookings: number
+  depositsHeld: number
+  depositsHeldCount: number
+}
+
+export interface UtilizationTopItem {
+  uuid: string
+  name: string
+  quantity: number
+}
+
+export interface DashboardUtilization {
+  capacityUnits: number
+  unitsOut: number
+  unitsAvailable: number
+  utilizationPercent: number
+  /** Most-booked items (top 7). */
+  top: UtilizationTopItem[]
+}
+
+/** @deprecated Prefer DashboardUtilization */
+export type DashboardKitUtilization = DashboardUtilization
+
 export interface AdminAnalytics {
   kpis: AnalyticsKpis
   salesByDay: AnalyticsPoint[]
@@ -60,6 +104,11 @@ export interface AdminAnalytics {
   commissionerRanks: CommissionerRank[]
   recentExpenses: DashboardExpense[]
   recurringExpenses: DashboardRecurringExpense[]
+  promoSale: PromoSaleComparison
+  todayOps: DashboardTodayOps
+  openMoney: DashboardOpenMoney
+  kitUtilization: DashboardUtilization
+  addonUtilization: DashboardUtilization
   timezone: string
   asOf: string
 }

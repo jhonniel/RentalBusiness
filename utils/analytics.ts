@@ -1,10 +1,22 @@
-import type { AnalyticsKpis, AnalyticsPoint, CommissionerRank, TopProduct } from '~/types/analytics'
+import type {
+  AnalyticsKpis,
+  AnalyticsPoint,
+  CommissionerRank,
+  DashboardOpenMoney,
+  DashboardTodayOps,
+  DashboardUtilization,
+  PromoSaleComparison,
+  TopProduct,
+  UtilizationTopItem,
+} from '~/types/analytics'
 import type { AdminRentalGroup, PaymentStatus, RentalStatus } from './constants'
 import { BOOKED_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES, OUT_RENTAL_STATUSES } from './constants'
 import { isCommissionEarned } from './commission'
 import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
-import { paymentSaleEffect } from './rental'
+import { paymentDepositHeld, paymentSaleEffect } from './rental'
+import { rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
+import { rentalActualSale } from './rental-extension'
 
 export interface AnalyticsPaymentRow {
   amount: number
@@ -33,6 +45,9 @@ export interface AnalyticsExpenseRow {
 export interface AnalyticsProductRow {
   quantity: number
   replacement_value: number | null
+  damaged_quantity?: number | null
+  maintenance_quantity?: number | null
+  lost_quantity?: number | null
 }
 
 export interface AnalyticsRentalItemRow {
@@ -43,7 +58,24 @@ export interface AnalyticsRentalItemRow {
     name: string
     sku: string
   }
+  rentalUuid?: string
+  bookedOnSale?: boolean
+  lineTotal?: number
+  startsOn?: string
+  endsOn?: string
+  pickupAt?: string | null
+  returnAt?: string | null
 }
+
+export interface OpenMoneyRentalRow {
+  status: string
+  totalAmount: number
+  depositAmount: number
+  payments: BalancePaymentRow[]
+  extensions?: BalanceExtensionRow[]
+}
+
+const TODAY_OPS_STATUSES = [...BOOKED_RENTAL_STATUSES, ...OUT_RENTAL_STATUSES] as const
 
 export function lastCalendarDays(count: number, today: string = calendarDateInZone()): string[] {
   const [year, month, day] = today.split('-').map(Number)
@@ -332,4 +364,303 @@ export function topRentedProducts(items: AnalyticsRentalItemRow[], limit = 5): T
   return [...totals.values()]
     .sort((left, right) => right.quantity - left.quantity)
     .slice(0, limit)
+}
+
+export interface PromoSaleBookingRow {
+  uuid: string
+  status: RentalStatus | string
+  startsOn: string
+  /** True when any kit line was charged during a sale. */
+  bookedOnSale: boolean
+  totalAmount: number
+  depositAmount: number
+  /** Commission to deduct when a commissioner is on the booking. */
+  commissionAmount: number
+  payments: BalancePaymentRow[]
+  extensions?: BalanceExtensionRow[]
+}
+
+/** Compare sale-priced vs regular-priced bookings using actual sales (after discounts, minus commission and unpaid balance). */
+export function promoSaleComparison(
+  bookings: PromoSaleBookingRow[],
+  startsOn: string,
+  endsOn: string,
+): PromoSaleComparison {
+  let saleRentAmount = 0
+  let regularRentAmount = 0
+  let saleBookings = 0
+  let regularBookings = 0
+
+  for (const booking of bookings) {
+    if (['draft', 'cancelled', 'rejected'].includes(booking.status)) {
+      continue
+    }
+    const day = booking.startsOn || ''
+    if (!day || day < startsOn || day > endsOn) {
+      continue
+    }
+
+    const balance = rentalPaymentBalance({
+      status: booking.status,
+      totalAmount: booking.totalAmount,
+      depositAmount: booking.depositAmount,
+      payments: booking.payments,
+      extensions: booking.extensions ?? [],
+    })
+    const actual = rentalActualSale({
+      totalAmount: booking.totalAmount,
+      commissionAmount: Math.max(0, booking.commissionAmount),
+      payments: booking.payments,
+      extensions: booking.extensions ?? [],
+      pendingBalance: balance?.balanceDue ?? 0,
+    })
+
+    if (booking.bookedOnSale) {
+      saleBookings += 1
+      saleRentAmount = Math.round((saleRentAmount + actual) * 100) / 100
+    }
+    else {
+      regularBookings += 1
+      regularRentAmount = Math.round((regularRentAmount + actual) * 100) / 100
+    }
+  }
+
+  const total = saleBookings + regularBookings
+  let leader: PromoSaleComparison['leader'] = 'none'
+  if (total > 0) {
+    if (saleBookings === regularBookings) {
+      leader = 'tie'
+    }
+    else {
+      leader = saleBookings > regularBookings ? 'sale' : 'regular'
+    }
+  }
+
+  return {
+    startsOn,
+    endsOn,
+    saleBookings,
+    regularBookings,
+    saleRentAmount,
+    regularRentAmount,
+    leader,
+  }
+}
+
+function rentalCalendarDay(iso: string | null | undefined, fallback: string): string {
+  if (iso) {
+    return calendarDateInZone(iso)
+  }
+  return fallback
+}
+
+/** Pickups due today, returns due today, and awaiting-payment count. */
+export function dashboardTodayOps(
+  rentals: AnalyticsRentalRow[],
+  today: string = calendarDateInZone(),
+): DashboardTodayOps {
+  let pickupsToday = 0
+  let returnsToday = 0
+  let awaitingPayment = 0
+
+  for (const rental of rentals) {
+    if (rental.status === 'awaiting_payment') {
+      awaitingPayment += 1
+    }
+    if (!(TODAY_OPS_STATUSES as readonly string[]).includes(rental.status)) {
+      continue
+    }
+    const pickupDay = rentalCalendarDay(rental.pickup_at, rental.starts_on)
+    const returnDay = rentalCalendarDay(rental.return_at, rental.ends_on || rental.starts_on)
+    if (pickupDay === today) {
+      pickupsToday += 1
+    }
+    if (returnDay === today) {
+      returnsToday += 1
+    }
+  }
+
+  return { pickupsToday, returnsToday, awaitingPayment }
+}
+
+/** Unpaid rent balances and deposits the shop still holds. */
+export function dashboardOpenMoney(
+  rentals: OpenMoneyRentalRow[],
+  payments: AnalyticsPaymentRow[],
+): DashboardOpenMoney {
+  let unpaidRentBalance = 0
+  let unpaidRentBookings = 0
+
+  for (const rental of rentals) {
+    if ((CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
+      continue
+    }
+    const balance = rentalPaymentBalance({
+      status: rental.status,
+      totalAmount: rental.totalAmount,
+      depositAmount: rental.depositAmount,
+      payments: rental.payments,
+      extensions: rental.extensions ?? [],
+    })
+    const due = balance?.balanceDue ?? 0
+    if (due > 0) {
+      unpaidRentBookings += 1
+      unpaidRentBalance = Math.round((unpaidRentBalance + due) * 100) / 100
+    }
+  }
+
+  let depositsHeld = 0
+  let depositsHeldCount = 0
+  for (const payment of payments) {
+    if (payment.status !== 'paid') {
+      continue
+    }
+    const held = paymentDepositHeld(payment.metadata)
+    if (held > 0) {
+      depositsHeldCount += 1
+      depositsHeld = Math.round((depositsHeld + held) * 100) / 100
+    }
+  }
+
+  return {
+    unpaidRentBalance,
+    unpaidRentBookings,
+    depositsHeld,
+    depositsHeldCount,
+  }
+}
+
+function productCapacityUnits(product: AnalyticsProductRow): number {
+  return Math.max(
+    0,
+    Number(product.quantity)
+    - Number(product.damaged_quantity ?? 0)
+    - Number(product.maintenance_quantity ?? 0)
+    - Number(product.lost_quantity ?? 0),
+  )
+}
+
+export interface AnalyticsAddonRow {
+  quantity: number
+}
+
+export interface AnalyticsAddonItemRow {
+  quantity: number
+  rentalStatus: RentalStatus
+  startsOn?: string
+  endsOn?: string
+  pickupAt?: string | null
+  returnAt?: string | null
+  addon?: {
+    uuid: string
+    name: string
+  }
+}
+
+function utilizationFromCapacityAndOut(
+  capacityUnits: number,
+  unitsOut: number,
+  top: UtilizationTopItem[] = [],
+): DashboardUtilization {
+  const safeCapacity = Math.max(0, capacityUnits)
+  const safeOut = Math.max(0, unitsOut)
+  const unitsAvailable = Math.max(0, safeCapacity - safeOut)
+  const utilizationPercent = safeCapacity <= 0
+    ? 0
+    : Math.round((safeOut / safeCapacity) * 1000) / 10
+  return {
+    capacityUnits: safeCapacity,
+    unitsOut: safeOut,
+    unitsAvailable,
+    utilizationPercent,
+    top,
+  }
+}
+
+/** Most-booked add-ons by quantity (excludes draft / cancelled / rejected). */
+export function topBookedAddons(items: AnalyticsAddonItemRow[], limit = 7): UtilizationTopItem[] {
+  const totals = new Map<string, UtilizationTopItem>()
+
+  for (const item of items) {
+    if (['draft', 'cancelled', 'rejected'].includes(item.rentalStatus)) {
+      continue
+    }
+    const addon = item.addon
+    if (!addon?.uuid) {
+      continue
+    }
+    const current = totals.get(addon.uuid) ?? {
+      uuid: addon.uuid,
+      name: addon.name,
+      quantity: 0,
+    }
+    current.quantity += Math.max(0, Number(item.quantity) || 0)
+    totals.set(addon.uuid, current)
+  }
+
+  return [...totals.values()]
+    .sort((left, right) => right.quantity - left.quantity || left.name.localeCompare(right.name))
+    .slice(0, limit)
+}
+
+/** Units on open bookings that are out now or still upcoming (paid / approved / ready). */
+function committedUnitsOut(
+  items: Array<{
+    quantity: number
+    rentalStatus: RentalStatus
+    startsOn?: string
+    endsOn?: string
+    pickupAt?: string | null
+    returnAt?: string | null
+  }>,
+  now: Date,
+  today: string,
+): number {
+  let unitsOut = 0
+  for (const item of items) {
+    const group = adminRentalGroupOf({
+      status: item.rentalStatus,
+      starts_on: item.startsOn || today,
+      ends_on: item.endsOn,
+      pickup_at: item.pickupAt,
+      return_at: item.returnAt,
+    }, now, today)
+    if (group === 'active' || group === 'upcoming') {
+      unitsOut += Math.max(0, Number(item.quantity) || 0)
+    }
+  }
+  return unitsOut
+}
+
+/** Live kit units booked or out versus sellable capacity (active + upcoming rentals). */
+export function kitUtilizationSnapshot(
+  products: AnalyticsProductRow[],
+  items: AnalyticsRentalItemRow[],
+  now: Date = new Date(),
+  today: string = calendarDateInZone(now),
+  topLimit = 7,
+): DashboardUtilization {
+  const capacityUnits = products.reduce((sum, product) => sum + productCapacityUnits(product), 0)
+  const top = topRentedProducts(items, topLimit).map(product => ({
+    uuid: product.uuid,
+    name: product.name,
+    quantity: product.quantity,
+  }))
+  return utilizationFromCapacityAndOut(capacityUnits, committedUnitsOut(items, now, today), top)
+}
+
+/** Live add-on units booked or out versus catalog stock (active + upcoming rentals). */
+export function addonUtilizationSnapshot(
+  addons: AnalyticsAddonRow[],
+  items: AnalyticsAddonItemRow[],
+  now: Date = new Date(),
+  today: string = calendarDateInZone(now),
+  topLimit = 7,
+): DashboardUtilization {
+  const capacityUnits = addons.reduce((sum, addon) => sum + Math.max(0, Number(addon.quantity) || 0), 0)
+  return utilizationFromCapacityAndOut(
+    capacityUnits,
+    committedUnitsOut(items, now, today),
+    topBookedAddons(items, topLimit),
+  )
 }

@@ -20,7 +20,7 @@ export async function listAnalyticsPayments(client: Client) {
 export async function listAnalyticsRentals(client: Client) {
   const { data, error } = await client
     .from('rental_requests')
-    .select('status, starts_on, ends_on, pickup_at, return_at')
+    .select('uuid, code, status, starts_on, ends_on, pickup_at, return_at')
 
   if (error) {
     throw new AppError('We could not load rentals.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
@@ -60,7 +60,7 @@ export async function listAnalyticsRecurringExpenses(client: Client) {
 export async function listAnalyticsProducts(client: Client) {
   const { data, error } = await client
     .from('products')
-    .select('quantity, replacement_value')
+    .select('quantity, replacement_value, damaged_quantity, maintenance_quantity, lost_quantity')
     .neq('status', 'archived')
 
   if (error) {
@@ -71,16 +71,96 @@ export async function listAnalyticsProducts(client: Client) {
 }
 
 export async function listAnalyticsRentalItems(client: Client) {
-  const { data, error } = await client
+  let { data, error } = await client
     .from('rental_items')
     .select(`
       quantity,
-      rental_requests ( status ),
+      line_total,
+      booked_on_sale,
+      rental_requests ( uuid, status, starts_on, ends_on, pickup_at, return_at ),
       products ( uuid, slug, name, sku )
     `)
 
+  if (error && /booked_on_sale/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+    ;({ data, error } = await client
+      .from('rental_items')
+      .select(`
+        quantity,
+        line_total,
+        rental_requests ( uuid, status, starts_on, ends_on, pickup_at, return_at ),
+        products ( uuid, slug, name, sku )
+      `))
+  }
+
   if (error) {
     throw new AppError('We could not load product rentals.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+/** Non-cancelled bookings with payments, for unpaid rent balance totals. */
+export async function listOpenMoneyRentals(client: Client) {
+  const { data, error } = await client
+    .from('rental_requests')
+    .select(`
+      id,
+      status,
+      total_amount,
+      deposit_amount,
+      payment_transactions ( amount, status, paid_at, created_at, metadata )
+    `)
+    .not('status', 'in', '(draft,pending,awaiting_payment,cancelled,rejected)')
+
+  if (error) {
+    throw new AppError('We could not load open rental balances.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+/** Bookings in a start-date window for Promo Sale actual-sales comparison. */
+export async function listPromoSaleRentals(client: Client, startsOn: string, endsOn: string) {
+  let { data, error } = await client
+    .from('rental_requests')
+    .select(`
+      id,
+      uuid,
+      status,
+      starts_on,
+      total_amount,
+      deposit_amount,
+      commission_amount,
+      commissioner_id,
+      payment_transactions ( amount, status, paid_at, created_at, metadata ),
+      rental_items ( booked_on_sale )
+    `)
+    .gte('starts_on', startsOn)
+    .lte('starts_on', endsOn)
+    .not('status', 'in', '(draft,cancelled,rejected)')
+
+  if (error && /booked_on_sale/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
+    ;({ data, error } = await client
+      .from('rental_requests')
+      .select(`
+        id,
+        uuid,
+        status,
+        starts_on,
+        total_amount,
+        deposit_amount,
+        commission_amount,
+        commissioner_id,
+        payment_transactions ( amount, status, paid_at, created_at, metadata ),
+        rental_items ( uuid )
+      `)
+      .gte('starts_on', startsOn)
+      .lte('starts_on', endsOn)
+      .not('status', 'in', '(draft,cancelled,rejected)'))
+  }
+
+  if (error) {
+    throw new AppError('We could not load promo sale bookings.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
   return data ?? []
@@ -158,4 +238,39 @@ export async function countCustomerProfiles(client: Client) {
   }
 
   return count ?? 0
+}
+
+export async function listAnalyticsAddons(client: Client) {
+  const { data, error } = await client
+    .from('addons')
+    .select('quantity')
+    .eq('status', 'active')
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      return []
+    }
+    throw new AppError('We could not load add-on stock.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+export async function listAnalyticsAddonItems(client: Client) {
+  const { data, error } = await client
+    .from('rental_addon_items')
+    .select(`
+      quantity,
+      rental_requests ( status, starts_on, ends_on, pickup_at, return_at ),
+      addons ( uuid, name )
+    `)
+
+  if (error) {
+    if (error.code === '42P01' || error.code === 'PGRST205') {
+      return []
+    }
+    throw new AppError('We could not load booking add-ons.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
 }

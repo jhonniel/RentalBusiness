@@ -58,6 +58,14 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `model_path` (optional 3D), `is_featured`
 - `created_at`, `updated_at`
 
+**product_price_history**
+
+- `id`, `uuid`, `product_id` → products (`ON DELETE CASCADE`)
+- `field` — `daily_price` \| `weekly_price` \| `monthly_price` \| `hourly_price` \| `sale_daily_price` \| `sale_ends_at` \| `sale_hourly_price` \| `sale_hourly_ends_at`
+- `previous_amount`, `next_amount` for money fields; `previous_ends_at`, `next_ends_at` for sale end times
+- `actor_id` → profiles (nullable), `source` (`create` \| `update` \| `baseline`), `created_at`
+- Append-only. Admins select and insert; customers have no access. Needs `20261212010000_product_price_history.sql`. The migration seeds one baseline row per current money price so history starts from the live catalog.
+
 **product_images**
 
 - `id`, `uuid`, `product_id`, `storage_path`, `alt`, `sort_order`
@@ -123,6 +131,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 
 - `id`, `uuid`, `rental_id`, `product_id`
 - `quantity`, `daily_price`, `line_total`, `billing_unit`, `billed_hours`, `hourly_price`
+- `booked_on_sale` — true when the kit line was charged while a daily or hourly sale was active. Set at insert (app + price trigger) and kept for history after the sale ends. Powers the SALE badge on rental lists and the Promo Sale dashboard. Needs `20261212020000_rental_item_booked_on_sale.sql`. Until that SQL is pasted, rental lists still load and the badge stays off.
 
 **addons**
 

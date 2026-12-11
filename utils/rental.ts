@@ -31,6 +31,7 @@ interface ItemRow {
   billing_unit?: string | null
   billed_hours?: number | null
   hourly_price?: number | null
+  booked_on_sale?: boolean | null
   products: ProductRef | ProductRef[] | null
 }
 
@@ -103,6 +104,7 @@ export function toPublicRentalItem(row: ItemRow): PublicRentalItem {
     billingUnit: row.billing_unit === 'hour' ? 'hour' : 'day',
     billedHours: row.billing_unit === 'hour' && row.billed_hours ? Number(row.billed_hours) : null,
     hourlyPrice: row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price),
+    bookedOnSale: row.booked_on_sale === true,
     product: {
       uuid: product.uuid,
       slug: product.slug,

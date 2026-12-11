@@ -14,11 +14,13 @@ const props = withDefaults(defineProps<{
   format?: (value: number) => string
   formatAxis?: (value: number) => string
   concealed?: boolean
+  compact?: boolean
 }>(), {
   totalLabel: 'Total',
   format: (value: number) => String(value),
   formatAxis: undefined,
   concealed: false,
+  compact: false,
 })
 
 const active = ref<string | null>(null)
@@ -76,15 +78,22 @@ function hover(event: PointerEvent, key: string | null) {
       </p>
     </div>
 
-    <div class="mt-6 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-      <div class="flex h-44 flex-col justify-between text-right text-[11px] tabular-nums text-stone-400 sm:h-52">
+    <div
+      class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2"
+      :class="compact ? 'mt-3' : 'mt-6'"
+    >
+      <div
+        class="flex flex-col justify-between text-right text-[11px] tabular-nums text-stone-400"
+        :class="compact ? 'h-28 sm:h-32' : 'h-44 sm:h-52'"
+      >
         <span>{{ axis(max) }}</span>
         <span>{{ axis(max / 2) }}</span>
         <span>{{ axis(0) }}</span>
       </div>
 
       <div
-        class="relative h-44 sm:h-52"
+        class="relative"
+        :class="compact ? 'h-28 sm:h-32' : 'h-44 sm:h-52'"
         role="img"
         :aria-label="summary"
       >

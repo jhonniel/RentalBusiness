@@ -98,6 +98,7 @@ export async function createChatGuestRental(event: H3Event, raw: CreateChatGuest
       billing_unit: quote.billingUnit,
       billed_hours: quote.billingUnit === 'hour' ? quote.hours : null,
       hourly_price: quote.billingUnit === 'hour' ? quote.hourlyPrice : null,
+      booked_on_sale: quote.bookedOnSale,
     })
 
     const { persistRentalAddonLines } = await import('./addon.service')

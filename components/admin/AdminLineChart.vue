@@ -13,12 +13,14 @@ const props = withDefaults(defineProps<{
   formatLabel?: (label: string) => string
   formatTick?: (label: string) => string
   concealed?: boolean
+  compact?: boolean
 }>(), {
   format: (value: number) => String(value),
   formatAxis: undefined,
   formatLabel: (label: string) => label,
   formatTick: (label: string) => label,
   concealed: false,
+  compact: false,
 })
 
 const active = ref<number | null>(null)
@@ -85,14 +87,18 @@ function hover(event: PointerEvent, index: number | null) {
     </div>
 
     <div class="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2">
-      <div class="flex h-40 flex-col justify-between text-right text-[11px] tabular-nums text-stone-400 sm:h-48">
+      <div
+        class="flex flex-col justify-between text-right text-[11px] tabular-nums text-stone-400"
+        :class="compact ? 'h-28 sm:h-32' : 'h-40 sm:h-48'"
+      >
         <span>{{ axis(max) }}</span>
         <span>{{ axis(max / 2) }}</span>
         <span>{{ axis(0) }}</span>
       </div>
 
       <div
-        class="relative h-40 sm:h-48"
+        class="relative"
+        :class="compact ? 'h-28 sm:h-32' : 'h-40 sm:h-48'"
         role="img"
         :aria-label="summary"
       >

@@ -47,6 +47,11 @@ const commissionerBars = computed(() => (data.value?.commissionerRanks ?? []).sl
 const hiddenCommissioners = computed(() => Math.max(0, (data.value?.commissionerRanks.length ?? 0) - COMMISSIONER_CHART_LIMIT))
 
 const kpis = computed(() => data.value?.kpis)
+const promoSale = computed(() => data.value?.promoSale)
+const todayOps = computed(() => data.value?.todayOps)
+const openMoney = computed(() => data.value?.openMoney)
+const kitUtilization = computed(() => data.value?.kitUtilization)
+const addonUtilization = computed(() => data.value?.addonUtilization)
 const salesVisible = useCookie('jry-admin-dashboard-sales-visible', {
   default: () => true,
   sameSite: 'lax',
@@ -55,6 +60,49 @@ const salesVisible = useCookie('jry-admin-dashboard-sales-visible', {
 const money = (value?: number) => value === undefined ? '—' : formatMoney(value)
 const salesMoney = (value?: number) => salesVisible.value ? money(value) : maskCountedAmount(money(value))
 const count = (value?: number) => value === undefined ? '—' : String(value)
+function utilizationTone(percent?: number) {
+  const value = percent ?? 0
+  if (value >= 80) {
+    return 'warn' as const
+  }
+  if (value >= 40) {
+    return 'good' as const
+  }
+  return 'default' as const
+}
+const promoLeaderLabel = computed(() => {
+  const promo = promoSale.value
+  if (!promo || promo.leader === 'none') {
+    return 'No bookings this month yet.'
+  }
+  if (promo.leader === 'tie') {
+    return 'Sale and regular bookings are even this month.'
+  }
+  if (promo.leader === 'sale') {
+    return 'Sale-priced bookings lead this month.'
+  }
+  return 'Regular-priced bookings lead this month.'
+})
+const promoBars = computed(() => {
+  const promo = promoSale.value
+  if (!promo) {
+    return []
+  }
+  return [
+    {
+      key: 'regular',
+      label: 'Regular price',
+      value: promo.regularBookings,
+      hint: `${salesMoney(promo.regularRentAmount)} actual`,
+    },
+    {
+      key: 'sale',
+      label: 'Sale price',
+      value: promo.saleBookings,
+      hint: `${salesMoney(promo.saleRentAmount)} actual`,
+    },
+  ]
+})
 </script>
 
 <template>
@@ -62,7 +110,7 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
     <AdminPageHeader
       eyebrow="Operations"
       title="Dashboard"
-      description="Sales, rental load, commissioner rankings, and most-rented equipment. Totals are computed on the server in Asia/Manila."
+      description="Sales, today’s pickups and returns, open balances, kit utilization, commissioner rankings, and most-rented equipment. Totals are computed on the server in Asia/Manila."
     />
 
     <AdminNotice
@@ -183,20 +231,80 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
       />
 
       <AdminTile
-        size="wide"
-        title="Actual sales · 14 days"
-        icon="i-lucide-chart-line"
-        to="/admin/sales"
+        size="third"
+        title="Today"
+        icon="i-lucide-sun"
+        description="Pickups, returns, and awaiting payment (Asia/Manila)."
+        to="/admin/rentals"
       >
-        <AdminLineChart
-          v-if="data?.salesByDay.length"
-          :points="data.salesByDay"
-          :format="formatMoney"
-          :format-axis="formatAxisMoney"
-          :format-label="formatDay"
-          :format-tick="formatDayTick"
-          :concealed="!salesVisible"
-        />
+        <div class="space-y-2">
+          <NuxtLink
+            to="/admin/calendar"
+            class="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2 text-sm transition hover:bg-stone-100"
+          >
+            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">
+              Pickups
+            </p>
+            <p class="text-lg font-semibold tabular-nums text-stone-900">
+              <AdminCount :value="count(todayOps?.pickupsToday)" />
+            </p>
+          </NuxtLink>
+          <NuxtLink
+            to="/admin/rentals?group=active"
+            class="flex items-center justify-between rounded-lg bg-stone-50 px-3 py-2 text-sm transition hover:bg-stone-100"
+          >
+            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">
+              Returns
+            </p>
+            <p class="text-lg font-semibold tabular-nums text-stone-900">
+              <AdminCount :value="count(todayOps?.returnsToday)" />
+            </p>
+          </NuxtLink>
+          <NuxtLink
+            to="/admin/rentals?status=awaiting_payment"
+            class="flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2 text-sm transition hover:bg-amber-100"
+          >
+            <p class="text-xs font-medium uppercase tracking-wide text-amber-800">
+              Awaiting payment
+            </p>
+            <p class="text-lg font-semibold tabular-nums text-stone-900">
+              <AdminCount :value="count(todayOps?.awaitingPayment)" />
+            </p>
+          </NuxtLink>
+        </div>
+      </AdminTile>
+
+      <AdminTile
+        size="third"
+        title="Open money"
+        icon="i-lucide-banknote"
+        description="Unpaid rent and deposits still held."
+        to="/admin/rentals"
+      >
+        <div class="space-y-2">
+          <div class="rounded-lg bg-stone-50 px-3 py-2 text-sm">
+            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">
+              Unpaid rent
+            </p>
+            <p class="mt-1 text-lg font-semibold tabular-nums text-stone-900">
+              <AdminCount :value="salesMoney(openMoney?.unpaidRentBalance)" />
+            </p>
+            <p class="mt-0.5 text-xs text-stone-500">
+              <AdminCount :value="count(openMoney?.unpaidRentBookings)" /> booking{{ (openMoney?.unpaidRentBookings ?? 0) === 1 ? '' : 's' }}
+            </p>
+          </div>
+          <div class="rounded-lg bg-stone-50 px-3 py-2 text-sm">
+            <p class="text-xs font-medium uppercase tracking-wide text-stone-500">
+              Deposits held
+            </p>
+            <p class="mt-1 text-lg font-semibold tabular-nums text-stone-900">
+              <AdminCount :value="salesMoney(openMoney?.depositsHeld)" />
+            </p>
+            <p class="mt-0.5 text-xs text-stone-500">
+              <AdminCount :value="count(openMoney?.depositsHeldCount)" /> payment{{ (openMoney?.depositsHeldCount ?? 0) === 1 ? '' : 's' }}
+            </p>
+          </div>
+        </div>
       </AdminTile>
 
       <AdminTile
@@ -207,6 +315,7 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
       >
         <AdminDonutChart
           v-if="data?.rentalsByStatus.length"
+          compact
           :points="data.rentalsByStatus"
           :colors="STATUS_COLORS"
           total-label="Rentals"
@@ -221,6 +330,142 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
 
       <AdminTile
         size="half"
+        title="Promo Sale"
+        icon="i-lucide-badge-percent"
+        description="Sale vs regular this month. Amounts are actual sales after discounts and commission."
+        to="/admin/rentals"
+      >
+        <template v-if="promoBars.some(bar => bar.value > 0)">
+          <AdminBarChart
+            compact
+            :points="promoBars"
+            total-label="Bookings this month"
+            :format="(value: number) => String(value)"
+            :format-axis="(value: number) => String(value)"
+          />
+          <p class="mt-2 text-xs text-stone-500">
+            {{ promoLeaderLabel }}
+          </p>
+        </template>
+        <p
+          v-else
+          class="text-sm text-stone-500"
+        >
+          Sale vs regular booking counts appear after rentals are created this month.
+        </p>
+      </AdminTile>
+
+      <AdminTile
+        size="half"
+        title="Utilization"
+        icon="i-lucide-gauge"
+        description="Kits and add-ons booked or out versus capacity, with the most-booked items."
+        to="/admin/inventory"
+      >
+        <div class="grid gap-4 sm:grid-cols-2 sm:gap-5">
+          <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">
+              Kits
+            </p>
+            <div class="mt-2 flex items-start gap-2.5">
+              <div class="shrink-0">
+                <AdminProgressRing
+                  compact
+                  :value="kitUtilization?.unitsOut ?? 0"
+                  :max="kitUtilization?.capacityUnits ?? 0"
+                  label="Booked"
+                  :tone="utilizationTone(kitUtilization?.utilizationPercent)"
+                  :hint="`${count(kitUtilization?.unitsAvailable)} free`"
+                  :format="(value: number) => String(value)"
+                />
+              </div>
+              <ol
+                v-if="kitUtilization?.top?.length"
+                class="min-w-0 flex-1 space-y-0.5 pt-0.5"
+              >
+                <li
+                  v-for="(item, index) in kitUtilization.top.slice(0, 7)"
+                  :key="item.uuid"
+                  class="flex items-center gap-1 text-xs"
+                >
+                  <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
+                  <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
+                  <span class="shrink-0 tabular-nums text-stone-500">
+                    <AdminCount :value="String(item.quantity)" />
+                  </span>
+                </li>
+              </ol>
+              <p
+                v-else
+                class="pt-2 text-xs text-stone-500"
+              >
+                No kit bookings yet.
+              </p>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">
+              Add-ons
+            </p>
+            <div class="mt-2 flex items-start gap-2.5">
+              <div class="shrink-0">
+                <AdminProgressRing
+                  compact
+                  :value="addonUtilization?.unitsOut ?? 0"
+                  :max="addonUtilization?.capacityUnits ?? 0"
+                  label="Booked"
+                  :tone="utilizationTone(addonUtilization?.utilizationPercent)"
+                  :hint="`${count(addonUtilization?.unitsAvailable)} free`"
+                  :format="(value: number) => String(value)"
+                />
+              </div>
+              <ol
+                v-if="addonUtilization?.top?.length"
+                class="min-w-0 flex-1 space-y-0.5 pt-0.5"
+              >
+                <li
+                  v-for="(item, index) in addonUtilization.top.slice(0, 7)"
+                  :key="item.uuid"
+                  class="flex items-center gap-1 text-xs"
+                >
+                  <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
+                  <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
+                  <span class="shrink-0 tabular-nums text-stone-500">
+                    <AdminCount :value="String(item.quantity)" />
+                  </span>
+                </li>
+              </ol>
+              <p
+                v-else
+                class="pt-2 text-xs text-stone-500"
+              >
+                No add-on bookings yet.
+              </p>
+            </div>
+          </div>
+        </div>
+      </AdminTile>
+
+      <AdminTile
+        size="full"
+        title="Actual sales · 14 days"
+        icon="i-lucide-chart-line"
+        to="/admin/sales"
+      >
+        <AdminLineChart
+          v-if="data?.salesByDay.length"
+          compact
+          :points="data.salesByDay"
+          :format="formatMoney"
+          :format-axis="formatAxisMoney"
+          :format-label="formatDay"
+          :format-tick="formatDayTick"
+          :concealed="!salesVisible"
+        />
+      </AdminTile>
+
+      <AdminTile
+        size="half"
         title="Commissioners by commission"
         icon="i-lucide-hand-coins"
         description="Highest commission first. A booking counts once it is approved."
@@ -228,6 +473,7 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
       >
         <template v-if="commissionerBars.length">
           <AdminBarChart
+            compact
             :points="commissionerBars"
             :total-label="hiddenCommissioners ? `Top ${COMMISSIONER_CHART_LIMIT} total` : 'Total commission'"
             :format="formatMoney"
@@ -236,7 +482,7 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
           />
           <p
             v-if="hiddenCommissioners"
-            class="mt-3 text-xs text-stone-500"
+            class="mt-2 text-xs text-stone-500"
           >
             Top {{ COMMISSIONER_CHART_LIMIT }} shown. {{ hiddenCommissioners }} more on the commissioners page.
           </p>
@@ -259,7 +505,7 @@ const count = (value?: number) => value === undefined ? '—' : String(value)
       >
         <ul
           v-if="data?.recentExpenses.length || data?.recurringExpenses.length"
-          class="max-h-[19.25rem] divide-y divide-stone-100 overflow-y-auto overscroll-contain"
+          class="max-h-[14rem] divide-y divide-stone-100 overflow-y-auto overscroll-contain"
         >
           <li
             v-for="expense in data.recentExpenses"

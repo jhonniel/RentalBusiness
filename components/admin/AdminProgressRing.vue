@@ -6,11 +6,13 @@ const props = withDefaults(defineProps<{
   hint?: string
   format?: (value: number) => string
   tone?: 'default' | 'good' | 'warn'
+  compact?: boolean
 }>(), {
   label: 'Progress',
   hint: undefined,
   format: (value: number) => String(value),
   tone: 'default',
+  compact: false,
 })
 
 const RADIUS = 42
@@ -44,9 +46,13 @@ watch(() => `${props.value}/${props.max}`, () => replay())
 <template>
   <div
     ref="root"
-    class="flex flex-col items-center gap-3"
+    class="flex flex-col items-center"
+    :class="compact ? 'gap-2' : 'gap-3'"
   >
-    <div class="relative size-40 sm:size-44">
+    <div
+      class="relative"
+      :class="compact ? 'size-28 sm:size-32' : 'size-40 sm:size-44'"
+    >
       <svg
         viewBox="0 0 100 100"
         class="size-full -rotate-90"
@@ -75,7 +81,10 @@ watch(() => `${props.value}/${props.max}`, () => replay())
         />
       </svg>
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="text-3xl font-semibold tabular-nums text-stone-900">
+        <span
+          class="font-semibold tabular-nums text-stone-900"
+          :class="compact ? 'text-2xl' : 'text-3xl'"
+        >
           <AdminCount :value="`${percent}%`" />
         </span>
         <span class="mt-0.5 max-w-[6.5rem] text-[11px] text-stone-500">{{ label }}</span>

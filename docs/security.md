@@ -77,6 +77,7 @@ Phase 3 additions:
 - Product `slug` is derived from the product name on the server. Clients cannot send `slug`
 - Public catalog mappers expose `uuid` / `sku` / `asset_code` only
 - Admin mutations write `audit_logs` through `write_audit_log` without failing the save if audit insert fails
+- `product_price_history` is admin-only (select/insert). Customers cannot read or write it. Product saves append changed price fields without failing the save when the history table is missing; `GET /api/admin/price-history` then returns `ready: false` with the SQL file name
 
 Phase 4 additions:
 
@@ -151,7 +152,7 @@ Phase 10 additions:
 - Confirm is server-side only from `pending` to `awaiting_payment` (or `approved` when a voucher covers the total) and writes an audit log
 - Approve is server-side only from `paid` to `approved` and writes an audit log
 - Notifications are readable and markable only by the recipient
-- KPI and ranking math stays in `utils/analytics.ts`; pages display API results
+- KPI, ranking, Promo Sale, today’s ops, open money, and kit utilization math stays in `utils/analytics.ts`; pages display API results. Dashboard aggregates do not include customer PII. `booked_on_sale` is a historical flag on kit lines (not a client-trusted role)
 - Public payloads omit profile and rental internal ids
 
 Phase 11 additions:

@@ -9,10 +9,12 @@ const props = withDefaults(defineProps<{
   totalLabel?: string
   colors?: Record<string, string>
   format?: (value: number) => string
+  compact?: boolean
 }>(), {
   totalLabel: 'Total',
   colors: () => ({}),
   format: (value: number) => String(value),
+  compact: false,
 })
 
 const PALETTE = ['#1e3a8a', '#0f766e', '#d97706', '#7c3aed', '#db2777', '#0284c7', '#65a30d', '#dc2626', '#57534e']
@@ -66,9 +68,13 @@ function select(label: string) {
 <template>
   <div
     ref="root"
-    class="flex flex-col items-center gap-4"
+    class="flex flex-col items-center"
+    :class="compact ? 'gap-3' : 'gap-4'"
   >
-    <div class="relative size-36 shrink-0 sm:size-40">
+    <div
+      class="relative shrink-0"
+      :class="compact ? 'size-28 sm:size-32' : 'size-36 sm:size-40'"
+    >
       <svg
         viewBox="0 0 100 100"
         class="size-full -rotate-90"
@@ -104,7 +110,10 @@ function select(label: string) {
         />
       </svg>
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span class="text-2xl font-semibold tabular-nums text-stone-900"><AdminCount :value="format(focused ? focused.value : total)" /></span>
+        <span
+          class="font-semibold tabular-nums text-stone-900"
+          :class="compact ? 'text-xl' : 'text-2xl'"
+        ><AdminCount :value="format(focused ? focused.value : total)" /></span>
         <span class="max-w-[5.5rem] truncate text-[11px] capitalize text-stone-500">{{ focused ? `${focused.name} · ${focused.percent}%` : totalLabel }}</span>
       </div>
     </div>

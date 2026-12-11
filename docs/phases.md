@@ -268,6 +268,26 @@ Needs `supabase/migrations/20261208150000_promo_qr_styles.sql` (paste it again i
 
 Code: `utils/promo-qr.ts` (style list, palettes, `look`), `components/promo/PromoQrView.vue`. The scratch-to-claim popup uses the same style (colors, corners, fonts, and buttons) so the look holds until the voucher is claimed.
 
+## Phase 47 — Dashboard today’s ops, open money, kit utilization (completed)
+
+Admin → Dashboard adds three blocks from `GET /api/admin/analytics`:
+
+- **Today** — pickups today, returns today, and `awaiting_payment` count (Asia/Manila).
+- **Open money** — unpaid rent balances (with extension amounts) and deposits still held on paid payments.
+- **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right.
+
+Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
+
+## Phase 46 — Sale booking badge and Promo Sale dashboard (completed)
+
+Kit lines store `booked_on_sale` when the booking was charged under a daily or hourly sale. Admin and customer rental screens show a small SALE badge beside the product name so staff can see later that the booking used sale pricing. The admin dashboard adds a **Promo Sale** tile for the current Asia/Manila month: booking counts and actual sales (after discounts, minus commission and unpaid rent balance) at sale price versus regular price, and which side leads. Draft, cancelled, and rejected rentals are left out. A multi-item booking counts as sale when any kit line was on sale.
+
+Needs `supabase/migrations/20261212020000_rental_item_booked_on_sale.sql`. Until it is pasted, rentals still load, badges stay off, and Promo Sale treats every line as regular.
+
+## Phase 45 — Product price history (completed)
+
+Admin → **Price history** sits under Payments in the sidebar. It lists every equipment price change by product: the first daily/weekly/monthly/hourly amounts, later increases, sale prices, sale end times, and cleared sales. Rows are append-only. Creating or updating a product writes only the fields that changed. Pasting `20261212010000_product_price_history.sql` seeds the current catalog prices as a starting baseline. Until that SQL is pasted, product saves still work and Price history shows a setup note.
+
 ## Phase 44 — Equipment sale price (completed)
 
 An admin can put equipment on sale from the product editor. The daily sale and the hourly sale are separate: each has its own sale price and its own Asia/Manila end time. A daily sale price must be lower than the real daily price. An hourly sale price must be lower than the real hourly rate, and hourly rental must be on. Either sale can be set without the other.

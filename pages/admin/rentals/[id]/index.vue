@@ -2,6 +2,7 @@
 import type { PublicRental } from '~/types/rental'
 import type { AdminSystemUser } from '~/types/notification'
 import type { PublicRegisteredDevice, PublicRentalDeviceRecord } from '~/types/registered-device'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
@@ -1859,7 +1860,10 @@ async function removeRental() {
                 :key="item.uuid"
                 class="flex justify-between gap-4 py-3 text-sm"
               >
-                <span>{{ item.product.name }} × {{ item.quantity }}</span>
+                <span class="inline-flex min-w-0 items-center gap-2">
+                  <span>{{ item.product.name }} × {{ item.quantity }}</span>
+                  <RentalSaleBadge v-if="item.bookedOnSale" />
+                </span>
                 <span>{{ formatMoney(item.lineTotal) }}</span>
               </li>
               <li

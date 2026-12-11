@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adminRentalListQuerySchema } from '../../utils/admin-validation'
-import { actualSalesOn, adminRentalGroupOf, buildKpis, commissionerRanks, isOngoingRental, lastCalendarDays, paidSalesOn, rentalSaleDates, salesByDay, topRentedProducts } from '../../utils/analytics'
+import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, topBookedAddons, topRentedProducts } from '../../utils/analytics'
 import { paymentSaleAmount } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 
@@ -119,6 +119,298 @@ describe('commissioner ranks', () => {
     expect(ranks[0]?.commissionAmount).toBe(900)
     expect(ranks[1]).toMatchObject({ commissionAmount: 450, bookings: 2 })
     expect(ranks[0]).not.toHaveProperty('id')
+  })
+})
+
+describe('dashboard today ops', () => {
+  it('counts pickups and returns on the Manila day and awaiting payment separately', () => {
+    expect(dashboardTodayOps([
+      {
+        status: 'approved',
+        starts_on: '2026-12-12',
+        ends_on: '2026-12-13',
+        pickup_at: '2026-12-12T12:00:00.000Z',
+        return_at: '2026-12-13T12:00:00.000Z',
+      },
+      {
+        status: 'active',
+        starts_on: '2026-12-11',
+        ends_on: '2026-12-12',
+        pickup_at: '2026-12-11T01:00:00.000Z',
+        return_at: '2026-12-12T01:00:00.000Z',
+      },
+      {
+        status: 'awaiting_payment',
+        starts_on: '2026-12-20',
+        ends_on: '2026-12-21',
+        pickup_at: '2026-12-20T01:00:00.000Z',
+        return_at: '2026-12-21T01:00:00.000Z',
+      },
+      {
+        status: 'pending',
+        starts_on: '2026-12-12',
+        ends_on: '2026-12-13',
+        pickup_at: '2026-12-12T12:00:00.000Z',
+        return_at: '2026-12-13T12:00:00.000Z',
+      },
+    ], '2026-12-12')).toEqual({
+      pickupsToday: 1,
+      returnsToday: 1,
+      awaitingPayment: 1,
+    })
+  })
+})
+
+describe('dashboard open money', () => {
+  it('sums unpaid rent balances and held deposits', () => {
+    const result = dashboardOpenMoney(
+      [
+        {
+          status: 'paid',
+          totalAmount: 2000,
+          depositAmount: 500,
+          payments: [{
+            amount: 1500,
+            status: 'paid',
+            paid_at: '2026-12-01T02:00:00.000Z',
+            created_at: '2026-12-01T02:00:00.000Z',
+            metadata: { includesDeposit: true, depositAmount: 500 },
+          }],
+        },
+        {
+          status: 'cancelled',
+          totalAmount: 900,
+          depositAmount: 0,
+          payments: [{
+            amount: 400,
+            status: 'paid',
+            paid_at: '2026-12-01T02:00:00.000Z',
+            created_at: '2026-12-01T02:00:00.000Z',
+            metadata: {},
+          }],
+        },
+      ],
+      [
+        {
+          amount: 1500,
+          status: 'paid',
+          paid_at: '2026-12-01T02:00:00.000Z',
+          metadata: { includesDeposit: true, depositAmount: 500 },
+        },
+        {
+          amount: 800,
+          status: 'paid',
+          paid_at: '2026-12-02T02:00:00.000Z',
+          metadata: { includesDeposit: true, depositAmount: 300, depositReturnedAt: '2026-12-03T02:00:00.000Z' },
+        },
+      ],
+    )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 1000,
+      unpaidRentBookings: 1,
+      depositsHeld: 500,
+      depositsHeldCount: 1,
+    })
+  })
+})
+
+describe('kit utilization snapshot', () => {
+  it('counts active and upcoming units against sellable capacity', () => {
+    const product = { uuid: '22222222-2222-4222-8222-222222222222', name: 'Starlink Mini', sku: 'SL' }
+    const result = kitUtilizationSnapshot(
+      [
+        { quantity: 5, replacement_value: 1000, damaged_quantity: 1, maintenance_quantity: 0, lost_quantity: 0 },
+      ],
+      [
+        {
+          quantity: 2,
+          rentalStatus: 'active',
+          product,
+          startsOn: '2026-12-10',
+          endsOn: '2026-12-14',
+          pickupAt: '2026-12-10T01:00:00.000Z',
+          returnAt: '2026-12-14T01:00:00.000Z',
+        },
+        {
+          quantity: 1,
+          rentalStatus: 'approved',
+          product,
+          startsOn: '2026-12-20',
+          endsOn: '2026-12-21',
+          pickupAt: '2026-12-20T01:00:00.000Z',
+          returnAt: '2026-12-21T01:00:00.000Z',
+        },
+        {
+          quantity: 1,
+          rentalStatus: 'completed',
+          product,
+          startsOn: '2026-11-01',
+          endsOn: '2026-11-02',
+        },
+      ],
+      new Date('2026-12-12T04:00:00.000Z'),
+      '2026-12-12',
+    )
+
+    expect(result).toMatchObject({
+      capacityUnits: 4,
+      unitsOut: 3,
+      unitsAvailable: 1,
+      utilizationPercent: 75,
+      top: [{ uuid: product.uuid, name: 'Starlink Mini', quantity: 4 }],
+    })
+  })
+})
+
+describe('addon utilization snapshot', () => {
+  it('counts active and upcoming add-on units against catalog stock and ranks top bookings', () => {
+    const result = addonUtilizationSnapshot(
+      [{ quantity: 10 }, { quantity: 4 }],
+      [
+        {
+          quantity: 3,
+          rentalStatus: 'active',
+          startsOn: '2026-12-10',
+          endsOn: '2026-12-14',
+          pickupAt: '2026-12-10T01:00:00.000Z',
+          returnAt: '2026-12-14T01:00:00.000Z',
+          addon: { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod' },
+        },
+        {
+          quantity: 2,
+          rentalStatus: 'approved',
+          startsOn: '2026-12-20',
+          endsOn: '2026-12-21',
+          pickupAt: '2026-12-20T01:00:00.000Z',
+          returnAt: '2026-12-21T01:00:00.000Z',
+          addon: { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mic' },
+        },
+        {
+          quantity: 5,
+          rentalStatus: 'completed',
+          startsOn: '2026-11-01',
+          endsOn: '2026-11-02',
+          addon: { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod' },
+        },
+      ],
+      new Date('2026-12-12T04:00:00.000Z'),
+      '2026-12-12',
+    )
+
+    expect(result).toMatchObject({
+      capacityUnits: 14,
+      unitsOut: 5,
+      unitsAvailable: 9,
+      utilizationPercent: 35.7,
+      top: [
+        { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod', quantity: 8 },
+        { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mic', quantity: 2 },
+      ],
+    })
+    expect(topBookedAddons(result.top.map(item => ({
+      quantity: item.quantity,
+      rentalStatus: 'paid',
+      addon: item,
+    })), 7)).toHaveLength(2)
+  })
+})
+
+describe('promo sale comparison', () => {
+  const paid = (amount: number, deposit = 0) => [{
+    amount: amount + deposit,
+    status: 'paid',
+    paid_at: '2026-12-01T02:00:00.000Z',
+    created_at: '2026-12-01T02:00:00.000Z',
+    metadata: deposit > 0 ? { includesDeposit: true, depositAmount: deposit } : {},
+  }]
+
+  it('counts sale vs regular bookings using actual sales after discounts and commission', () => {
+    const result = promoSaleComparison([
+      {
+        uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        status: 'paid',
+        startsOn: '2026-12-05',
+        bookedOnSale: true,
+        totalAmount: 900,
+        depositAmount: 0,
+        commissionAmount: 100,
+        payments: paid(900),
+      },
+      {
+        uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        status: 'approved',
+        startsOn: '2026-12-08',
+        bookedOnSale: true,
+        totalAmount: 900,
+        depositAmount: 0,
+        commissionAmount: 0,
+        payments: paid(900),
+      },
+      {
+        uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        status: 'completed',
+        startsOn: '2026-12-10',
+        bookedOnSale: false,
+        totalAmount: 1200,
+        depositAmount: 0,
+        commissionAmount: 200,
+        payments: paid(1200),
+      },
+      {
+        uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        status: 'cancelled',
+        startsOn: '2026-12-11',
+        bookedOnSale: true,
+        totalAmount: 900,
+        depositAmount: 0,
+        commissionAmount: 0,
+        payments: paid(900),
+      },
+      {
+        uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        status: 'paid',
+        startsOn: '2026-11-30',
+        bookedOnSale: true,
+        totalAmount: 900,
+        depositAmount: 0,
+        commissionAmount: 0,
+        payments: paid(900),
+      },
+    ], '2026-12-01', '2026-12-12')
+
+    expect(result).toMatchObject({
+      startsOn: '2026-12-01',
+      endsOn: '2026-12-12',
+      saleBookings: 2,
+      regularBookings: 1,
+      saleRentAmount: 1700,
+      regularRentAmount: 1000,
+      leader: 'sale',
+    })
+  })
+
+  it('uses the discounted total and subtracts unpaid balance from actual sales', () => {
+    const result = promoSaleComparison([
+      {
+        uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        status: 'paid',
+        startsOn: '2026-12-03',
+        bookedOnSale: true,
+        totalAmount: 800,
+        depositAmount: 0,
+        commissionAmount: 50,
+        payments: paid(400),
+      },
+    ], '2026-12-01', '2026-12-31')
+
+    // rent 800 - unpaid balance 400 - commission 50 = 350
+    expect(result).toMatchObject({
+      saleBookings: 1,
+      regularBookings: 0,
+      saleRentAmount: 350,
+      leader: 'sale',
+    })
   })
 })
 

@@ -21,6 +21,8 @@ export interface PublicRentalItem {
   billingUnit?: 'day' | 'hour'
   billedHours?: number | null
   hourlyPrice?: number | null
+  /** True when this line was charged a sale price at booking time. */
+  bookedOnSale?: boolean
   product: {
     uuid: string
     slug: string
@@ -222,6 +224,8 @@ export interface RentalQuote {
   billingUnit?: 'day' | 'hour'
   hours?: number | null
   hourlyPrice?: number | null
+  /** True when the quote is using an active sale daily or hourly price. */
+  bookedOnSale?: boolean
   rentAmount: number
   lessAmount: number
   lineTotal: number

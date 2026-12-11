@@ -680,6 +680,7 @@ export async function updateWaiverInviteSchedule(
     billingUnit: quote.billingUnit,
     billedHours: quote.hours,
     hourlyPrice: quote.hourlyPrice,
+    bookedOnSale: quote.bookedOnSale,
   })
 
   await insertRentalStatusHistory(client, {

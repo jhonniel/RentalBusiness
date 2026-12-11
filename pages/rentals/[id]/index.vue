@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { canCustomerPayRental, canSubmitRentalRequest, customerRentalNextLabel, customerRentalNextPath } from '~/utils/rental'
@@ -349,7 +350,10 @@ async function cancelRental() {
                 :key="item.uuid"
                 class="flex items-center justify-between gap-3 rounded-xl border border-[#12201a]/8 px-4 py-3 text-sm"
               >
-                <span class="min-w-0 font-medium break-words text-[#12201a]">{{ item.product.name }}</span>
+                <span class="inline-flex min-w-0 items-center gap-2 font-medium break-words text-[#12201a]">
+                  <span>{{ item.product.name }}</span>
+                  <RentalSaleBadge v-if="item.bookedOnSale" />
+                </span>
                 <span class="shrink-0 text-[#5c6a64]">Qty {{ item.quantity }}</span>
               </li>
               <li

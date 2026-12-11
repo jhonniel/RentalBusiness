@@ -38,6 +38,7 @@ import {
 import { insertAsset, listActiveAssetAssignmentHolds, listAssets, listCurrentRentalHolds, updateAssetByUuid } from '../repositories/equipment.repository'
 import { compressImageForStorage } from '../utils/image-compress'
 import { getProductAddonOffers, getProductLinkedAddonUuids } from './addon.service'
+import { recordProductPriceHistory } from './product-price-history.service'
 
 type Client = SupabaseClient<Database>
 
@@ -212,7 +213,13 @@ function toProductWrite(input: ProductInput, categoryId: number, slug: string, s
   }
 }
 
-export async function saveProduct(event: H3Event, client: Client, input: ProductInput, uuid?: string) {
+export async function saveProduct(
+  event: H3Event,
+  client: Client,
+  input: ProductInput,
+  uuid?: string,
+  options?: { actorId?: number | null },
+) {
   const category = await findCategoryIdByUuid(client, input.categoryUuid)
   if (!category) {
     throw new AppError('Category not found.', 404, ERROR_CODES.NOT_FOUND)
@@ -231,6 +238,27 @@ export async function saveProduct(event: H3Event, client: Client, input: Product
   const identity = await findProductIdByUuid(client, row.uuid)
   const images = identity ? await listProductImages(client, identity.id) : []
   const product = toPublicProduct(row, images, supabaseUrl())
+
+  if (identity) {
+    await recordProductPriceHistory({
+      event,
+      client,
+      productId: identity.id,
+      previous,
+      next: {
+        daily_price: row.daily_price,
+        weekly_price: row.weekly_price,
+        monthly_price: row.monthly_price,
+        hourly_price: row.hourly_price,
+        sale_daily_price: row.sale_daily_price,
+        sale_ends_at: row.sale_ends_at,
+        sale_hourly_price: row.sale_hourly_price,
+        sale_hourly_ends_at: row.sale_hourly_ends_at,
+      },
+      actorId: options?.actorId ?? null,
+      source: uuid ? 'update' : 'create',
+    })
+  }
 
   await recordAudit(event, client, {
     action: uuid ? 'product.update' : 'product.create',

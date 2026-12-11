@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
+import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBookingDate } from '~/utils/datetime'
 import { customerRentalNextLabel } from '~/utils/rental'
 import { productVisual } from '~/utils/storefront'
@@ -39,8 +40,12 @@ const nextLabel = computed(() => customerRentalNextLabel(props.rental))
         >
       </div>
       <div class="min-w-0">
-        <p class="truncate font-semibold text-[#12201a]">
-          {{ name }}
+        <p class="flex min-w-0 items-center gap-2 font-semibold text-[#12201a]">
+          <span class="min-w-0 truncate">{{ name }}</span>
+          <RentalSaleBadge
+            v-if="rental.items.some(item => item.bookedOnSale)"
+            compact
+          />
         </p>
         <p class="mt-1 text-sm break-words text-[#5c6a64]">
           {{ rental.code }}

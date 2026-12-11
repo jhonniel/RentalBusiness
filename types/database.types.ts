@@ -287,6 +287,58 @@ export interface Database {
           },
         ]
       }
+      product_price_history: {
+        Row: {
+          id: number
+          uuid: string
+          product_id: number
+          field: string
+          previous_amount: number | null
+          next_amount: number | null
+          previous_ends_at: string | null
+          next_ends_at: string | null
+          actor_id: number | null
+          source: string
+          created_at: string
+        }
+        Insert: {
+          product_id: number
+          field: string
+          uuid?: string
+          previous_amount?: number | null
+          next_amount?: number | null
+          previous_ends_at?: string | null
+          next_ends_at?: string | null
+          actor_id?: number | null
+          source?: string
+          created_at?: string
+        }
+        Update: {
+          field?: string
+          previous_amount?: number | null
+          next_amount?: number | null
+          previous_ends_at?: string | null
+          next_ends_at?: string | null
+          actor_id?: number | null
+          source?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'product_price_history_product_id_fkey'
+            columns: ['product_id']
+            isOneToOne: false
+            referencedRelation: 'products'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'product_price_history_actor_id_fkey'
+            columns: ['actor_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       product_images: {
         Row: {
           id: number
@@ -592,6 +644,7 @@ export interface Database {
           billing_unit: string
           billed_hours: number | null
           hourly_price: number | null
+          booked_on_sale: boolean
           created_at: string
         }
         Insert: {
@@ -603,6 +656,7 @@ export interface Database {
           billing_unit?: string
           billed_hours?: number | null
           hourly_price?: number | null
+          booked_on_sale?: boolean
           uuid?: string
         }
         Update: {
@@ -612,6 +666,7 @@ export interface Database {
           billing_unit?: string
           billed_hours?: number | null
           hourly_price?: number | null
+          booked_on_sale?: boolean
         }
         Relationships: [
           {

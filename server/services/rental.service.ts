@@ -8,7 +8,7 @@ import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import { evaluateAvailability } from '../../utils/availability'
 import { isPastBusinessDate } from '../../utils/datetime'
 import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
-import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow } from '../../utils/product-sale'
+import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow, productHourlySaleActive, productSaleActive } from '../../utils/product-sale'
 import { resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
 import { isRentalCode, toPublicRental } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
@@ -128,6 +128,21 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
 
   const billingUnit = hourly ? 'hour' as const : 'day' as const
   const days = 'days' in line ? line.days : window.days
+  const bookedOnSale = hourly
+    ? productHourlySaleActive(
+        product.hourly_price === null || product.hourly_price === undefined ? null : Number(product.hourly_price),
+        product.sale_hourly_price === null || product.sale_hourly_price === undefined
+          ? null
+          : Number(product.sale_hourly_price),
+        product.sale_hourly_ends_at ?? null,
+      )
+    : productSaleActive(
+        Number(product.daily_price),
+        product.sale_daily_price === null || product.sale_daily_price === undefined
+          ? null
+          : Number(product.sale_daily_price),
+        product.sale_ends_at ?? null,
+      )
   let exceptRentalId: number | undefined
   let retainUuids: string[] | undefined
   if (options?.exceptRentalUuid) {
@@ -161,6 +176,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     hourlyPrice: hourly ? hourlyPrice : null,
     quantity: line.quantity,
     dailyPrice: chargedDailyPriceFromRow(product),
+    bookedOnSale,
     rentAmount: line.rentAmount,
     lessAmount: line.lessAmount,
     lineTotal: line.lineTotal,
@@ -250,6 +266,7 @@ export async function createRental(
       billing_unit: quote.billingUnit,
       billed_hours: quote.billingUnit === 'hour' ? quote.hours : null,
       hourly_price: quote.billingUnit === 'hour' ? quote.hourlyPrice : null,
+      booked_on_sale: quote.bookedOnSale,
     })
 
     await persistRentalAddonLines(client, created.id, quote.addons ?? [])
@@ -502,6 +519,7 @@ export async function rescheduleOwnRental(
     billingUnit: quote.billingUnit,
     billedHours: quote.hours,
     hourlyPrice: quote.hourlyPrice,
+    bookedOnSale: quote.bookedOnSale,
   })
   await updateRentalDraft(admin, rental.uuid, schedule)
 
