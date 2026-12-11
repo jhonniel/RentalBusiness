@@ -1,6 +1,6 @@
 export const APP_NAME = 'JRY Rentals'
-export const APP_TAGLINE = 'Premium gear for your next adventure.'
-export const APP_DESCRIPTION = 'Rent Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Check available dates and book online with JRY Rentals.'
+export const APP_TAGLINE = 'Rent / Create / Explore'
+export const APP_DESCRIPTION = 'Rent / Create / Explore. Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Book online with JRY Rentals.'
 
 export const BUSINESS_TIMEZONE = 'Asia/Manila'
 export const BUSINESS_CURRENCY = 'PHP'
@@ -21,12 +21,12 @@ export const FACEBOOK_URL = 'https://www.facebook.com/jryrentals/'
 export const FACEBOOK_MESSENGER_URL = 'https://www.facebook.com/jryrentals'
 export const INSTAGRAM_URL = 'https://www.instagram.com/jryrentals'
 
-export const CURRENT_COOKIE_POLICY_VERSION = 'JRY-COOKIE-v1.0'
+export const CURRENT_COOKIE_POLICY_VERSION = 'JRY-COOKIE-v1.1'
 export const CURRENT_COOKIE_POLICY_META = {
   version: CURRENT_COOKIE_POLICY_VERSION,
   title: 'Cookie Policy',
   effectiveDate: '2026-09-18',
-  lastUpdated: '2026-09-18',
+  lastUpdated: '2026-12-12',
 } as const
 export const COOKIE_CONSENT_STORAGE_KEY = 'jry-cookie-consent'
 

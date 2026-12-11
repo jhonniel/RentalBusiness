@@ -1,4 +1,4 @@
-import { APP_DESCRIPTION, APP_NAME } from '~/utils/constants'
+import { APP_DESCRIPTION, APP_NAME, APP_TAGLINE } from '~/utils/constants'
 import { canonicalOrigin, defaultOgImage, siteCanonical, siteRobots } from '~/utils/seo'
 
 /** The site address for canonical links, sharing tags, and search data: always the main domain on the live site. */
@@ -24,7 +24,7 @@ export function useSiteMeta(options: SiteMetaOptions | (() => SiteMetaOptions) =
   const ogType = resolved.value.ogType ?? 'website'
 
   function title() {
-    return resolved.value.title ? `${resolved.value.title} · ${APP_NAME}` : `${APP_NAME} · Equipment Rentals`
+    return resolved.value.title ? `${resolved.value.title} · ${APP_NAME}` : `${APP_NAME} · ${APP_TAGLINE}`
   }
   function description() {
     return resolved.value.description ?? APP_DESCRIPTION

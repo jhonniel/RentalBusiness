@@ -25,7 +25,7 @@ withDefaults(defineProps<{
           Link preview
         </p>
         <p class="text-sm font-medium text-stone-900">
-          {{ kind === 'feedback' ? 'Rate your rental · JRY Rentals' : 'JRY Rentals · Equipment Rentals' }}
+          {{ kind === 'feedback' ? 'Rate your rental · JRY Rentals' : 'JRY Rentals · Rent / Create / Explore' }}
         </p>
       </figcaption>
     </figure>

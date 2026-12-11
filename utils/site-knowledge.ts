@@ -42,7 +42,7 @@ export const POLICY_DOCUMENTS = [
     path: '/cookies',
     label: 'Read the Cookie Policy',
     pattern: /\bcookies?\b/i,
-    summary: 'Our Cookie Policy explains that we only use the cookies and browser storage needed to keep you signed in and complete bookings. We do not use advertising, marketing, or third-party analytics cookies.',
+    summary: 'Our Cookie Policy explains essential cookies for sign-in and bookings, and that after you accept we load Google Tag Manager to measure site use. We do not use advertising cookies.',
   },
 ] as const
 

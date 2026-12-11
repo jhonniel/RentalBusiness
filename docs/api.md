@@ -323,7 +323,7 @@ The published Terms are versioned (`JRY-TC-v1.0`) and public at `/terms`. They g
 
 ### Cookie Policy
 
-The published Cookie Policy is versioned (`JRY-COOKIE-v1.0`) and public at `/cookies`. It describes essential session cookies used to sign in. Visitors see a consent notice until they accept the current version; that acknowledgment is stored only in the browser. Registration still requires Terms and Privacy, not a separate cookie checkbox.
+The published Cookie Policy is versioned (`JRY-COOKIE-v1.1`) and public at `/cookies`. It describes essential session cookies used to sign in, and Google Tag Manager (`GTM-T99S8FFS`, override with `NUXT_PUBLIC_GTM_ID`) loaded only after the visitor accepts the current Cookie Policy. Visitors see a consent notice until they accept; that acknowledgment is stored only in the browser. Registration still requires Terms and Privacy, not a separate cookie checkbox.
 
 | Method | Path | Notes |
 | --- | --- | --- |

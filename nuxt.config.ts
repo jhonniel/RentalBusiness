@@ -38,7 +38,7 @@ export default defineNuxtConfig({
       meta: [
         { name: 'theme-color', content: '#0f1c17' },
         { name: 'format-detection', content: 'telephone=no' },
-        { name: 'description', content: 'Rent Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Check available dates and book online with JRY Rentals.' },
+        { name: 'description', content: 'Rent / Create / Explore. Starlink Mini, drones, cameras, speakers, and camping gear in Davao City. Book online with JRY Rentals.' },
         { property: 'og:site_name', content: 'JRY Rentals' },
       ],
       link: [
@@ -85,6 +85,8 @@ export default defineNuxtConfig({
       // Ownership codes for Google Search Console and Bing Webmaster Tools (public, shown on the home page).
       googleSiteVerification: process.env.NUXT_PUBLIC_GOOGLE_SITE_VERIFICATION || '',
       bingSiteVerification: process.env.NUXT_PUBLIC_BING_SITE_VERIFICATION || '',
+      /** Google Tag Manager container id (loads after Cookie Policy accept). */
+      gtmId: process.env.NUXT_PUBLIC_GTM_ID || 'GTM-T99S8FFS',
       supabaseUrl: publicSupabaseUrl,
       supabaseAnonKey: publicSupabaseKey,
     },

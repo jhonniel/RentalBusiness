@@ -1,9 +1,9 @@
 JRY RENTALS
 COOKIE POLICY
 
-Version: JRY-COOKIE-v1.0
+Version: JRY-COOKIE-v1.1
 Effective Date: September 18, 2026
-Last Updated: September 18, 2026
+Last Updated: December 12, 2026
 
 This Cookie Policy explains how JRY Rentals (“JRY Rentals,” “we,” “us,” or “our”) uses cookies and similar technologies on the JRY Rentals website and rental platform.
 
@@ -40,12 +40,17 @@ The site may store non-essential display preferences in local storage (for examp
 
 Cookie Policy acknowledgment is stored in local storage on your device so we do not show the notice again until this policy version changes. That record stays on your device and is not sent as a tracking cookie.
 
-C. What we do not use today
-We do not currently set advertising cookies, marketing pixels, or third-party analytics cookies.
+C. Measurement (after you accept)
+After you accept this Cookie Policy on the website, we load Google Tag Manager (container GTM-T99S8FFS). Google Tag Manager may set cookies or similar storage used to measure how visitors use the site (for example page views). It is not used for advertising on our storefront.
+
+You can refuse by not accepting the notice, or clear this site’s cookies and local storage later. Essential sign-in cookies still work either way.
+
+D. What we do not use today
+We do not currently set advertising cookies or marketing pixels for ads.
 
 The public chat assistant sends questions you type to our servers so we can answer. Chat messages are not stored as cookies.
 
-If we later enable analytics or marketing technologies, we will update this Cookie Policy and, where required, provide controls for non-essential cookies.
+If we later enable marketing technologies beyond measurement, we will update this Cookie Policy and, where required, provide additional controls.
 
 4. LEGAL BASIS
 Essential cookies are used because they are necessary to provide the website, accounts, and rental service you request.
@@ -71,7 +76,7 @@ Authentication cookies are set in connection with our hosting and identity provi
 We do not sell personal information and do not use cookies to sell your data.
 
 8. UPDATES
-This Cookie Policy is versioned (JRY-COOKIE-v1.0). If we publish a later version, the new text applies going forward. The notice on the website will ask you to acknowledge the new version.
+This Cookie Policy is versioned (JRY-COOKIE-v1.1). If we publish a later version, the new text applies going forward. The notice on the website will ask you to acknowledge the new version.
 
 9. CONTACT
 Questions about cookies or privacy: jryrentals@gmail.com

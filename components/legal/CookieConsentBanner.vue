@@ -1,25 +1,12 @@
 <script setup lang="ts">
 import { COOKIE_CONSENT_STORAGE_KEY, CURRENT_COOKIE_POLICY_VERSION } from '~/utils/constants'
+import { hasCookieConsent, loadGoogleTagManager } from '~/utils/gtm'
 
-function hasCurrentConsent() {
-  if (!import.meta.client) {
-    return false
-  }
-
-  try {
-    const raw = window.localStorage.getItem(COOKIE_CONSENT_STORAGE_KEY)
-    const parsed = raw ? JSON.parse(raw) as { version?: string } : null
-    return parsed?.version === CURRENT_COOKIE_POLICY_VERSION
-  }
-  catch {
-    return false
-  }
-}
-
-const accepted = useState('cookie-consent-accepted', () => hasCurrentConsent())
+const config = useRuntimeConfig()
+const accepted = useState('cookie-consent-accepted', () => hasCookieConsent())
 
 onMounted(() => {
-  accepted.value = hasCurrentConsent()
+  accepted.value = hasCookieConsent()
 })
 
 function accept() {
@@ -28,6 +15,7 @@ function accept() {
       version: CURRENT_COOKIE_POLICY_VERSION,
       acceptedAt: new Date().toISOString(),
     }))
+    loadGoogleTagManager(String(config.public.gtmId || ''))
   }
   accepted.value = true
 }
@@ -54,7 +42,7 @@ function accept() {
         id="cookie-consent-copy"
         class="mt-2 text-sm leading-6 text-[#4a5a54]"
       >
-        We use essential cookies to keep you signed in and run bookings. We do not use advertising cookies.
+        We use essential cookies to keep you signed in and run bookings. After you accept, we also load Google Tag Manager to measure site use. We do not use advertising cookies.
         Read the
         <NuxtLink
           to="/cookies"
