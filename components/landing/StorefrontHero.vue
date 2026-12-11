@@ -26,7 +26,7 @@ const heroItems = [
     <div class="mx-auto grid max-w-7xl items-center gap-8 bg-white px-4 pb-12 pt-8 sm:gap-10 sm:px-6 sm:pb-16 sm:pt-12 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] lg:px-8 lg:pb-20 lg:pt-16">
       <div>
         <p class="text-xs font-semibold uppercase tracking-[0.22em] text-[#5b6b64]">
-          Cameras / Drones / Starlink
+          Rent / Create / Explore
         </p>
         <h1 class="font-display mt-3 max-w-xl text-[2rem] leading-[1.15] break-words text-[#12201a] sm:mt-4 sm:text-5xl lg:text-6xl">
           Premium Gear for Your Next Adventure

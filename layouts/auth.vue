@@ -14,7 +14,7 @@ const points = [
       <AppLogo on-dark />
       <div class="relative z-10 max-w-md">
         <p class="text-xs font-semibold uppercase tracking-[0.2em] text-white/55">
-          Cameras / Drones / Starlink
+          Rent / Create / Explore
         </p>
         <h2 class="font-display mt-4 text-4xl leading-tight">
           Rent the kit. Keep the shoot moving.
