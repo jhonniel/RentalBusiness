@@ -180,6 +180,10 @@ On `/admin/rentals/[id]/continue`, admins arrange hourly bookings (pickup + hour
 
 Admin **Settings → Main device QR** manages promo slides for `/devices/lookup` (`device_lookup_ads` + public `device-lookup-ad-images`). Carousel style matches Social Media promotions (image and/or title/subtitle, optional link, show/hide, reorder). Public `GET /api/devices/lookup/promos`. Paste `supabase/migrations/20261201120000_device_lookup_ads.sql`.
 
+## Phase 50 — Main device QR page style (completed)
+
+Admin **Settings → Main device QR** also picks a page style and accent color for `/devices/lookup` (same theme list as Promotion QR codes, including seasonal looks). Stored in `settings` key `device_lookup_page` as `{ theme, accentColor }` (default `night` / `#34d399`). Public `GET /api/devices/lookup/promos` and admin list return `theme` + `accentColor`; `PATCH /api/admin/device-lookup-ads/appearance` saves them. No new SQL — uses the existing `settings` table. Christmas snow follows the promo page rules (including reduced-motion hide); Valentine uses a heart card border only.
+
 ## Phase 33 — Random rental booking code suffix (completed)
 
 `generate_rental_code()` still issues `JRY-YYYYMMDD-#####`, but the last 5 digits are random (0–99999, zero-padded) instead of `rental_code_seq`, with retries until unique. Existing codes are unchanged. Paste `supabase/migrations/20261201140000_rental_code_random_suffix.sql`.
@@ -259,7 +263,7 @@ The **Style** list of a promotion QR (Admin → Social Media → Promotion QR co
 - **Coffee**: warm cream paper, espresso brown writing, a cafe-menu serif.
 - **Y2K**: pink, lilac and cyan page with little sparkles, a card with a pink-to-cyan edge, glossy buttons with a glow, and an early-2000s tech headline font (Orbitron) over a rounded body font (Nunito).
 - **Art**: gallery paper with paint splashes, a card like a framed print with a flat offset shadow, and a marker headline (Permanent Marker).
-- **Christmas**: snowy mint page, a card with a red and white candy-cane edge and a row of snowflakes on top, a gift icon for each highlight, and a festive headline (Mountains of Christmas).
+- **Christmas**: mint page with live falling snow (hidden when the visitor prefers reduced motion), a card with a red and white candy-cane edge and a row of snowflakes on top, a gift icon for each highlight, and a festive headline (Mountains of Christmas).
 - **Indie** (underground analog zine): photocopied paper with film grain on the page and the card, a sheet pinned a little crooked with a strip of tape on top, an ink-stamp badge, typewriter text (Special Elite headline, Courier Prime body), asterisk bullets, hard-shadow buttons that press in, and ink red as the signature color.
 
 Each style keeps the admin's color for the button. Until the admin picks a color of their own (the default dark green), a style uses its own signature color. The web font a style needs is loaded only on that promotion page, never on other pages.
@@ -267,6 +271,17 @@ Each style keeps the admin's color for the button. Until the admin picks a color
 Needs `supabase/migrations/20261208150000_promo_qr_styles.sql` (paste it again if an earlier version without Indie was pasted; only widens the allowed style values; existing promotions are untouched). Until it is pasted, choosing one of the new styles is refused with a message naming that file, and the four old styles work as before.
 
 Code: `utils/promo-qr.ts` (style list, palettes, `look`), `components/promo/PromoQrView.vue`. The scratch-to-claim popup uses the same style (colors, corners, fonts, and buttons) so the look holds until the voucher is claimed.
+
+## Phase 49 — Seasonal promotion QR styles (completed)
+
+The Style list gains four seasonal looks:
+
+- **Valentine**: soft rose page, heart border around the card (no falling hearts), romance script headline (Great Vibes), heart bullets.
+- **Easter**: spring meadow pastels, pastel striped card edge, Quicksand type, egg bullets.
+- **Halloween**: night sky page, pumpkin-orange rim, Creepster headline, ghost bullets.
+- **Summer**: sunny sky-to-sand page, sky-blue card rim, Fredoka headline, sun bullets.
+
+Needs `supabase/migrations/20261213120000_promo_qr_seasonal_styles.sql` (widens `promo_qr_codes_theme_check`; safe to re-run). Until it is pasted, choosing one of these four is refused with a message naming that file.
 
 ## Phase 47 — Dashboard today’s ops, open money, kit utilization (completed)
 

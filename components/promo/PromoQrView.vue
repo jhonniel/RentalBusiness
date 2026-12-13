@@ -45,6 +45,39 @@ const look = computed(() => palette.value.look)
 const buttonRadius = computed(() => promoQrButtonRadius(props.promo.buttonShape, look.value))
 const centered = computed(() => props.promo.textAlign === 'center')
 const onCard = computed(() => palette.value.cardBackground !== 'transparent')
+const isChristmas = computed(() => look.value.skin === 'christmas')
+
+type SeasonalParticle = {
+  id: number
+  layer: 'front' | 'back'
+  left: string
+  delay: string
+  duration: string
+  size: string
+  opacity: number
+  drift: string
+}
+
+function seasonalParticles(count: number, frontEvery: number): SeasonalParticle[] {
+  return Array.from({ length: count }, (_, index) => {
+    const front = index % frontEvery === 0
+    return {
+      id: index,
+      layer: front ? 'front' as const : 'back' as const,
+      left: `${((index * 37) + 5) % 100}%`,
+      delay: `${-((index * 0.41) % 10)}s`,
+      duration: `${6.5 + (index % 8) * (front ? 0.85 : 1.15)}s`,
+      size: `${(front ? 0.42 : 0.26) + (index % 5) * (front ? 0.16 : 0.12)}rem`,
+      opacity: (front ? 0.55 : 0.32) + (index % 4) * 0.1,
+      drift: `${(index % 2 === 0 ? 1 : -1) * (10 + (index % 6) * (front ? 14 : 9))}px`,
+    }
+  })
+}
+
+/** Soft flakes for the Christmas page: positions and timing stay fixed so the fall loops smoothly. */
+const christmasSnowflakes = seasonalParticles(48, 3)
+const christmasSnowBack = christmasSnowflakes.filter(flake => flake.layer === 'back')
+const christmasSnowFront = christmasSnowflakes.filter(flake => flake.layer === 'front')
 
 // The Poster style uses the photo as the page background, so it is not repeated inside the page.
 const inlineImage = computed(() => props.promo.theme === 'poster' ? null : props.promo.imageUrl)
@@ -313,12 +346,32 @@ async function copyVoucher() {
 
 <template>
   <div
-    class="w-full"
+    class="relative w-full"
     :class="[preview ? 'overflow-hidden rounded-2xl' : 'min-h-dvh', `promo-skin-${look.skin}`]"
     :style="{ background: palette.pageBackground, color: palette.text, fontFamily: look.fontFamily || undefined }"
   >
     <div
-      class="mx-auto flex w-full max-w-md flex-col px-4"
+      v-if="isChristmas"
+      class="promo-christmas-snow promo-christmas-snow-back pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      aria-hidden="true"
+    >
+      <span
+        v-for="flake in christmasSnowBack"
+        :key="flake.id"
+        class="promo-christmas-flake absolute top-0 rounded-full bg-white"
+        :style="{
+          left: flake.left,
+          width: flake.size,
+          height: flake.size,
+          opacity: flake.opacity,
+          animationDelay: flake.delay,
+          animationDuration: flake.duration,
+          '--flake-drift': flake.drift,
+        }"
+      />
+    </div>
+    <div
+      class="relative z-[1] mx-auto flex w-full max-w-md flex-col px-4"
       :class="[
         centered ? 'items-center text-center' : 'items-start text-left',
         preview ? 'py-6' : 'py-10 sm:py-14',
@@ -690,6 +743,26 @@ async function copyVoucher() {
       </p>
     </div>
 
+    <div
+      v-if="isChristmas"
+      class="promo-christmas-snow promo-christmas-snow-front pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      aria-hidden="true"
+    >
+      <span
+        v-for="flake in christmasSnowFront"
+        :key="flake.id"
+        class="promo-christmas-flake absolute top-0 rounded-full bg-white"
+        :style="{
+          left: flake.left,
+          width: flake.size,
+          height: flake.size,
+          opacity: flake.opacity,
+          animationDelay: flake.delay,
+          animationDuration: flake.duration,
+          '--flake-drift': flake.drift,
+        }"
+      />
+    </div>
     <template v-if="!preview && scratchMode && voucher">
       <UModal
         v-model:open="scratchOpen"
@@ -977,7 +1050,7 @@ async function copyVoucher() {
   border: 2px solid #161616;
 }
 
-/* Christmas: a red and white candy-cane edge, a row of snowflakes on top, and a festive headline. */
+/* Christmas: falling snow, a red and white candy-cane edge, and a festive headline. */
 .promo-skin-christmas h1 {
   font-size: 1.85rem;
   line-height: 1.15;
@@ -999,6 +1072,159 @@ async function copyVoucher() {
   font-size: 0.8rem;
   letter-spacing: 0.35em;
   color: #1b7f4b;
+}
+
+.promo-christmas-flake {
+  transform: translate3d(0, -12vh, 0);
+  animation-name: promo-christmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+  will-change: transform;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.55);
+}
+
+.promo-christmas-snow-front .promo-christmas-flake {
+  box-shadow: 0 0 10px rgba(255, 255, 255, 0.75);
+  filter: blur(0.15px);
+}
+
+@keyframes promo-christmas-fall {
+  0% {
+    transform: translate3d(0, -12vh, 0);
+  }
+  100% {
+    transform: translate3d(var(--flake-drift, 16px), 112vh, 0);
+  }
+}
+
+/* Valentine: soft rose card, heart-only border, and a script headline. */
+.promo-skin-valentine h1 {
+  font-size: 2.35rem;
+  line-height: 1.2;
+  font-weight: 400;
+}
+
+.promo-skin-valentine article {
+  border-color: transparent !important;
+  border-width: 1.1rem !important;
+  background:
+    linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92)) padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Ctext x='11' y='16' text-anchor='middle' font-size='14' fill='%23e11d48'%3E%E2%99%A5%3C/text%3E%3C/svg%3E")
+      border-box !important;
+  background-repeat: no-repeat, repeat;
+  background-clip: padding-box, border-box;
+}
+
+.promo-skin-valentine article::before {
+  content: '♥  ♡  ♥  ♡  ♥';
+  display: block;
+  padding-top: 0.35rem;
+  text-align: center;
+  font-size: 0.8rem;
+  letter-spacing: 0.35em;
+  color: #e11d48;
+}
+
+.promo-skin-valentine .promo-coupon-stub {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(255 228 230 / 35%) 0%, transparent 55%),
+    linear-gradient(160deg, #e11d48 0%, #9f1239 70%) !important;
+}
+
+/* Easter: spring pastels and a dotted egg-like edge. */
+.promo-skin-easter h1 {
+  font-size: 1.7rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.promo-skin-easter article {
+  border-color: transparent !important;
+  background:
+    linear-gradient(#fffef8, #fffef8) padding-box,
+    repeating-linear-gradient(90deg, #86efac 0, #86efac 10px, #f9a8d4 10px, #f9a8d4 20px, #93c5fd 20px, #93c5fd 30px, #fde047 30px, #fde047 40px) border-box !important;
+}
+
+.promo-skin-easter article::before {
+  content: '✦  Easter  ✦';
+  display: block;
+  padding-top: 0.85rem;
+  text-align: center;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #7c3aed;
+}
+
+.promo-skin-easter .promo-coupon-stub {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(253 224 71 / 28%) 0%, transparent 55%),
+    linear-gradient(160deg, #34d399 0%, #059669 70%) !important;
+}
+
+/* Halloween: night card with a pumpkin-orange rim. */
+.promo-skin-halloween h1 {
+  font-size: 2rem;
+  line-height: 1.15;
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #fdba74;
+}
+
+.promo-skin-halloween article {
+  border-color: #f97316 !important;
+}
+
+.promo-skin-halloween article::before {
+  content: '🦇  BOO  🦇';
+  display: block;
+  padding-top: 0.85rem;
+  text-align: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.32em;
+  color: #fdba74;
+}
+
+.promo-skin-halloween .promo-coupon-stub {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(249 115 22 / 30%) 0%, transparent 55%),
+    linear-gradient(160deg, #ea580c 0%, #7c2d12 70%) !important;
+}
+
+/* Summer: sunny beach card with a sky-blue rim. */
+.promo-skin-summer h1 {
+  font-size: 1.85rem;
+  line-height: 1.15;
+  font-weight: 700;
+}
+
+.promo-skin-summer article {
+  border-color: #38bdf8 !important;
+}
+
+.promo-skin-summer article::before {
+  content: '☀  Summer  ☀';
+  display: block;
+  padding-top: 0.85rem;
+  text-align: center;
+  font-size: 0.72rem;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: #0284c7;
+}
+
+.promo-skin-summer .promo-coupon-stub {
+  background:
+    radial-gradient(120% 90% at 0% 0%, rgb(253 224 71 / 35%) 0%, transparent 55%),
+    linear-gradient(160deg, #0ea5e9 0%, #0369a1 70%) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .promo-christmas-snow {
+    display: none;
+  }
 }
 
 /* Claim popup follows each skin: square Pixel coupon, Y2K shine already on the buttons. */

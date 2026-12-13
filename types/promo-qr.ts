@@ -1,7 +1,7 @@
 import type { WifiNetwork } from '~/utils/wifi'
 import type { PublicSocialAdVoucher, PublicSocialLink } from './social-link'
 
-export type PromoQrTheme = 'clean' | 'bold' | 'night' | 'poster' | 'aesthetic' | 'modern' | 'pixel' | 'coffee' | 'y2k' | 'art' | 'christmas' | 'indie'
+export type PromoQrTheme = 'clean' | 'bold' | 'night' | 'poster' | 'aesthetic' | 'modern' | 'pixel' | 'coffee' | 'y2k' | 'art' | 'christmas' | 'indie' | 'valentine' | 'easter' | 'halloween' | 'summer'
 export type PromoQrTextAlign = 'center' | 'left'
 export type PromoQrButtonShape = 'pill' | 'rounded' | 'square'
 

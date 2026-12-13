@@ -5,6 +5,10 @@ import type { PublicSocialLink } from '~/types/social-link'
 import { APP_NAME } from '~/utils/constants'
 import { formatBookingDate, formatBusinessDateTime } from '~/utils/datetime'
 import {
+  DEFAULT_DEVICE_LOOKUP_ACCENT,
+  DEFAULT_DEVICE_LOOKUP_THEME,
+} from '~/utils/device-lookup-page'
+import {
   RENTAL_BOOKING_CODE_BODY_DIGITS,
   RENTAL_BOOKING_CODE_BODY_MAX_LENGTH,
   RENTAL_BOOKING_CODE_PREFIX,
@@ -19,6 +23,7 @@ import {
   deviceLookupPath,
   wifiJoinUri,
 } from '~/utils/registered-device'
+import { promoQrPalette } from '~/utils/promo-qr'
 import { socialButtonIconName } from '~/utils/social-link'
 
 definePageMeta({
@@ -37,12 +42,70 @@ const socialLinks = computed(() => (socialPage.value?.links || []).filter(link =
 const { data: promoPage } = await useFetch<PublicDeviceLookupAdsResponse>('/api/devices/lookup/promos', {
   lazy: true,
   server: false,
-  default: () => ({ ads: [] }),
+  default: () => ({
+    ads: [],
+    theme: DEFAULT_DEVICE_LOOKUP_THEME,
+    accentColor: DEFAULT_DEVICE_LOOKUP_ACCENT,
+  }),
 })
 const activeAds = computed(() => (promoPage.value?.ads || []).filter(ad => ad.isActive && (ad.imageUrl || ad.title)))
 const slideIndex = ref(0)
 const slideDirection = ref<'left' | 'right'>('left')
 const currentAd = computed(() => activeAds.value[slideIndex.value] || null)
+
+const palette = computed(() => promoQrPalette(
+  promoPage.value?.theme || DEFAULT_DEVICE_LOOKUP_THEME,
+  promoPage.value?.accentColor || DEFAULT_DEVICE_LOOKUP_ACCENT,
+))
+const look = computed(() => palette.value.look)
+const isChristmas = computed(() => look.value.skin === 'christmas')
+const cardRadius = computed(() => look.value.cardRadius || '1rem')
+const buttonRadius = computed(() => look.value.squareButtons ? '0' : '0.75rem')
+
+type SeasonalParticle = {
+  id: number
+  layer: 'front' | 'back'
+  left: string
+  delay: string
+  duration: string
+  size: string
+  opacity: number
+  drift: string
+}
+
+function seasonalParticles(count: number, frontEvery: number): SeasonalParticle[] {
+  return Array.from({ length: count }, (_, index) => {
+    const front = index % frontEvery === 0
+    return {
+      id: index,
+      layer: front ? 'front' as const : 'back' as const,
+      left: `${((index * 37) + 5) % 100}%`,
+      delay: `${-((index * 0.41) % 10)}s`,
+      duration: `${6.5 + (index % 8) * (front ? 0.85 : 1.15)}s`,
+      size: `${(front ? 0.42 : 0.26) + (index % 5) * (front ? 0.16 : 0.12)}rem`,
+      opacity: (front ? 0.55 : 0.32) + (index % 4) * 0.1,
+      drift: `${(index % 2 === 0 ? 1 : -1) * (10 + (index % 6) * (front ? 14 : 9))}px`,
+    }
+  })
+}
+
+const christmasSnowflakes = seasonalParticles(48, 3)
+const christmasSnowBack = christmasSnowflakes.filter(flake => flake.layer === 'back')
+const christmasSnowFront = christmasSnowflakes.filter(flake => flake.layer === 'front')
+
+useHead({
+  link: computed(() => {
+    if (!look.value.fontUrl) {
+      return []
+    }
+    const href = look.value.fontUrl
+    return [
+      { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+      { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: '' },
+      { rel: 'stylesheet', href },
+    ]
+  }),
+})
 
 watch(activeAds, (ads) => {
   if (slideIndex.value >= ads.length) {
@@ -260,34 +323,93 @@ async function joinWifi() {
 </script>
 
 <template>
-  <div class="device-page min-h-screen bg-[#0f1a15] text-stone-100">
-    <div class="device-glow pointer-events-none absolute inset-x-0 top-0 h-72 opacity-70" />
+  <div
+    class="device-page relative min-h-screen overflow-hidden"
+    :class="`device-skin-${look.skin}`"
+    :style="{
+      background: palette.pageBackground,
+      color: palette.text,
+      fontFamily: look.fontFamily || undefined,
+    }"
+  >
+    <div
+      v-if="isChristmas"
+      class="device-christmas-snow device-christmas-snow-back pointer-events-none absolute inset-0 z-0 overflow-hidden"
+      aria-hidden="true"
+    >
+      <span
+        v-for="flake in christmasSnowBack"
+        :key="`snow-back-${flake.id}`"
+        class="device-christmas-flake absolute top-0 rounded-full bg-white"
+        :style="{
+          left: flake.left,
+          width: flake.size,
+          height: flake.size,
+          opacity: flake.opacity,
+          animationDelay: flake.delay,
+          animationDuration: flake.duration,
+          '--flake-drift': flake.drift,
+        }"
+      />
+    </div>
 
-    <main class="relative mx-auto flex min-h-screen w-full max-w-lg flex-col items-center px-5 pb-10 pt-10 sm:px-6">
-      <img
-        src="/logo-on-dark.png?v=12"
-        :alt="APP_NAME"
-        class="h-24 w-auto object-contain sm:h-28"
-        width="280"
-        height="132"
+    <main class="relative z-[1] mx-auto flex min-h-screen w-full max-w-lg flex-col items-center px-5 pb-10 pt-10 sm:px-6">
+      <div :class="palette.dark ? 'rounded-2xl bg-white px-4 py-2' : ''">
+        <img
+          src="/logo.png?v=12"
+          :alt="APP_NAME"
+          class="h-24 w-auto object-contain sm:h-28"
+          width="280"
+          height="132"
+        >
+      </div>
+      <p
+        class="mt-4 max-w-sm text-center text-base font-medium leading-6 sm:text-lg"
+        :style="{ color: palette.muted }"
       >
-      <p class="mt-4 max-w-sm text-center text-base font-medium leading-6 text-emerald-100/90 sm:text-lg">
         Rent. Create. Explore.
       </p>
 
       <template v-if="!data">
         <header class="mt-8 w-full text-center">
-          <h1 class="text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+          <h1
+            class="text-3xl font-semibold tracking-tight sm:text-4xl"
+            :style="{
+              color: palette.text,
+              fontFamily: look.headingFamily || undefined,
+            }"
+          >
             Device lookup
           </h1>
-          <p class="mt-2 text-sm leading-6 text-stone-400 sm:text-base">
+          <p
+            class="mt-2 text-sm leading-6 sm:text-base"
+            :style="{ color: palette.muted }"
+          >
             Enter your active rental booking code to view the assigned bag and Wi‑Fi details.
           </p>
         </header>
 
-        <section class="mt-8 w-full overflow-hidden rounded-2xl border border-emerald-400/15 bg-gradient-to-b from-white/[0.06] to-white/[0.02] shadow-[0_20px_50px_-28px_rgba(0,0,0,0.65)]">
-          <div class="border-b border-white/10 px-5 py-5 sm:px-6">
-            <h2 class="text-xl font-semibold tracking-tight text-white sm:text-2xl">
+        <section
+          class="mt-8 w-full overflow-hidden border"
+          :style="{
+            borderRadius: cardRadius,
+            borderColor: palette.surfaceBorder,
+            borderWidth: look.cardBorderWidth,
+            background: palette.surface,
+            boxShadow: look.cardShadow !== 'none' ? look.cardShadow : undefined,
+            backgroundImage: look.cardImage || undefined,
+            backdropFilter: look.cardBlur || undefined,
+            WebkitBackdropFilter: look.cardBlur || undefined,
+          }"
+        >
+          <div
+            class="border-b px-5 py-5 sm:px-6"
+            :style="{ borderColor: palette.surfaceBorder }"
+          >
+            <h2
+              class="text-xl font-semibold tracking-tight sm:text-2xl"
+              :style="{ color: palette.text }"
+            >
               Unlock with booking code
             </h2>
           </div>
@@ -299,18 +421,23 @@ async function joinWifi() {
             <div class="space-y-2.5">
               <label
                 for="lookup-rental-code"
-                class="block text-sm font-medium text-stone-200"
+                class="block text-sm font-medium"
+                :style="{ color: palette.text }"
               >
                 Enter rental booking code
               </label>
               <div
-                class="flex items-center rounded-xl border bg-[#0b1410]/80 transition-colors"
-                :class="unlockError
-                  ? 'border-red-400/50 ring-1 ring-red-400/30'
-                  : 'border-white/12 focus-within:border-emerald-400/45 focus-within:ring-1 focus-within:ring-emerald-400/25'"
+                class="flex items-center rounded-xl border transition-colors"
+                :class="unlockError ? 'ring-1 ring-red-400/40' : ''"
+                :style="{
+                  borderColor: unlockError ? '#f87171' : palette.surfaceBorder,
+                  background: palette.dark ? 'rgba(0,0,0,0.25)' : 'rgba(255,255,255,0.72)',
+                  borderRadius: buttonRadius,
+                }"
               >
                 <span
-                  class="shrink-0 select-none pl-4 font-mono text-base tracking-[0.08em] text-white sm:text-lg"
+                  class="shrink-0 select-none pl-4 font-mono text-base tracking-[0.08em] sm:text-lg"
+                  :style="{ color: palette.text }"
                   aria-hidden="true"
                 >{{ RENTAL_BOOKING_CODE_PREFIX }}</span>
                 <input
@@ -325,7 +452,11 @@ async function joinWifi() {
                   :maxlength="RENTAL_BOOKING_CODE_BODY_MAX_LENGTH"
                   :disabled="unlocking"
                   :aria-label="`Rental booking code starting with ${RENTAL_BOOKING_CODE_PREFIX}`"
-                  class="min-w-0 flex-1 rounded-xl border-0 bg-transparent py-3.5 pr-4 font-mono text-base tracking-[0.08em] text-white outline-none placeholder:text-stone-600 disabled:opacity-60 sm:text-lg"
+                  class="min-w-0 flex-1 border-0 bg-transparent py-3.5 pr-4 font-mono text-base tracking-[0.08em] outline-none disabled:opacity-60 sm:text-lg"
+                  :style="{
+                    color: palette.text,
+                    borderRadius: buttonRadius,
+                  }"
                   @keydown="onRentalCodeKeydown"
                   @beforeinput="onRentalCodeBeforeInput"
                   @input="onRentalCodeInput"
@@ -333,7 +464,7 @@ async function joinWifi() {
               </div>
               <p
                 v-if="unlockError"
-                class="text-sm leading-5 text-red-300"
+                class="text-sm leading-5 text-red-500"
                 role="alert"
               >
                 {{ unlockError }}
@@ -342,12 +473,19 @@ async function joinWifi() {
 
             <button
               type="submit"
-              class="inline-flex w-full items-center justify-center rounded-xl bg-emerald-500 px-4 py-3.5 text-base font-semibold text-emerald-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-60"
+              class="inline-flex w-full items-center justify-center px-4 py-3.5 text-base font-semibold transition disabled:cursor-not-allowed disabled:opacity-60"
               :disabled="unlocking"
+              :style="{
+                background: palette.buttonBackground,
+                color: palette.buttonText,
+                borderRadius: buttonRadius,
+                boxShadow: look.buttonShadow || undefined,
+                backgroundImage: look.buttonImage || undefined,
+              }"
             >
               <span
                 v-if="unlocking"
-                class="mr-2 size-4 animate-spin rounded-full border-2 border-emerald-950/30 border-t-emerald-950"
+                class="mr-2 size-4 animate-spin rounded-full border-2 border-current/30 border-t-current"
                 aria-hidden="true"
               />
               {{ unlocking ? 'Getting details' : 'Show device details' }}
@@ -364,7 +502,13 @@ async function joinWifi() {
             <Transition :name="slideDirection === 'left' ? 'promo-swipe-left' : 'promo-swipe-right'">
               <article
                 :key="`promo-${currentAd.uuid}`"
-                class="relative w-full overflow-hidden rounded-[1.25rem] bg-white"
+                class="relative w-full overflow-hidden"
+                :style="{
+                  borderRadius: cardRadius,
+                  background: palette.cardBackground === 'transparent' ? palette.surface : palette.cardBackground,
+                  border: `1px solid ${palette.cardBorder}`,
+                  boxShadow: look.cardShadow !== 'none' ? look.cardShadow : undefined,
+                }"
               >
                 <component
                   :is="adHref(currentAd) ? 'a' : 'div'"
@@ -377,18 +521,23 @@ async function joinWifi() {
                     v-if="currentAd.imageUrl"
                     :src="currentAd.imageUrl"
                     :alt="currentAd.title || 'Promotion'"
-                    class="block h-auto w-full bg-[#f3f1ec] object-contain"
+                    class="block h-auto w-full object-contain"
+                    :style="{ background: palette.surface }"
                   >
                   <div
                     v-else
-                    class="flex min-h-[9rem] w-full flex-col items-center justify-center bg-[#12201a] px-6 py-8 text-center text-white"
+                    class="flex min-h-[9rem] w-full flex-col items-center justify-center px-6 py-8 text-center"
+                    :style="{
+                      background: palette.buttonBackground,
+                      color: palette.buttonText,
+                    }"
                   >
                     <p class="text-lg font-semibold tracking-tight">
                       {{ currentAd.title || 'Announcement' }}
                     </p>
                     <p
                       v-if="currentAd.subtitle"
-                      class="mt-2 text-sm text-white/80"
+                      class="mt-2 text-sm opacity-80"
                     >
                       {{ currentAd.subtitle }}
                     </p>
@@ -400,13 +549,15 @@ async function joinWifi() {
                 >
                   <p
                     v-if="currentAd.title"
-                    class="text-sm font-semibold text-[#12201a]"
+                    class="text-sm font-semibold"
+                    :style="{ color: palette.text }"
                   >
                     {{ currentAd.title }}
                   </p>
                   <p
                     v-if="currentAd.subtitle"
-                    class="mt-1 text-sm text-stone-600"
+                    class="mt-1 text-sm"
+                    :style="{ color: palette.muted }"
                   >
                     {{ currentAd.subtitle }}
                   </p>
@@ -424,7 +575,10 @@ async function joinWifi() {
               :key="ad.uuid"
               type="button"
               class="h-2 rounded-full transition-all duration-300"
-              :class="index === slideIndex ? 'w-5 bg-emerald-400' : 'w-2 bg-white/25 hover:bg-white/40'"
+              :style="{
+                width: index === slideIndex ? '1.25rem' : '0.5rem',
+                background: index === slideIndex ? palette.accent : `${palette.muted}55`,
+              }"
               :aria-label="`Show promotion ${index + 1}`"
               :aria-current="index === slideIndex ? 'true' : undefined"
               @click="goToSlide(index)"
@@ -444,7 +598,13 @@ async function joinWifi() {
             :aria-label="link.label"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex size-11 items-center justify-center rounded-full border border-white/12 bg-white/[0.06] text-stone-200 transition hover:border-emerald-400/40 hover:bg-white/[0.1] hover:text-white"
+            class="inline-flex size-11 items-center justify-center border transition"
+            :style="{
+              borderRadius: look.squareButtons ? '0.5rem' : '9999px',
+              borderColor: palette.surfaceBorder,
+              background: palette.surface,
+              color: palette.text,
+            }"
           >
             <UIcon
               :name="socialButtonIconName(link.icon) || 'i-lucide-link'"
@@ -463,10 +623,13 @@ async function joinWifi() {
             v-for="(device, index) in devices"
             :key="`${device.assetCode}-${index}`"
             type="button"
-            class="rounded-full border px-3 py-1.5 text-sm transition"
-            :class="index === selectedIndex
-              ? 'border-emerald-400/50 bg-emerald-500/20 text-white'
-              : 'border-white/12 bg-white/[0.04] text-stone-300 hover:border-white/25'"
+            class="border px-3 py-1.5 text-sm transition"
+            :style="{
+              borderRadius: look.squareButtons ? '0.375rem' : '9999px',
+              borderColor: index === selectedIndex ? palette.accent : palette.surfaceBorder,
+              background: index === selectedIndex ? palette.badgeBackground : palette.surface,
+              color: index === selectedIndex ? palette.badgeText : palette.text,
+            }"
             @click="selectedIndex = index"
           >
             {{ device.label }}
@@ -475,12 +638,16 @@ async function joinWifi() {
 
         <p
           v-if="greeting"
-          class="mt-6 w-full text-center text-xl leading-8 tracking-normal text-stone-300 sm:mt-7 sm:text-2xl"
+          class="mt-6 w-full text-center text-xl leading-8 tracking-normal sm:mt-7 sm:text-2xl"
           :class="devices.length > 1 ? 'mt-4' : ''"
+          :style="{ color: palette.muted }"
         >
           <template v-if="greeting.firstName">
             <span>{{ greeting.salutation }},</span>
-            <span class="ml-1.5 font-semibold text-white">{{ greeting.firstName }}</span>
+            <span
+              class="ml-1.5 font-semibold"
+              :style="{ color: palette.text }"
+            >{{ greeting.firstName }}</span>
           </template>
           <span v-else>{{ greeting.salutation }}</span>
         </p>
@@ -488,58 +655,106 @@ async function joinWifi() {
           class="w-full text-center"
           :class="greeting || devices.length > 1 ? 'mt-3' : 'mt-6 sm:mt-8'"
         >
-          <p class="text-sm text-emerald-100/90 sm:text-base">
+          <p
+            class="text-sm sm:text-base"
+            :style="{ color: palette.muted }"
+          >
             {{ data.productName }}
           </p>
-          <h1 class="mt-1 text-3xl font-semibold tracking-tight text-white sm:text-4xl">
+          <h1
+            class="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl"
+            :style="{
+              color: palette.text,
+              fontFamily: look.headingFamily || undefined,
+            }"
+          >
             {{ data.label }}
           </h1>
         </header>
 
         <section
           v-if="data.bagPin || data.wifiName || data.wifiPassword"
-          class="mt-6 w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-5 sm:mt-8 sm:px-6 sm:py-6"
+          class="mt-6 w-full border px-4 py-5 sm:mt-8 sm:px-6 sm:py-6"
+          :style="{
+            borderRadius: cardRadius,
+            borderColor: palette.surfaceBorder,
+            borderWidth: look.cardBorderWidth,
+            background: palette.surface,
+            boxShadow: look.cardShadow !== 'none' ? look.cardShadow : undefined,
+            backgroundImage: look.cardImage || undefined,
+          }"
         >
-          <h2 class="text-center text-base font-semibold text-white sm:text-lg">
+          <h2
+            class="text-center text-base font-semibold sm:text-lg"
+            :style="{ color: palette.text }"
+          >
             Details
           </h2>
-          <dl class="mt-4 divide-y divide-white/10 text-center">
+          <dl
+            class="mt-4 divide-y text-center"
+            :style="{ borderColor: palette.surfaceBorder }"
+          >
             <div
               v-if="data.bagPin"
               class="flex flex-col items-center gap-1 py-4 first:pt-0 last:pb-0"
+              :style="{ borderColor: palette.surfaceBorder }"
             >
-              <dt class="text-xs font-medium uppercase tracking-[0.14em] text-stone-400">
+              <dt
+                class="text-xs font-medium uppercase tracking-[0.14em]"
+                :style="{ color: palette.muted }"
+              >
                 Bag Pin
               </dt>
-              <dd class="font-mono text-3xl font-semibold tracking-[0.2em] text-white">
+              <dd
+                class="font-mono text-3xl font-semibold tracking-[0.2em]"
+                :style="{ color: palette.text }"
+              >
                 {{ data.bagPin }}
               </dd>
             </div>
             <div
               v-if="data.wifiName"
-              class="flex flex-col items-center gap-1 py-4 first:pt-0 last:pb-0"
+              class="flex flex-col items-center gap-1 border-t py-4 first:pt-0 last:pb-0"
+              :style="{ borderColor: palette.surfaceBorder }"
             >
-              <dt class="text-xs font-medium uppercase tracking-[0.14em] text-stone-400">
+              <dt
+                class="text-xs font-medium uppercase tracking-[0.14em]"
+                :style="{ color: palette.muted }"
+              >
                 Wi‑Fi Name
               </dt>
-              <dd class="max-w-full break-all text-lg font-semibold text-white sm:text-xl">
+              <dd
+                class="max-w-full break-all text-lg font-semibold sm:text-xl"
+                :style="{ color: palette.text }"
+              >
                 {{ data.wifiName }}
               </dd>
             </div>
             <div
               v-if="data.wifiPassword"
-              class="flex flex-col items-center gap-1 py-4 first:pt-0 last:pb-0"
+              class="flex flex-col items-center gap-1 border-t py-4 first:pt-0 last:pb-0"
+              :style="{ borderColor: palette.surfaceBorder }"
             >
-              <dt class="text-xs font-medium uppercase tracking-[0.14em] text-stone-400">
+              <dt
+                class="text-xs font-medium uppercase tracking-[0.14em]"
+                :style="{ color: palette.muted }"
+              >
                 Wi‑Fi Password
               </dt>
               <dd class="flex max-w-full items-center justify-center gap-2">
-                <span class="min-w-0 break-all font-mono text-lg font-semibold tracking-wide text-white sm:text-xl">
+                <span
+                  class="min-w-0 break-all font-mono text-lg font-semibold tracking-wide sm:text-xl"
+                  :style="{ color: palette.text }"
+                >
                   {{ data.wifiPassword }}
                 </span>
                 <button
                   type="button"
-                  class="inline-flex size-9 shrink-0 items-center justify-center rounded-lg text-stone-300 transition hover:bg-white/10 hover:text-white"
+                  class="inline-flex size-9 shrink-0 items-center justify-center transition"
+                  :style="{
+                    borderRadius: buttonRadius,
+                    color: palette.muted,
+                  }"
                   :aria-label="passwordCopied ? 'Wi‑Fi password copied' : 'Copy Wi‑Fi password'"
                   @click="copyWifiPassword"
                 >
@@ -555,7 +770,14 @@ async function joinWifi() {
               >
                 <button
                   type="button"
-                  class="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 py-3 text-sm font-semibold text-emerald-950 transition hover:bg-emerald-400"
+                  class="inline-flex w-full items-center justify-center gap-2 px-4 py-3 text-sm font-semibold transition"
+                  :style="{
+                    background: palette.buttonBackground,
+                    color: palette.buttonText,
+                    borderRadius: buttonRadius,
+                    boxShadow: look.buttonShadow || undefined,
+                    backgroundImage: look.buttonImage || undefined,
+                  }"
                   @click="joinWifi"
                 >
                   <UIcon
@@ -566,7 +788,8 @@ async function joinWifi() {
                 </button>
                 <p
                   v-if="joinHint"
-                  class="mt-2 text-center text-xs leading-5 text-stone-400"
+                  class="mt-2 text-center text-xs leading-5"
+                  :style="{ color: palette.muted }"
                 >
                   {{ joinHint }}
                 </p>
@@ -575,26 +798,45 @@ async function joinWifi() {
           </dl>
         </section>
 
-        <section class="mt-4 w-full rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-5 sm:mt-5 sm:px-6 sm:py-6">
-          <h2 class="text-center text-base font-semibold text-white sm:text-lg">
+        <section
+          class="mt-4 w-full border px-4 py-5 sm:mt-5 sm:px-6 sm:py-6"
+          :style="{
+            borderRadius: cardRadius,
+            borderColor: palette.surfaceBorder,
+            borderWidth: look.cardBorderWidth,
+            background: palette.surface,
+            boxShadow: look.cardShadow !== 'none' ? look.cardShadow : undefined,
+            backgroundImage: look.cardImage || undefined,
+          }"
+        >
+          <h2
+            class="text-center text-base font-semibold sm:text-lg"
+            :style="{ color: palette.text }"
+          >
             What’s in the bag
           </h2>
           <ul
             v-if="data.bagContents.length"
-            class="mx-auto mt-4 max-w-xs space-y-2.5 text-sm leading-6 text-stone-100 sm:max-w-sm sm:text-base"
+            class="mx-auto mt-4 max-w-xs space-y-2.5 text-sm leading-6 sm:max-w-sm sm:text-base"
+            :style="{ color: palette.text }"
           >
             <li
               v-for="(item, index) in data.bagContents"
               :key="`${index}-${item}`"
               class="flex items-start justify-center gap-2.5 text-left"
             >
-              <span class="mt-2 size-1.5 shrink-0 rounded-full bg-emerald-300/90" />
+              <UIcon
+                :name="look.highlightIcon"
+                class="mt-0.5 size-4 shrink-0"
+                :style="{ color: palette.accent }"
+              />
               <span class="min-w-0 flex-1">{{ item }}</span>
             </li>
           </ul>
           <p
             v-else
-            class="mt-3 text-center text-sm text-stone-400"
+            class="mt-3 text-center text-sm"
+            :style="{ color: palette.muted }"
           >
             No bag contents listed for this unit.
           </p>
@@ -602,12 +844,23 @@ async function joinWifi() {
 
         <section
           v-if="data.booking"
-          class="mt-4 w-full rounded-2xl border border-amber-300/20 bg-amber-400/10 px-4 py-5 sm:mt-5 sm:px-6 sm:py-6"
+          class="mt-4 w-full border px-4 py-5 sm:mt-5 sm:px-6 sm:py-6"
+          :style="{
+            borderRadius: cardRadius,
+            borderColor: `${palette.accent}55`,
+            background: palette.badgeBackground,
+          }"
         >
-          <h2 class="text-center text-sm font-medium text-amber-100/80 sm:text-base">
+          <h2
+            class="text-center text-sm font-medium sm:text-base"
+            :style="{ color: palette.badgeText }"
+          >
             Return Date and Time
           </h2>
-          <p class="mt-3 text-center text-2xl font-semibold tracking-tight text-amber-50 sm:text-3xl">
+          <p
+            class="mt-3 text-center text-2xl font-semibold tracking-tight sm:text-3xl"
+            :style="{ color: palette.text }"
+          >
             {{ data.booking.returnAt
               ? formatBusinessDateTime(data.booking.returnAt)
               : formatBookingDate(data.booking.endsOn) }}
@@ -616,30 +869,90 @@ async function joinWifi() {
 
         <button
           type="button"
-          class="mt-6 text-sm text-stone-400 underline-offset-2 hover:text-stone-200 hover:underline"
+          class="mt-6 text-sm underline-offset-2 hover:underline"
+          :style="{ color: palette.muted }"
           @click="clearLookup"
         >
           Look up another booking
         </button>
       </template>
 
-      <p class="mt-auto pt-12 text-center text-xs text-stone-500">
+      <p
+        class="mt-auto pt-12 text-center text-xs"
+        :style="{ color: palette.muted }"
+      >
         © {{ copyrightYear }} {{ APP_NAME }}
       </p>
     </main>
+
+    <div
+      v-if="isChristmas"
+      class="device-christmas-snow device-christmas-snow-front pointer-events-none absolute inset-0 z-20 overflow-hidden"
+      aria-hidden="true"
+    >
+      <span
+        v-for="flake in christmasSnowFront"
+        :key="`snow-front-${flake.id}`"
+        class="device-christmas-flake absolute top-0 rounded-full bg-white"
+        :style="{
+          left: flake.left,
+          width: flake.size,
+          height: flake.size,
+          opacity: flake.opacity,
+          animationDelay: flake.delay,
+          animationDuration: flake.duration,
+          '--flake-drift': flake.drift,
+        }"
+      />
+    </div>
   </div>
 </template>
 
 <style scoped>
-.device-page {
-  position: relative;
-  overflow: hidden;
+.device-christmas-flake {
+  will-change: transform;
+  animation-name: device-christmas-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
-.device-glow {
+.device-christmas-snow-front .device-christmas-flake {
+  filter: drop-shadow(0 0 2px rgba(255, 255, 255, 0.35));
+}
+
+@keyframes device-christmas-fall {
+  from {
+    transform: translate3d(0, -10vh, 0);
+  }
+  to {
+    transform: translate3d(var(--flake-drift, 12px), 110vh, 0);
+  }
+}
+
+.device-skin-christmas h1 {
+  letter-spacing: -0.02em;
+}
+
+.device-skin-valentine h1 {
+  letter-spacing: -0.01em;
+}
+
+.device-skin-valentine section.border,
+.device-skin-valentine article {
+  border-color: transparent !important;
+  border-width: 1.1rem !important;
   background:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(52, 211, 153, 0.28), transparent 70%),
-    radial-gradient(ellipse 60% 40% at 100% 20%, rgba(16, 185, 129, 0.12), transparent 60%);
+    linear-gradient(rgba(255, 255, 255, 0.92), rgba(255, 255, 255, 0.92)) padding-box,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22' viewBox='0 0 22 22'%3E%3Ctext x='11' y='16' text-anchor='middle' font-size='14' fill='%23e11d48'%3E%E2%99%A5%3C/text%3E%3C/svg%3E")
+      border-box !important;
+  background-repeat: no-repeat, repeat;
+  background-clip: padding-box, border-box;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .device-christmas-snow {
+    display: none;
+  }
 }
 
 .promo-swipe-left-enter-active,

@@ -1,12 +1,75 @@
 <script setup lang="ts">
 import type { AdminDeviceLookupAdListResponse, PublicDeviceLookupAd } from '~/types/device-lookup-ad'
+import type { PromoQrTheme } from '~/types/promo-qr'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_HELP } from '~/utils/image-upload'
 import { deviceLookupAdInputSchema } from '~/utils/device-lookup-ad-validation'
+import {
+  DEFAULT_DEVICE_LOOKUP_ACCENT,
+  DEFAULT_DEVICE_LOOKUP_THEME,
+} from '~/utils/device-lookup-page'
+import { deviceLookupPageAppearanceSchema } from '~/utils/device-lookup-page-validation'
+import { PROMO_QR_THEMES, promoQrPalette } from '~/utils/promo-qr'
 
 const toast = useToast()
 const { data, pending, refresh } = await useFetch<AdminDeviceLookupAdListResponse>('/api/admin/device-lookup-ads')
 const ready = computed(() => data.value?.ready ?? false)
 const ads = computed(() => data.value?.items ?? [])
+
+const styleForm = reactive({
+  theme: DEFAULT_DEVICE_LOOKUP_THEME as PromoQrTheme,
+  accentColor: DEFAULT_DEVICE_LOOKUP_ACCENT,
+})
+const styleError = ref('')
+const savingStyle = ref(false)
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/
+
+watch(data, (value) => {
+  if (!value) {
+    return
+  }
+  styleForm.theme = value.theme || DEFAULT_DEVICE_LOOKUP_THEME
+  styleForm.accentColor = value.accentColor || DEFAULT_DEVICE_LOOKUP_ACCENT
+}, { immediate: true })
+
+function themeSwatch(theme: string) {
+  const palette = promoQrPalette(theme as PromoQrTheme, styleForm.accentColor)
+  return {
+    page: palette.pageBackground,
+    card: palette.cardBackground === 'transparent' ? '#ffffff' : palette.cardBackground,
+    text: palette.text,
+    button: palette.buttonBackground,
+  }
+}
+
+async function saveStyle() {
+  styleError.value = ''
+  const accent = HEX_COLOR_RE.test(styleForm.accentColor.trim())
+    ? styleForm.accentColor.trim()
+    : DEFAULT_DEVICE_LOOKUP_ACCENT
+  const parsed = deviceLookupPageAppearanceSchema.safeParse({
+    theme: styleForm.theme,
+    accentColor: accent,
+  })
+  if (!parsed.success) {
+    styleError.value = parsed.error.issues[0]?.message || 'Check the page style.'
+    return
+  }
+  savingStyle.value = true
+  try {
+    await $fetch('/api/admin/device-lookup-ads/appearance', {
+      method: 'PATCH',
+      body: parsed.data,
+    })
+    toast.add({ title: 'Device lookup style saved', color: 'success' })
+    await refresh()
+  }
+  catch (caught) {
+    styleError.value = errorMessage(caught, 'We could not save that style.')
+  }
+  finally {
+    savingStyle.value = false
+  }
+}
 
 const editingAdUuid = ref<string | null>(null)
 const adFormError = ref('')
@@ -280,6 +343,84 @@ async function deleteAd() {
       title="Paste the Device lookup ads SQL to start promotions"
       description="Run supabase/migrations/20261201120000_device_lookup_ads.sql in the Supabase SQL editor, then refresh this page."
     />
+
+    <form
+      class="rounded-xl border border-stone-200 bg-stone-50/80 p-4"
+      method="post"
+      @submit.prevent="saveStyle"
+    >
+      <h4 class="text-sm font-medium text-stone-900">
+        Page style
+      </h4>
+      <p class="mt-1 text-xs text-stone-500">
+        Same looks as Promotion QR codes. Visitors see this style on the Device lookup page when they scan the Main device QR.
+      </p>
+      <AuthAlert
+        v-if="styleError"
+        class="mt-3"
+        :description="styleError"
+      />
+      <div class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        <button
+          v-for="option in PROMO_QR_THEMES"
+          :key="option.key"
+          type="button"
+          class="rounded-lg border bg-white p-2 text-left transition"
+          :class="styleForm.theme === option.key
+            ? 'border-[#12201a] ring-1 ring-[#12201a]'
+            : 'border-stone-200 hover:border-stone-300'"
+          :aria-pressed="styleForm.theme === option.key"
+          :disabled="savingStyle"
+          @click="styleForm.theme = option.key"
+        >
+          <span
+            class="flex h-12 items-center justify-center rounded-md border border-stone-200"
+            :style="{ background: themeSwatch(option.key).page }"
+            aria-hidden="true"
+          >
+            <span
+              class="flex h-8 w-16 flex-col items-center justify-center gap-1 rounded"
+              :style="{ background: themeSwatch(option.key).card }"
+            >
+              <span
+                class="h-1 w-9 rounded-full"
+                :style="{ background: themeSwatch(option.key).text }"
+              />
+              <span
+                class="h-1.5 w-7 rounded-full"
+                :style="{ background: themeSwatch(option.key).button }"
+              />
+            </span>
+          </span>
+          <span class="mt-2 block text-sm font-medium text-stone-900">{{ option.label }}</span>
+          <span class="block text-xs text-stone-500">{{ option.hint }}</span>
+        </button>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <span class="text-sm text-stone-700">Color</span>
+        <input
+          v-model="styleForm.accentColor"
+          type="color"
+          class="h-10 w-12 cursor-pointer rounded border border-stone-200 bg-white p-1"
+          aria-label="Device lookup accent color"
+          :disabled="savingStyle"
+        >
+        <UInput
+          v-model="styleForm.accentColor"
+          class="w-28 font-mono text-xs"
+          maxlength="7"
+          aria-label="Device lookup accent color as a hex code"
+          :disabled="savingStyle"
+        />
+        <UButton
+          type="submit"
+          size="sm"
+          :loading="savingStyle"
+        >
+          Save style
+        </UButton>
+      </div>
+    </form>
 
     <form
       class="rounded-xl border border-stone-200 bg-stone-50/80 p-4"

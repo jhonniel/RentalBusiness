@@ -294,7 +294,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `voucher_id` optional FK to `vouchers` (on delete set null)
 - `commissioner_id` optional FK to `profiles` (`20261213100000_promo_qr_commissioner.sql`, on delete set null): commissioner credited when a booking uses a voucher from this promotion; public page exposes only their `uuid` so the browser can remember the referral
 - `scratch_voucher` (`20261208100000_promo_qr_scratch_voucher.sql`, default false): giveaway mode — the voucher code stays hidden until the visitor scratches the popup card. No effect without a voucher
-- Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`, `aesthetic`, `modern`, `pixel`, `coffee`, `y2k`, `art`, `christmas`, `indie`; the last eight need `20261208150000_promo_qr_styles.sql`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`
+- Style chosen by the admin: `theme` (`clean`, `bold`, `night`, `poster`, `aesthetic`, `modern`, `pixel`, `coffee`, `y2k`, `art`, `christmas`, `indie`, `valentine`, `easter`, `halloween`, `summer`; Aesthetic–Indie need `20261208150000_promo_qr_styles.sql` or later; Valentine–Summer need `20261213120000_promo_qr_seasonal_styles.sql`), `accent_color` (`#RRGGBB`), `text_align` (`center`, `left`), `button_shape` (`pill`, `rounded`, `square`), `show_social_links`
 - `is_active`, `disabled_at`, `created_at`, `updated_at`
 - Rows are never deleted (no delete grant or policy). A disabled row keeps its code; its page says the promotion has ended and it can be turned back on.
 - Only admins may select, insert, or update through RLS. The public page is read by the server with the service role, which leaves out `name` and never returns a disabled promotion. Create, update, disable, enable, and image changes are audited.
@@ -340,6 +340,11 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `sort_order`, `is_active`, `created_at`, `updated_at`
 - Active rows must have an image and/or a non-empty title. No voucher link.
 - Public `/devices/lookup` shows active ads as a carousel under the booking-code form. Managed from Admin Settings → Main device QR. Responses use `uuid` only — never database ids.
+
+**settings key `device_lookup_page`**
+
+- `{ theme, accentColor }` for the public `/devices/lookup` page look (same theme allowlist as `promo_qr_codes.theme`, accent `#RRGGBB`)
+- Defaults: `night`, `#34d399`. No migration — upserted through admin appearance PATCH.
 
 ### Payments and receipts
 

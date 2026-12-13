@@ -292,8 +292,8 @@ describe('promotion QR codes', () => {
     expect(promoQrPalette('poster', '#f59e0b').pageBackground).toContain('linear-gradient(160deg, #f59e0b')
   })
 
-  it('offers the four extra styles and keeps their text readable', () => {
-    for (const theme of ['aesthetic', 'modern', 'pixel', 'coffee', 'y2k', 'art', 'christmas', 'indie'] as const) {
+  it('offers the extra styles and keeps their text readable', () => {
+    for (const theme of ['aesthetic', 'modern', 'pixel', 'coffee', 'y2k', 'art', 'christmas', 'indie', 'valentine', 'easter', 'halloween', 'summer'] as const) {
       expect(PROMO_QR_THEMES.map(item => item.key)).toContain(theme)
       expect(normalizePromoQrTheme(theme)).toBe(theme)
       expect(promoQrInputSchema.safeParse({ ...input, theme }).success).toBe(true)
@@ -329,6 +329,19 @@ describe('promotion QR codes', () => {
     expect(promoQrPalette('christmas', '#12201a').buttonBackground).toBe('#c1121f')
     expect(promoQrPalette('christmas', '#12201a').look.fontUrl).toContain('Mountains+of+Christmas')
     expect(promoQrPalette('christmas', '#12201a').look.highlightIcon).toBe('i-lucide-gift')
+    // Seasonal styles: signature color, headline font, and highlight icon.
+    expect(promoQrPalette('valentine', '#12201a').buttonBackground).toBe('#e11d48')
+    expect(promoQrPalette('valentine', '#12201a').look.fontUrl).toContain('Great+Vibes')
+    expect(promoQrPalette('valentine', '#12201a').look.highlightIcon).toBe('i-lucide-heart')
+    expect(promoQrPalette('easter', '#12201a').buttonBackground).toBe('#7c3aed')
+    expect(promoQrPalette('easter', '#12201a').look.highlightIcon).toBe('i-lucide-egg')
+    expect(promoQrPalette('halloween', '#12201a').buttonBackground).toBe('#f97316')
+    expect(promoQrPalette('halloween', '#12201a').look.fontUrl).toContain('Creepster')
+    expect(promoQrPalette('halloween', '#12201a').look.highlightIcon).toBe('i-lucide-ghost')
+    expect(promoQrPalette('halloween', '#12201a').dark).toBe(true)
+    expect(promoQrPalette('summer', '#12201a').buttonBackground).toBe('#0ea5e9')
+    expect(promoQrPalette('summer', '#12201a').look.fontUrl).toContain('Fredoka')
+    expect(promoQrPalette('summer', '#12201a').look.highlightIcon).toBe('i-lucide-sun')
     // Indie: typewriter fonts, paper grain on page and card, ink red as the signature color.
     const indie = promoQrPalette('indie', '#12201a')
     expect(indie.buttonBackground).toBe('#d1432f')

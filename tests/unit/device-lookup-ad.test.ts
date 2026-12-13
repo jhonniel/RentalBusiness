@@ -3,6 +3,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { sortDeviceLookupAds, toPublicDeviceLookupAd } from '../../utils/device-lookup-ad'
 import { deviceLookupAdInputSchema } from '../../utils/device-lookup-ad-validation'
+import {
+  DEFAULT_DEVICE_LOOKUP_ACCENT,
+  DEFAULT_DEVICE_LOOKUP_THEME,
+  DEVICE_LOOKUP_PAGE_SETTING_KEY,
+  normalizeDeviceLookupPageAppearance,
+} from '../../utils/device-lookup-page'
+import { deviceLookupPageAppearanceSchema } from '../../utils/device-lookup-page-validation'
 import { STORAGE_BUCKETS } from '../../utils/storage'
 
 const migration = readFileSync(
@@ -62,6 +69,33 @@ describe('device lookup ads', () => {
       linkUrl: 'not-a-url',
       sortOrder: 0,
       isActive: true,
+    }).success).toBe(false)
+  })
+
+  it('normalizes and validates page appearance', () => {
+    expect(DEVICE_LOOKUP_PAGE_SETTING_KEY).toBe('device_lookup_page')
+    expect(normalizeDeviceLookupPageAppearance(null)).toEqual({
+      theme: DEFAULT_DEVICE_LOOKUP_THEME,
+      accentColor: DEFAULT_DEVICE_LOOKUP_ACCENT,
+    })
+    expect(normalizeDeviceLookupPageAppearance({
+      theme: 'christmas',
+      accentColor: '#c1121f',
+    })).toEqual({ theme: 'christmas', accentColor: '#c1121f' })
+    expect(normalizeDeviceLookupPageAppearance({
+      theme: 'not-a-theme',
+      accentColor: 'red',
+    })).toEqual({
+      theme: DEFAULT_DEVICE_LOOKUP_THEME,
+      accentColor: DEFAULT_DEVICE_LOOKUP_ACCENT,
+    })
+    expect(deviceLookupPageAppearanceSchema.parse({
+      theme: 'valentine',
+      accentColor: '#e11d48',
+    })).toEqual({ theme: 'valentine', accentColor: '#e11d48' })
+    expect(deviceLookupPageAppearanceSchema.safeParse({
+      theme: 'nope',
+      accentColor: '#e11d48',
     }).success).toBe(false)
   })
 })

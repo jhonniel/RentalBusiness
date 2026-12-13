@@ -1,14 +1,20 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
-import type { AdminDeviceLookupAdListResponse, PublicDeviceLookupAd, PublicDeviceLookupAdsResponse } from '../../types/device-lookup-ad'
+import type { AdminDeviceLookupAdListResponse, PublicDeviceLookupAdsResponse } from '../../types/device-lookup-ad'
 import type { DeviceLookupAdInput } from '../../utils/device-lookup-ad-validation'
+import type { DeviceLookupPageAppearanceInput } from '../../utils/device-lookup-page-validation'
 import { sortDeviceLookupAds, toPublicDeviceLookupAd } from '../../utils/device-lookup-ad'
+import {
+  DEVICE_LOOKUP_PAGE_SETTING_KEY,
+  normalizeDeviceLookupPageAppearance,
+} from '../../utils/device-lookup-page'
 import { STORAGE_BUCKETS } from '../../utils/storage'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
 import { getSupabaseAdminClient } from '../utils/supabase'
+import { findSettingByKey, upsertSetting } from '../repositories/setting.repository'
 import {
   createDeviceLookupAd,
   deleteDeviceLookupAd,
@@ -31,18 +37,53 @@ function mapAds(rows: NonNullable<Awaited<ReturnType<typeof listDeviceLookupAds>
   return sortDeviceLookupAds(rows.map(row => toPublicDeviceLookupAd(row, supabasePublicUrl())))
 }
 
+async function loadPageAppearance(client: Client) {
+  const setting = await findSettingByKey(client, DEVICE_LOOKUP_PAGE_SETTING_KEY).catch(() => null)
+  return normalizeDeviceLookupPageAppearance(setting?.value)
+}
+
 export async function getPublicDeviceLookupAds(): Promise<PublicDeviceLookupAdsResponse> {
   const admin = getSupabaseAdminClient()
-  const rows = await listDeviceLookupAds(admin, true)
-  return { ads: rows ? mapAds(rows) : [] }
+  const [rows, appearance] = await Promise.all([
+    listDeviceLookupAds(admin, true),
+    loadPageAppearance(admin),
+  ])
+  return {
+    ads: rows ? mapAds(rows) : [],
+    theme: appearance.theme,
+    accentColor: appearance.accentColor,
+  }
 }
 
 export async function getAdminDeviceLookupAds(client: Client): Promise<AdminDeviceLookupAdListResponse> {
-  const rows = await listDeviceLookupAds(client)
+  const [rows, appearance] = await Promise.all([
+    listDeviceLookupAds(client),
+    loadPageAppearance(client),
+  ])
   return {
     items: rows ? mapAds(rows) : [],
     ready: rows !== null,
+    theme: appearance.theme,
+    accentColor: appearance.accentColor,
   }
+}
+
+export async function saveDeviceLookupPageAppearance(
+  event: H3Event,
+  client: Client,
+  input: DeviceLookupPageAppearanceInput,
+) {
+  const previous = await loadPageAppearance(client)
+  const next = normalizeDeviceLookupPageAppearance(input)
+  await upsertSetting(client, DEVICE_LOOKUP_PAGE_SETTING_KEY, next as unknown as Json)
+  await recordAudit(event, client, {
+    action: 'device_lookup_page.appearance',
+    entity: 'settings',
+    entityId: DEVICE_LOOKUP_PAGE_SETTING_KEY,
+    previous,
+    next,
+  })
+  return next
 }
 
 export async function saveDeviceLookupAd(

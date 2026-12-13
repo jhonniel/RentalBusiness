@@ -184,8 +184,12 @@ export const PROMO_QR_THEMES: Array<{ key: PromoQrTheme, label: string, hint: st
   { key: 'coffee', label: 'Coffee', hint: 'Warm cream paper and espresso brown, cafe menu feel' },
   { key: 'y2k', label: 'Y2K', hint: 'Glossy pink, cyan and lilac, sparkles, early-2000s tech font' },
   { key: 'art', label: 'Art', hint: 'Gallery paper with paint splashes, a framed card, marker headline' },
-  { key: 'christmas', label: 'Christmas', hint: 'Snowy page, candy-cane card edge, red and green, festive headline' },
+  { key: 'christmas', label: 'Christmas', hint: 'Falling snow, candy-cane card edge, red and green, festive headline' },
   { key: 'indie', label: 'Indie', hint: 'Underground zine: photocopied paper, film grain, typewriter text, tape and stamps' },
+  { key: 'valentine', label: 'Valentine', hint: 'Soft rose page, heart border on the card, romance script headline' },
+  { key: 'easter', label: 'Easter', hint: 'Spring meadow pastels, egg accents, soft rounded type' },
+  { key: 'halloween', label: 'Halloween', hint: 'Night sky, pumpkin orange, spooky headline and ghost bullets' },
+  { key: 'summer', label: 'Summer', hint: 'Sunny sky and sand, bright beach card, warm headline' },
 ]
 
 export const PROMO_QR_TEXT_ALIGNS: Array<{ key: PromoQrTextAlign, label: string }> = [
@@ -613,7 +617,8 @@ function christmasPalette(chosen: string): PromoQrPalette {
   const accent = styleAccent(chosen, '#c1121f')
   const readable = hexLuminance(accent) > 0.75 ? '#c1121f' : accent
   return {
-    pageBackground: `${CHRISTMAS_SNOW} 0 0 / 160px 160px, linear-gradient(180deg, #cfe8dc 0%, #f1f8f4 52%, #fde6e6 100%)`,
+    // Live falling snow is drawn in PromoQrView; keep the page as a clean gradient so flakes are not mixed with a static tile.
+    pageBackground: 'linear-gradient(180deg, #cfe8dc 0%, #f1f8f4 52%, #fde6e6 100%)',
     cardBackground: '#fffaf1',
     cardBorder: 'transparent',
     text: '#1d3b2c',
@@ -640,8 +645,137 @@ function christmasPalette(chosen: string): PromoQrPalette {
   }
 }
 
-/** Soft snowflakes, tiled over the Christmas page. */
-const CHRISTMAS_SNOW = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><g fill="#ffffff"><circle cx="18" cy="22" r="3.2"/><circle cx="74" cy="48" r="2"/><circle cx="130" cy="16" r="2.6"/><circle cx="104" cy="92" r="3.4"/><circle cx="36" cy="110" r="2.2"/><circle cx="144" cy="132" r="2"/><circle cx="82" cy="146" r="2.8"/></g></svg>')}")`
+/** Soft rose page, romance script headline, heart bullets. Floating hearts are drawn in PromoQrView. */
+function valentinePalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#e11d48')
+  const readable = hexLuminance(accent) > 0.72 ? '#be123c' : accent
+  return {
+    pageBackground: 'linear-gradient(165deg, #ffe4ec 0%, #ffd6e7 42%, #fce7f3 100%)',
+    cardBackground: 'rgba(255, 255, 255, 0.82)',
+    cardBorder: '#fda4af',
+    text: '#4c0519',
+    muted: '#9f1239',
+    accent: readable,
+    badgeBackground: readable,
+    badgeText: '#ffffff',
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#fff1f2',
+    surfaceBorder: '#fecdd3',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.75rem',
+      cardBorderWidth: '2px',
+      cardShadow: '0 20px 40px -18px rgba(190, 18, 60, 0.45)',
+      buttonShadow: `0 8px 18px -8px ${accent}99`,
+      headingFamily: '"Great Vibes", "Georgia", cursive',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Great+Vibes&family=Nunito:wght@400;600;700&display=swap',
+      fontFamily: '"Nunito", "Segoe UI", sans-serif',
+      highlightIcon: 'i-lucide-heart',
+      skin: 'valentine',
+    },
+  }
+}
+
+/** Spring meadow pastels, soft rounded type, egg accents. */
+function easterPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#7c3aed')
+  const readable = hexLuminance(accent) > 0.72 ? '#6d28d9' : accent
+  return {
+    pageBackground: 'linear-gradient(180deg, #e0f2fe 0%, #fce7f3 48%, #fef9c3 100%)',
+    cardBackground: '#fffef8',
+    cardBorder: '#a7f3d0',
+    text: '#365314',
+    muted: '#4d7c0f',
+    accent: readable,
+    badgeBackground: '#34d399',
+    badgeText: '#064e3b',
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#ecfdf5',
+    surfaceBorder: '#6ee7b7',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.75rem',
+      cardBorderWidth: '3px',
+      cardShadow: '0 16px 32px -14px rgba(52, 211, 153, 0.45)',
+      buttonShadow: `0 6px 14px -6px ${accent}88`,
+      headingFamily: '"Quicksand", "Segoe UI", sans-serif',
+      fontFamily: '"Quicksand", "Segoe UI", sans-serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap',
+      highlightIcon: 'i-lucide-egg',
+      skin: 'easter',
+    },
+  }
+}
+
+/** Night sky with pumpkin orange accents, spooky headline, ghost bullets. */
+function halloweenPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#f97316')
+  const readable = hexLuminance(accent) > 0.72 ? '#ea580c' : accent
+  return {
+    pageBackground: 'radial-gradient(120% 80% at 50% -10%, #5b21b6 0%, #1a0b2e 48%, #0c0a09 100%)',
+    cardBackground: 'rgba(28, 25, 23, 0.88)',
+    cardBorder: '#f97316',
+    text: '#fff7ed',
+    muted: '#fdba74',
+    accent: readable,
+    badgeBackground: readable,
+    badgeText: '#1c1917',
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: 'rgba(68, 64, 60, 0.55)',
+    surfaceBorder: '#a8a29e',
+    dark: true,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1rem',
+      cardBorderWidth: '2px',
+      cardShadow: '0 0 0 1px rgba(249, 115, 22, 0.35), 0 22px 40px -16px rgba(0, 0, 0, 0.75)',
+      buttonShadow: `0 0 22px -4px ${accent}aa`,
+      headingFamily: '"Creepster", "Georgia", cursive',
+      fontFamily: '"Nunito", "Segoe UI", sans-serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Creepster&family=Nunito:wght@400;600;700&display=swap',
+      highlightIcon: 'i-lucide-ghost',
+      skin: 'halloween',
+    },
+  }
+}
+
+/** Sunny sky and sand, bright beach card, warm summer headline. */
+function summerPalette(chosen: string): PromoQrPalette {
+  const accent = styleAccent(chosen, '#0ea5e9')
+  const readable = hexLuminance(accent) > 0.72 ? '#0284c7' : accent
+  return {
+    pageBackground: 'linear-gradient(180deg, #7dd3fc 0%, #bae6fd 38%, #fef08a 78%, #fde68a 100%)',
+    cardBackground: 'rgba(255, 255, 255, 0.9)',
+    cardBorder: '#38bdf8',
+    text: '#0c4a6e',
+    muted: '#0369a1',
+    accent: readable,
+    badgeBackground: '#f59e0b',
+    badgeText: '#78350f',
+    buttonBackground: accent,
+    buttonText: socialButtonTextColor(accent),
+    surface: '#e0f2fe',
+    surfaceBorder: '#7dd3fc',
+    dark: false,
+    look: {
+      ...PLAIN_LOOK,
+      cardRadius: '1.5rem',
+      cardBorderWidth: '2px',
+      cardShadow: '0 18px 36px -16px rgba(14, 165, 233, 0.45)',
+      buttonShadow: `0 8px 18px -8px ${accent}99`,
+      headingFamily: '"Fredoka", "Segoe UI", sans-serif',
+      fontFamily: '"Nunito", "Segoe UI", sans-serif',
+      fontUrl: 'https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700&display=swap',
+      highlightIcon: 'i-lucide-sun',
+      skin: 'summer',
+    },
+  }
+}
 
 /** Underground zine: photocopied paper, film grain, a typewriter, tape, and an ink-stamp badge. */
 function indiePalette(chosen: string): PromoQrPalette {
@@ -710,6 +844,14 @@ export function promoQrPalette(theme: PromoQrTheme, accentColor: string, imageUr
       return christmasPalette(accent)
     case 'indie':
       return indiePalette(accent)
+    case 'valentine':
+      return valentinePalette(accent)
+    case 'easter':
+      return easterPalette(accent)
+    case 'halloween':
+      return halloweenPalette(accent)
+    case 'summer':
+      return summerPalette(accent)
     case 'poster':
       return darkPalette(
         accent,
