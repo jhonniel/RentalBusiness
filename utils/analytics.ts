@@ -14,7 +14,7 @@ import { BOOKED_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES
 import { isCommissionEarned } from './commission'
 import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
-import { amountToPay, paymentDepositHeld, paymentSaleEffect } from './rental'
+import { amountToPay, isAdminRentalLate, paymentDepositHeld, paymentSaleEffect } from './rental'
 import { mainPaidPayment, rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
 import { rentalActualSale } from './rental-extension'
 
@@ -43,6 +43,8 @@ export interface AnalyticsExpenseRow {
 }
 
 export interface AnalyticsProductRow {
+  uuid?: string
+  name?: string
   quantity: number
   replacement_value: number | null
   damaged_quantity?: number | null
@@ -153,6 +155,15 @@ export function adminRentalGroupOf(
   }
   const ahead = row.pickup_at ? Date.parse(row.pickup_at) > now.getTime() : row.starts_on >= today
   return (BOOKED_RENTAL_STATUSES as readonly string[]).includes(row.status) && ahead ? 'upcoming' : null
+}
+
+/** Past return time and still out — dashboard Overdue counts these live (does not wait for the cron status flip). */
+export function isOverdueAnalyticsRental(row: AnalyticsRentalRow, now = new Date()) {
+  return isAdminRentalLate({
+    status: row.status,
+    returnAt: row.return_at,
+    endsOn: row.ends_on || row.starts_on,
+  }, now)
 }
 
 function isRentPayment(metadata: unknown) {
@@ -271,7 +282,7 @@ export function buildKpis(input: {
     pendingRentals: input.rentals.filter(row => ['pending', 'awaiting_payment'].includes(row.status)).length,
     activeRentals: groups.filter(group => group === 'active').length,
     upcomingRentals: groups.filter(group => group === 'upcoming').length,
-    overdueRentals: input.rentals.filter(row => row.status === 'overdue').length,
+    overdueRentals: input.rentals.filter(row => isOverdueAnalyticsRental(row, now)).length,
     doneRentals: groups.filter(group => group === 'done').length,
     cancelledRentals: groups.filter(group => group === 'cancelled').length,
     totalExpenses,
@@ -557,6 +568,8 @@ function productCapacityUnits(product: AnalyticsProductRow): number {
 }
 
 export interface AnalyticsAddonRow {
+  uuid?: string
+  name?: string
   quantity: number
 }
 
@@ -593,30 +606,26 @@ function utilizationFromCapacityAndOut(
   }
 }
 
-/** Most-booked add-ons by quantity (excludes draft / cancelled / rejected). */
-export function topBookedAddons(items: AnalyticsAddonItemRow[], limit = 7): UtilizationTopItem[] {
-  const totals = new Map<string, UtilizationTopItem>()
-
-  for (const item of items) {
-    if (['draft', 'cancelled', 'rejected'].includes(item.rentalStatus)) {
-      continue
-    }
-    const addon = item.addon
-    if (!addon?.uuid) {
-      continue
-    }
-    const current = totals.get(addon.uuid) ?? {
-      uuid: addon.uuid,
-      name: addon.name,
-      quantity: 0,
-    }
-    current.quantity += Math.max(0, Number(item.quantity) || 0)
-    totals.set(addon.uuid, current)
-  }
-
-  return [...totals.values()]
-    .sort((left, right) => right.quantity - left.quantity || left.name.localeCompare(right.name))
-    .slice(0, limit)
+function isCommittedUtilizationHold(
+  item: {
+    quantity: number
+    rentalStatus: RentalStatus
+    startsOn?: string
+    endsOn?: string
+    pickupAt?: string | null
+    returnAt?: string | null
+  },
+  now: Date,
+  today: string,
+) {
+  const group = adminRentalGroupOf({
+    status: item.rentalStatus,
+    starts_on: item.startsOn || today,
+    ends_on: item.endsOn,
+    pickup_at: item.pickupAt,
+    return_at: item.returnAt,
+  }, now, today)
+  return group === 'active' || group === 'upcoming'
 }
 
 /** Units on open bookings that are out now or still upcoming (paid / approved / ready). */
@@ -634,18 +643,65 @@ function committedUnitsOut(
 ): number {
   let unitsOut = 0
   for (const item of items) {
-    const group = adminRentalGroupOf({
-      status: item.rentalStatus,
-      starts_on: item.startsOn || today,
-      ends_on: item.endsOn,
-      pickup_at: item.pickupAt,
-      return_at: item.returnAt,
-    }, now, today)
-    if (group === 'active' || group === 'upcoming') {
+    if (isCommittedUtilizationHold(item, now, today)) {
       unitsOut += Math.max(0, Number(item.quantity) || 0)
     }
   }
   return unitsOut
+}
+
+function committedUnitsByKey(
+  items: Array<{
+    quantity: number
+    rentalStatus: RentalStatus
+    startsOn?: string
+    endsOn?: string
+    pickupAt?: string | null
+    returnAt?: string | null
+    key?: string | null
+  }>,
+  now: Date,
+  today: string,
+) {
+  const totals = new Map<string, number>()
+  for (const item of items) {
+    if (!item.key || !isCommittedUtilizationHold(item, now, today)) {
+      continue
+    }
+    totals.set(item.key, (totals.get(item.key) ?? 0) + Math.max(0, Number(item.quantity) || 0))
+  }
+  return totals
+}
+
+/** Most-booked add-ons by quantity (excludes draft / cancelled / rejected). */
+export function topBookedAddons(
+  items: AnalyticsAddonItemRow[],
+  limit = 7,
+  availableByUuid: Map<string, number> = new Map(),
+): UtilizationTopItem[] {
+  const totals = new Map<string, UtilizationTopItem>()
+
+  for (const item of items) {
+    if (['draft', 'cancelled', 'rejected'].includes(item.rentalStatus)) {
+      continue
+    }
+    const addon = item.addon
+    if (!addon?.uuid) {
+      continue
+    }
+    const current = totals.get(addon.uuid) ?? {
+      uuid: addon.uuid,
+      name: addon.name,
+      quantity: 0,
+      availableQuantity: availableByUuid.get(addon.uuid) ?? 0,
+    }
+    current.quantity += Math.max(0, Number(item.quantity) || 0)
+    totals.set(addon.uuid, current)
+  }
+
+  return [...totals.values()]
+    .sort((left, right) => right.quantity - left.quantity || left.name.localeCompare(right.name))
+    .slice(0, limit)
 }
 
 /** Live kit units booked or out versus sellable capacity (active + upcoming rentals). */
@@ -656,11 +712,30 @@ export function kitUtilizationSnapshot(
   today: string = calendarDateInZone(now),
   topLimit = 7,
 ): DashboardUtilization {
-  const capacityUnits = products.reduce((sum, product) => sum + productCapacityUnits(product), 0)
+  const capacityByUuid = new Map<string, number>()
+  let capacityUnits = 0
+  for (const product of products) {
+    const capacity = productCapacityUnits(product)
+    capacityUnits += capacity
+    if (product.uuid) {
+      capacityByUuid.set(product.uuid, capacity)
+    }
+  }
+
+  const committedByUuid = committedUnitsByKey(
+    items.map(item => ({ ...item, key: item.product.uuid })),
+    now,
+    today,
+  )
+  const availableByUuid = new Map<string, number>()
+  for (const [uuid, capacity] of capacityByUuid) {
+    availableByUuid.set(uuid, Math.max(0, capacity - (committedByUuid.get(uuid) ?? 0)))
+  }
   const top = topRentedProducts(items, topLimit).map(product => ({
     uuid: product.uuid,
     name: product.name,
     quantity: product.quantity,
+    availableQuantity: availableByUuid.get(product.uuid) ?? 0,
   }))
   return utilizationFromCapacityAndOut(capacityUnits, committedUnitsOut(items, now, today), top)
 }
@@ -673,10 +748,29 @@ export function addonUtilizationSnapshot(
   today: string = calendarDateInZone(now),
   topLimit = 7,
 ): DashboardUtilization {
-  const capacityUnits = addons.reduce((sum, addon) => sum + Math.max(0, Number(addon.quantity) || 0), 0)
+  const capacityByUuid = new Map<string, number>()
+  let capacityUnits = 0
+  for (const addon of addons) {
+    const capacity = Math.max(0, Number(addon.quantity) || 0)
+    capacityUnits += capacity
+    if (addon.uuid) {
+      capacityByUuid.set(addon.uuid, capacity)
+    }
+  }
+
+  const committedByUuid = committedUnitsByKey(
+    items.map(item => ({ ...item, key: item.addon?.uuid })),
+    now,
+    today,
+  )
+  const availableByUuid = new Map<string, number>()
+  for (const [uuid, capacity] of capacityByUuid) {
+    availableByUuid.set(uuid, Math.max(0, capacity - (committedByUuid.get(uuid) ?? 0)))
+  }
+
   return utilizationFromCapacityAndOut(
     capacityUnits,
     committedUnitsOut(items, now, today),
-    topBookedAddons(items, topLimit),
+    topBookedAddons(items, topLimit, availableByUuid),
   )
 }

@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { canDeleteProduct, labelRentedAssets, toCatalogProduct, toPublicAsset, toPublicCategory, toPublicImage, toPublicProduct } from '../../utils/catalog'
+import {
+  canDeleteProduct,
+  labelRentedAssets,
+  liveAvailableToRent,
+  productSellableCapacity,
+  toCatalogProduct,
+  toPublicAsset,
+  toPublicCategory,
+  toPublicImage,
+  toPublicProduct,
+  withLiveAvailableQuantity,
+} from '../../utils/catalog'
 import { canBlockProductDates, isBookableProductStatus, isPublicCatalogProductStatus } from '../../utils/constants'
 import { catalogCardRate, parseHiddenPriceFields, visibleCatalogPrices } from '../../utils/price-visibility'
 import {
@@ -212,6 +223,18 @@ describe('catalog mappers', () => {
     expect(catalog.availableQuantity).toBe(2)
     expect(toCatalogProduct({ ...productRow, status: 'coming_soon' }, [], 'https://example.supabase.co').comingSoon).toBe(true)
     expect(product.hiddenPriceFields).toEqual([])
+  })
+
+  it('subtracts booked or out units from available to rent', () => {
+    const product = toPublicProduct(productRow, [], 'https://example.supabase.co')
+    expect(productSellableCapacity(product)).toBe(
+      product.quantity - product.damagedQuantity - product.maintenanceQuantity - product.lostQuantity,
+    )
+    expect(liveAvailableToRent(3, 1)).toBe(2)
+    expect(liveAvailableToRent(3, 3)).toBe(0)
+    expect(withLiveAvailableQuantity(product, new Map([[product.uuid, 2]])).availableQuantity).toBe(
+      Math.max(0, productSellableCapacity(product) - 2),
+    )
   })
 
   it('hides selected catalog prices while admin payloads keep the amounts', () => {

@@ -60,7 +60,7 @@ export async function listAnalyticsRecurringExpenses(client: Client) {
 export async function listAnalyticsProducts(client: Client) {
   const { data, error } = await client
     .from('products')
-    .select('quantity, replacement_value, damaged_quantity, maintenance_quantity, lost_quantity')
+    .select('uuid, name, quantity, replacement_value, damaged_quantity, maintenance_quantity, lost_quantity')
     .neq('status', 'archived')
 
   if (error) {
@@ -243,7 +243,7 @@ export async function countCustomerProfiles(client: Client) {
 export async function listAnalyticsAddons(client: Client) {
   const { data, error } = await client
     .from('addons')
-    .select('quantity')
+    .select('uuid, name, quantity')
     .eq('status', 'active')
 
   if (error) {

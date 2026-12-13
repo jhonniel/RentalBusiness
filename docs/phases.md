@@ -293,7 +293,7 @@ Admin → Dashboard adds three blocks from `GET /api/admin/analytics`:
 
 - **Today** — pickups today, returns today, and `awaiting_payment` count (Asia/Manila).
 - **Open money** — unpaid rent balances (with extension amounts) and deposits still held on paid payments.
-- **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right.
+- **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right. Each listed item includes live `availableQuantity` (capacity minus those holds) beside the booked total.
 
 Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
 

@@ -214,8 +214,8 @@ const promoBars = computed(() => {
         icon="i-lucide-alarm-clock"
         :tone="(kpis?.overdueRentals ?? 0) > 0 ? 'warn' : 'default'"
         :value="count(kpis?.overdueRentals)"
-        :hint="(kpis?.overdueRentals ?? 0) > 0 ? 'Needs follow-up' : 'All on time'"
-        to="/admin/rentals"
+        :hint="(kpis?.overdueRentals ?? 0) > 0 ? 'Past return time' : 'All on time'"
+        to="/admin/rentals?status=overdue"
       />
       <AdminStat
         label="Customers"
@@ -390,6 +390,14 @@ const promoBars = computed(() => {
                 >
                   <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
                   <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
+                  <span
+                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
+                    :class="item.availableQuantity > 0
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'bg-stone-100 text-stone-600'"
+                  >
+                    {{ item.availableQuantity }} avail
+                  </span>
                   <span class="shrink-0 tabular-nums text-stone-500">
                     <AdminCount :value="String(item.quantity)" />
                   </span>
@@ -430,6 +438,14 @@ const promoBars = computed(() => {
                 >
                   <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
                   <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
+                  <span
+                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
+                    :class="item.availableQuantity > 0
+                      ? 'bg-emerald-50 text-emerald-800'
+                      : 'bg-stone-100 text-stone-600'"
+                  >
+                    {{ item.availableQuantity }} avail
+                  </span>
                   <span class="shrink-0 tabular-nums text-stone-500">
                     <AdminCount :value="String(item.quantity)" />
                   </span>

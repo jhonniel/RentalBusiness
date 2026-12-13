@@ -127,6 +127,17 @@ const shownPrices = computed(() => {
             {{ product.name }}
           </h1>
           <span
+            v-if="!product.comingSoon"
+            class="inline-flex shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold tabular-nums"
+            :class="product.availableQuantity > 0
+              ? 'bg-[#e8f2ec] text-[#1f4d38]'
+              : 'bg-[#f5e8e8] text-[#9b2c2c]'"
+          >
+            {{ product.availableQuantity > 0
+              ? `${product.availableQuantity} available to rent`
+              : 'None available' }}
+          </span>
+          <span
             v-if="product.comingSoon"
             class="inline-flex shrink-0 rounded-full bg-[#12201a] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
           >

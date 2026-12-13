@@ -567,18 +567,31 @@ export function canCompleteAdminRental(
   return Number.isFinite(returnAt) && returnAt <= now.getTime()
 }
 
+/** Agreed return instant: `returnAt` when set, otherwise end of the Manila `endsOn` day. */
+export function rentalReturnInstant(rental: { returnAt?: string | null, endsOn: string }) {
+  if (rental.returnAt) {
+    const instant = Date.parse(rental.returnAt)
+    return Number.isFinite(instant) ? instant : null
+  }
+  const startOfEndsOn = Date.parse(`${rental.endsOn}T00:00:00+08:00`)
+  return Number.isFinite(startOfEndsOn) ? startOfEndsOn + 86_400_000 : null
+}
+
+const LATE_OPEN_RENTAL_STATUSES = ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue'] as const
+
 /** Still out and past the agreed return time (or already marked overdue). */
 export function isAdminRentalLate(
   rental: { status: RentalStatus, returnAt?: string | null, endsOn: string },
   now = new Date(),
 ) {
+  if (!(LATE_OPEN_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
+    return false
+  }
   if (rental.status === 'overdue') {
     return true
   }
-  if (rental.status !== 'active') {
-    return false
-  }
-  return canCompleteAdminRental(rental, now)
+  const returnAt = rentalReturnInstant(rental)
+  return returnAt != null && returnAt <= now.getTime()
 }
 
 export function canMarkAdminRentalPaid(rental: Pick<PublicRental, 'status' | 'waiver' | 'identity' | 'totalAmount' | 'depositAmount'>) {

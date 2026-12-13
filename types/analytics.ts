@@ -81,7 +81,10 @@ export interface DashboardOpenMoney {
 export interface UtilizationTopItem {
   uuid: string
   name: string
+  /** Units booked across counted rentals (ranking weight). */
   quantity: number
+  /** Sellable units free now (capacity minus active + upcoming holds). */
+  availableQuantity: number
 }
 
 export interface DashboardUtilization {

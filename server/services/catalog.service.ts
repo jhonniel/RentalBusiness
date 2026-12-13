@@ -4,7 +4,16 @@ import type { Database, Json } from '../../types/database.types'
 import type { CategoryInput, EquipmentInput, ProductImageUpdateInput, ProductInput } from '../../utils/product-validation'
 import { PUBLIC_CATALOG_PRODUCT_STATUSES, isPublicCatalogProductStatus } from '../../utils/constants'
 import { toHiddenPriceFieldDb } from '../../utils/price-visibility'
-import { canDeleteProduct, labelRentedAssets, toCatalogProduct, toPublicAsset, toPublicCategory, toPublicImage, toPublicProduct } from '../../utils/catalog'
+import {
+  canDeleteProduct,
+  labelRentedAssets,
+  toCatalogProduct,
+  toPublicAsset,
+  toPublicCategory,
+  toPublicImage,
+  toPublicProduct,
+  withLiveAvailableQuantity,
+} from '../../utils/catalog'
 import { weeklyPriceFromDaily } from '../../utils/pricing'
 import { isUuid, normalizeSku, slugify } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -35,7 +44,14 @@ import {
   updateProductByUuid,
   updateProductImageByUuid,
 } from '../repositories/product.repository'
-import { insertAsset, listActiveAssetAssignmentHolds, listAssets, listCurrentRentalHolds, updateAssetByUuid } from '../repositories/equipment.repository'
+import {
+  insertAsset,
+  listActiveAssetAssignmentHolds,
+  listAssets,
+  listCommittedProductQuantities,
+  listCurrentRentalHolds,
+  updateAssetByUuid,
+} from '../repositories/equipment.repository'
 import { compressImageForStorage } from '../utils/image-compress'
 import { getProductAddonOffers, getProductLinkedAddonUuids } from './addon.service'
 import { recordProductPriceHistory } from './product-price-history.service'
@@ -132,14 +148,17 @@ export async function getAdminProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const items = await Promise.all(rows.map(async (row) => {
-    const product = await findProductIdByUuid(client, row.uuid)
-    const images = product ? await listProductImages(client, product.id) : []
-    return toPublicProduct(row, images, supabaseUrl())
-  }))
+  const [committed, mapped] = await Promise.all([
+    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
+    Promise.all(rows.map(async (row) => {
+      const product = await findProductIdByUuid(client, row.uuid)
+      const images = product ? await listProductImages(client, product.id) : []
+      return toPublicProduct(row, images, supabaseUrl())
+    })),
+  ])
 
   return {
-    items,
+    items: mapped.map(product => withLiveAvailableQuantity(product, committed)),
     page: query.page,
     pageSize: query.pageSize,
     total,
@@ -153,8 +172,11 @@ export async function getAdminProduct(client: Client, uuid: string) {
   }
 
   const identity = await findProductIdByUuid(client, uuid)
-  const images = identity ? await listProductImages(client, identity.id) : []
-  const product = toPublicProduct(row, images, supabaseUrl())
+  const [images, committed] = await Promise.all([
+    identity ? listProductImages(client, identity.id) : Promise.resolve([]),
+    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
+  ])
+  const product = withLiveAvailableQuantity(toPublicProduct(row, images, supabaseUrl()), committed)
   if (!identity) {
     return product
   }
@@ -566,7 +588,10 @@ export async function getPublicProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const images = await listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : []))
+  const [images, committed] = await Promise.all([
+    listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : [])),
+    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
+  ])
   const imagesByProduct = new Map<number, typeof images>()
   for (const image of images) {
     if (!image.product_id) {
@@ -578,7 +603,11 @@ export async function getPublicProducts(client: Client, query: {
   }
 
   return {
-    items: rows.map(row => toCatalogProduct(row, row.id ? imagesByProduct.get(row.id) ?? [] : [], supabaseUrl())),
+    items: rows.map((row) => {
+      const catalog = toCatalogProduct(row, row.id ? imagesByProduct.get(row.id) ?? [] : [], supabaseUrl())
+      const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, [], supabaseUrl()), committed)
+      return { ...catalog, availableQuantity: publicProduct.availableQuantity }
+    }),
     page: query.page,
     pageSize: query.pageSize,
     total,
@@ -594,8 +623,15 @@ export async function getPublicProduct(client: Client, identifier: string) {
     throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const images = row.id ? await listProductImages(client, row.id) : []
-  const product = toCatalogProduct(row, images, supabaseUrl())
+  const [images, committed] = await Promise.all([
+    row.id ? listProductImages(client, row.id) : Promise.resolve([]),
+    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
+  ])
+  const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, images, supabaseUrl()), committed)
+  const product = {
+    ...toCatalogProduct(row, images, supabaseUrl()),
+    availableQuantity: publicProduct.availableQuantity,
+  }
   if (!row.id) {
     return product
   }

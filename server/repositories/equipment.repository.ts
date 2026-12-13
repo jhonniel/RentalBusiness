@@ -58,6 +58,35 @@ export async function listCurrentRentalHolds(client: Client, now = new Date().to
   })
 }
 
+/** Units on paid/out bookings that are not past return yet (upcoming + currently rented). */
+export async function listCommittedProductQuantities(client: Client, now = new Date().toISOString()) {
+  const { data, error } = await client
+    .from('rental_requests')
+    .select('return_at, rental_items!inner(quantity, products(uuid))')
+    .in('status', [...RENTED_NOW_STATUSES])
+    .gt('return_at', now)
+
+  if (error) {
+    throw new AppError('We could not load inventory.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  const totals = new Map<string, number>()
+  for (const row of data ?? []) {
+    if (!row.return_at) {
+      continue
+    }
+    const items = Array.isArray(row.rental_items) ? row.rental_items : [row.rental_items]
+    for (const item of items) {
+      const product = Array.isArray(item.products) ? item.products[0] : item.products
+      if (!product?.uuid) {
+        continue
+      }
+      totals.set(product.uuid, (totals.get(product.uuid) ?? 0) + Math.max(0, Number(item.quantity) || 0))
+    }
+  }
+  return totals
+}
+
 /** Active registered-device assignments for inventory "rented" labeling. */
 export async function listActiveAssetAssignmentHolds(client: Client, now = new Date().toISOString()) {
   const { data, error } = await client

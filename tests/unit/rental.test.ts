@@ -444,6 +444,11 @@ describe('customer rental transitions', () => {
       returnAt: '2026-10-06T06:00:00.000Z',
     }, now)).toBe(true)
     expect(isAdminRentalLate({
+      status: 'approved',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, now)).toBe(true)
+    expect(isAdminRentalLate({
       status: 'active',
       endsOn: '2026-10-06',
       returnAt: '2026-10-06T09:00:00.000Z',

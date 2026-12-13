@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { AdminRentalGroup, CalendarRentalStatus, RentalStatus } from '../../utils/constants'
 import { BOOKED_RENTAL_STATUSES, CALENDAR_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES, OUT_RENTAL_STATUSES } from '../../utils/constants'
+import { calendarDateInZone } from '../../utils/datetime'
 import { addCalendarDays } from '../../utils/expense'
 import { rentalCodeCandidates, type RentalHistoryRow } from '../../utils/rental'
 import { businessDateTimeToUtc } from '../../utils/rental-window'
@@ -584,11 +585,20 @@ export async function listRentals(client: Client, filters: {
 
   query = query.range(filters.from, filters.to)
 
-  if (filters.status) {
+  const now = filters.now ?? new Date().toISOString()
+  const today = calendarDateInZone(now)
+
+  if (filters.status === 'overdue') {
+    // Live overdue: already marked overdue, or still out past return_at / ends_on.
+    const open = [...BOOKED_RENTAL_STATUSES, 'active'].join(',')
+    query = query.or(
+      `status.eq.overdue,and(status.in.(${open}),return_at.lte."${now}"),and(status.in.(${open}),return_at.is.null,ends_on.lt.${today})`,
+    )
+  }
+  else if (filters.status) {
     query = query.eq('status', filters.status)
   }
 
-  const now = filters.now ?? new Date().toISOString()
   if (filters.group === 'upcoming') {
     query = query.in('status', [...BOOKED_RENTAL_STATUSES]).gt('pickup_at', now)
   }

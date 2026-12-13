@@ -157,6 +157,45 @@ function saleDailyPriceOf(row: ProductRow) {
     : Number(row.sale_daily_price)
 }
 
+/** Sellable units before open bookings (quantity minus damaged / maintenance / lost). */
+export function productSellableCapacity(product: {
+  quantity: number
+  damagedQuantity?: number
+  maintenanceQuantity?: number
+  lostQuantity?: number
+}) {
+  return Math.max(
+    0,
+    Number(product.quantity)
+    - Number(product.damagedQuantity ?? 0)
+    - Number(product.maintenanceQuantity ?? 0)
+    - Number(product.lostQuantity ?? 0),
+  )
+}
+
+/** Free units after subtracting kits already booked or out. */
+export function liveAvailableToRent(capacity: number, committedQuantity: number) {
+  return Math.max(0, capacity - Math.max(0, committedQuantity))
+}
+
+export function withLiveAvailableQuantity<T extends {
+  uuid: string
+  quantity: number
+  availableQuantity: number
+  rentedQuantity?: number
+  damagedQuantity?: number
+  maintenanceQuantity?: number
+  lostQuantity?: number
+}>(product: T, committedByProductUuid: Map<string, number>): T {
+  const committed = committedByProductUuid.get(product.uuid) ?? 0
+  const capacity = productSellableCapacity(product)
+  return {
+    ...product,
+    rentedQuantity: committed,
+    availableQuantity: liveAvailableToRent(capacity, committed),
+  }
+}
+
 export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl: string): PublicProduct {
   const dailyPrice = Number(row.daily_price)
   const saleDailyPrice = saleDailyPriceOf(row)

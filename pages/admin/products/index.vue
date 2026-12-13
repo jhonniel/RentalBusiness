@@ -39,11 +39,23 @@ const { data: categories } = await useFetch<PublicCategory[]>('/api/admin/catego
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const units = computed(() => (data.value?.items ?? []).reduce((sum, product) => ({
-  available: sum.available + product.availableQuantity,
+  available: sum.available + (product.status === 'active' ? product.availableQuantity : 0),
   rented: sum.rented + product.rentedQuantity,
   attention: sum.attention + product.maintenanceQuantity + product.damagedQuantity + product.lostQuantity,
 }), { available: 0, rented: 0, attention: 0 }))
 const { formatMoney: money } = useCurrency()
+
+function rentableLabel(product: { status: string, availableQuantity: number }) {
+  if (product.status === 'coming_soon') {
+    return 'Available soon'
+  }
+  if (product.status !== 'active') {
+    return null
+  }
+  return product.availableQuantity > 0
+    ? `${product.availableQuantity} available to rent`
+    : 'None available to rent'
+}
 
 watch([search, status, categoryUuid], () => {
   page.value = 1
@@ -104,15 +116,15 @@ async function deleteProduct(uuid: string) {
       />
       <AdminStat
         icon="i-lucide-circle-check"
-        label="Units available"
+        label="Available to rent"
         :value="String(units.available)"
-        hint="On this page"
+        hint="Active kits on this page"
       />
       <AdminStat
         icon="i-lucide-truck"
         label="Rented out"
         :value="String(units.rented)"
-        hint="On this page"
+        hint="With customers on this page"
       />
       <AdminStat
         icon="i-lucide-wrench"
@@ -221,10 +233,23 @@ async function deleteProduct(uuid: string) {
               class="border-b border-stone-100 last:border-0"
             >
               <td class="px-4 py-3">
-                <p class="font-medium text-stone-900">
-                  {{ product.name }}
-                </p>
-                <p class="text-xs text-stone-500">
+                <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <p class="font-medium text-stone-900">
+                    {{ product.name }}
+                  </p>
+                  <span
+                    v-if="rentableLabel(product)"
+                    class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+                    :class="product.status === 'coming_soon'
+                      ? 'bg-stone-100 text-stone-700'
+                      : product.availableQuantity > 0
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-stone-100 text-stone-600'"
+                  >
+                    {{ rentableLabel(product) }}
+                  </span>
+                </div>
+                <p class="mt-0.5 text-xs text-stone-500">
                   {{ product.category.name }}
                 </p>
               </td>
@@ -307,6 +332,17 @@ async function deleteProduct(uuid: string) {
           <h3 class="font-medium text-stone-900">
             {{ product.name }}
           </h3>
+          <span
+            v-if="rentableLabel(product)"
+            class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+            :class="product.status === 'coming_soon'
+              ? 'bg-stone-100 text-stone-700'
+              : product.availableQuantity > 0
+                ? 'bg-emerald-50 text-emerald-800'
+                : 'bg-stone-100 text-stone-600'"
+          >
+            {{ rentableLabel(product) }}
+          </span>
           <StatusBadge :status="product.status" />
         </div>
         <p class="mt-1 text-sm text-stone-500">
@@ -328,9 +364,7 @@ async function deleteProduct(uuid: string) {
               {{ money(product.hourlyPrice) }}/hour
             </template>
           </template>
-        </p>
-        <p class="mt-1 text-sm text-stone-500">
-          {{ product.availableQuantity }} of {{ product.quantity }} available
+          · {{ product.availableQuantity }} of {{ product.quantity }} in stock
         </p>
         <div class="mt-3 flex flex-wrap gap-2">
           <UButton

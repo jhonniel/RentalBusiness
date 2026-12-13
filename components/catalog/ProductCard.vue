@@ -52,9 +52,22 @@ function useFallback() {
         >
       </div>
       <div class="flex flex-1 flex-col px-5 pb-5 pt-4">
-        <h3 class="line-clamp-2 min-h-12 font-semibold leading-6 text-[#12201a]">
-          {{ product.name }}
-        </h3>
+        <div class="flex min-h-12 flex-wrap items-start gap-x-2 gap-y-1">
+          <h3 class="line-clamp-2 font-semibold leading-6 text-[#12201a]">
+            {{ product.name }}
+          </h3>
+          <span
+            v-if="!product.comingSoon"
+            class="mt-0.5 inline-flex shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums"
+            :class="product.availableQuantity > 0
+              ? 'bg-[#e8f2ec] text-[#1f4d38]'
+              : 'bg-[#f5e8e8] text-[#9b2c2c]'"
+          >
+            {{ product.availableQuantity > 0
+              ? `${product.availableQuantity} available to rent`
+              : 'None available' }}
+          </span>
+        </div>
         <ul
           v-if="highlights.length"
           class="mt-2 min-h-[3.75rem] space-y-1 text-xs leading-5 text-[#5b6b64]"

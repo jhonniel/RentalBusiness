@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adminRentalListQuerySchema } from '../../utils/admin-validation'
-import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, topBookedAddons, topRentedProducts } from '../../utils/analytics'
+import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, isOverdueAnalyticsRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, topBookedAddons, topRentedProducts } from '../../utils/analytics'
 import { paymentSaleAmount } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 
@@ -25,8 +25,8 @@ describe('analytics dates and sales', () => {
       payments,
       rentals: [
         { status: 'pending', starts_on: '2026-09-20' },
-        { status: 'paid', starts_on: '2026-09-20' },
-        { status: 'overdue', starts_on: '2026-09-01' },
+        { status: 'paid', starts_on: '2026-09-20', ends_on: '2026-09-21', pickup_at: '2026-09-20T02:00:00.000Z', return_at: '2026-09-21T02:00:00.000Z' },
+        { status: 'overdue', starts_on: '2026-09-01', ends_on: '2026-09-02', return_at: '2026-09-02T02:00:00.000Z' },
         { status: 'completed', starts_on: '2026-08-01' },
         { status: 'returned', starts_on: '2026-08-02' },
         { status: 'cancelled', starts_on: '2026-08-03' },
@@ -41,6 +41,7 @@ describe('analytics dates and sales', () => {
       products: [{ quantity: 2, replacement_value: 1000 }],
       customerCount: 4,
       today: '2026-09-13',
+      now: new Date('2026-09-13T04:00:00.000Z'),
     })).toMatchObject({
       todaySales: 10500,
       monthSales: 10500,
@@ -82,6 +83,27 @@ describe('ongoing rentals', () => {
       today: '2026-10-06',
       now: new Date('2026-10-06T00:00:00.000Z'),
     }).activeRentals).toBe(1)
+  })
+
+  it('counts overdue from return time, not only the overdue status', () => {
+    const lateApproved = {
+      status: 'approved' as const,
+      starts_on: '2026-10-05',
+      ends_on: '2026-10-06',
+      pickup_at: '2026-10-05T06:00:00.000Z',
+      return_at: '2026-10-06T06:00:00.000Z',
+    }
+    const after = new Date('2026-10-06T08:00:00.000Z')
+    expect(isOverdueAnalyticsRental(lateApproved, after)).toBe(true)
+    expect(buildKpis({
+      payments: [],
+      rentals: [lateApproved, { status: 'active', starts_on: '2026-10-05', ends_on: '2026-10-07', return_at: '2026-10-07T06:00:00.000Z' }],
+      expenses: [],
+      products: [],
+      customerCount: 0,
+      today: '2026-10-06',
+      now: after,
+    }).overdueRentals).toBe(1)
   })
 })
 
@@ -239,7 +261,15 @@ describe('kit utilization snapshot', () => {
     const product = { uuid: '22222222-2222-4222-8222-222222222222', name: 'Starlink Mini', sku: 'SL' }
     const result = kitUtilizationSnapshot(
       [
-        { quantity: 5, replacement_value: 1000, damaged_quantity: 1, maintenance_quantity: 0, lost_quantity: 0 },
+        {
+          uuid: product.uuid,
+          name: product.name,
+          quantity: 5,
+          replacement_value: 1000,
+          damaged_quantity: 1,
+          maintenance_quantity: 0,
+          lost_quantity: 0,
+        },
       ],
       [
         {
@@ -277,7 +307,7 @@ describe('kit utilization snapshot', () => {
       unitsOut: 3,
       unitsAvailable: 1,
       utilizationPercent: 75,
-      top: [{ uuid: product.uuid, name: 'Starlink Mini', quantity: 4 }],
+      top: [{ uuid: product.uuid, name: 'Starlink Mini', quantity: 4, availableQuantity: 1 }],
     })
   })
 })
@@ -285,7 +315,10 @@ describe('kit utilization snapshot', () => {
 describe('addon utilization snapshot', () => {
   it('counts active and upcoming add-on units against catalog stock and ranks top bookings', () => {
     const result = addonUtilizationSnapshot(
-      [{ quantity: 10 }, { quantity: 4 }],
+      [
+        { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod', quantity: 10 },
+        { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mic', quantity: 4 },
+      ],
       [
         {
           quantity: 3,
@@ -323,15 +356,20 @@ describe('addon utilization snapshot', () => {
       unitsAvailable: 9,
       utilizationPercent: 35.7,
       top: [
-        { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod', quantity: 8 },
-        { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mic', quantity: 2 },
+        { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', name: 'Tripod', quantity: 8, availableQuantity: 7 },
+        { uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', name: 'Mic', quantity: 2, availableQuantity: 2 },
       ],
     })
-    expect(topBookedAddons(result.top.map(item => ({
-      quantity: item.quantity,
-      rentalStatus: 'paid',
-      addon: item,
-    })), 7)).toHaveLength(2)
+    const availableByUuid = new Map(result.top.map(item => [item.uuid, item.availableQuantity]))
+    expect(topBookedAddons(
+      result.top.map(item => ({
+        quantity: item.quantity,
+        rentalStatus: 'paid' as const,
+        addon: { uuid: item.uuid, name: item.name },
+      })),
+      7,
+      availableByUuid,
+    )).toEqual(result.top)
   })
 })
 
@@ -511,7 +549,7 @@ describe('actual sales', () => {
   })
 
   it('accepts the rental list groups and rejects unknown ones', () => {
-    expect(adminRentalListQuerySchema.parse({ group: 'upcoming' })).toMatchObject({ group: 'upcoming', page: 1, pageSize: 20 })
+    expect(adminRentalListQuerySchema.parse({ group: 'upcoming' })).toMatchObject({ group: 'upcoming', page: 1, pageSize: 10 })
     for (const group of ['active', 'done', 'cancelled']) {
       expect(adminRentalListQuerySchema.safeParse({ group }).success).toBe(true)
     }
