@@ -553,12 +553,29 @@ export function canCancelAdminRental(rental: { status: RentalStatus }) {
 
 const COMPLETABLE_RENTAL_STATUSES = ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue', 'returned'] as const
 
-export function canCompleteAdminRental(
+export function isAdminRentalCompletableStatus(rental: { status: RentalStatus }) {
+  return (COMPLETABLE_RENTAL_STATUSES as readonly string[]).includes(rental.status)
+}
+
+/** True when status allows finish but the agreed return time is still ahead. */
+export function canForceCompleteAdminRental(
   rental: { status: RentalStatus, returnAt?: string | null, endsOn: string },
   now = new Date(),
 ) {
-  if (!(COMPLETABLE_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
+  return isAdminRentalCompletableStatus(rental) && !canCompleteAdminRental(rental, now)
+}
+
+export function canCompleteAdminRental(
+  rental: { status: RentalStatus, returnAt?: string | null, endsOn: string },
+  now = new Date(),
+  options?: { force?: boolean },
+) {
+  if (!isAdminRentalCompletableStatus(rental)) {
     return false
+  }
+
+  if (options?.force) {
+    return true
   }
 
   const returnAt = rental.returnAt

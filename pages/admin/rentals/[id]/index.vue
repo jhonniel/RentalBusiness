@@ -5,7 +5,7 @@ import type { PublicRegisteredDevice, PublicRentalDeviceRecord } from '~/types/r
 import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
-import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
+import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
 import { canSendFeedback } from '~/utils/feedback'
 import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
 import { renderWaiverBody } from '~/utils/waiver'
@@ -26,6 +26,7 @@ const approving = ref(false)
 const confirming = ref(false)
 const paying = ref(false)
 const completing = ref(false)
+const forceCompleteOpen = ref(false)
 const paymentMethod = ref<(typeof SHOP_PAYMENT_METHODS)[number]>('cash')
 const paymentType = ref<'full' | 'partial'>('full')
 const partialAmount = ref('')
@@ -469,6 +470,7 @@ const resetOpen = ref(false)
 const resetting = ref(false)
 const canMarkPaid = computed(() => rental.value ? canMarkAdminRentalPaid(rental.value) : false)
 const canFinish = computed(() => rental.value ? canCompleteAdminRental(rental.value) : false)
+const canForceFinish = computed(() => rental.value ? canForceCompleteAdminRental(rental.value) : false)
 const canCancel = computed(() => rental.value ? canCancelAdminRental(rental.value) : false)
 const showLateFee = computed(() => {
   const fee = rental.value?.lateFee
@@ -578,15 +580,24 @@ async function confirmBooking() {
   }
 }
 
-async function finishRental() {
+async function finishRental(options: { force?: boolean } = {}) {
   if (!rental.value) {
     return
   }
 
   completing.value = true
   try {
-    await $fetch(`/api/admin/rentals/${rental.value.uuid}/complete`, { method: 'POST' })
-    toast.add({ title: 'Rental finished and deposit removed from sales', color: 'success' })
+    await $fetch(`/api/admin/rentals/${rental.value.uuid}/complete`, {
+      method: 'POST',
+      body: options.force ? { force: true } : {},
+    })
+    toast.add({
+      title: options.force
+        ? 'Rental finished early'
+        : 'Rental finished and deposit removed from sales',
+      color: 'success',
+    })
+    forceCompleteOpen.value = false
     await refresh()
   }
   catch (error) {
@@ -936,9 +947,19 @@ async function removeRental() {
               v-if="canFinish"
               icon="i-lucide-flag"
               :loading="completing"
-              @click="finishRental"
+              @click="finishRental()"
             >
               Mark rental done
+            </UButton>
+            <UButton
+              v-else-if="canForceFinish"
+              icon="i-lucide-flag"
+              color="neutral"
+              variant="outline"
+              :loading="completing"
+              @click="forceCompleteOpen = true"
+            >
+              Mark rental done early
             </UButton>
           </div>
         </div>
@@ -2177,6 +2198,16 @@ async function removeRental() {
       confirm-label="Remove"
       :loading="recordRemoving"
       @confirm="removeDeviceRecord"
+    />
+    <AdminConfirmModal
+      v-model:open="forceCompleteOpen"
+      title="Finish this rental early?"
+      :description="rental
+        ? `${rental.code} is still before its return time. Finishing now marks it completed, releases assigned devices, and returns the deposit from sales if one was collected.`
+        : 'Finishing now marks the rental completed before its return time.'"
+      confirm-label="Mark done early"
+      :loading="completing"
+      @confirm="finishRental({ force: true })"
     />
     <AdminConfirmModal
       v-model:open="deleteOpen"

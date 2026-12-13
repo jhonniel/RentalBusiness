@@ -192,6 +192,13 @@ export const cancelAdminRentalSchema = z.object({
   reason: z.string().trim().max(500).optional().or(z.literal('')),
 }).strict()
 
+/** Optional early finish before the agreed return time. */
+export const completeAdminRentalSchema = z.object({
+  force: z.boolean().optional(),
+}).strict()
+
+export type CompleteAdminRentalInput = z.infer<typeof completeAdminRentalSchema>
+
 export const extendAdminRentalSchema = z.object({
   endsOn: z.string().date('Choose the new return date.').optional(),
   hours: optionalHours,

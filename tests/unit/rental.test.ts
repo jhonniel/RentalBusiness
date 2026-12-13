@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isAdminRentalLate, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
+import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isAdminRentalLate, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
 import { fieldErrorSummary, fieldErrors } from '../../utils/auth-validation'
@@ -424,11 +424,31 @@ describe('customer rental transitions', () => {
       endsOn: '2026-10-06',
       returnAt: '2026-10-06T06:00:00.000Z',
     }, new Date('2026-10-06T05:59:00.000Z'))).toBe(false)
+    expect(canForceCompleteAdminRental({
+      status: 'active',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, new Date('2026-10-06T05:59:00.000Z'))).toBe(true)
+    expect(canCompleteAdminRental({
+      status: 'active',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, new Date('2026-10-06T05:59:00.000Z'), { force: true })).toBe(true)
+    expect(canCompleteAdminRental({
+      status: 'draft',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, new Date('2026-10-06T05:59:00.000Z'), { force: true })).toBe(false)
     expect(canCompleteAdminRental({
       status: 'completed',
       endsOn: '2026-10-06',
       returnAt: '2026-10-06T06:00:00.000Z',
     }, new Date('2026-10-06T08:00:00.000Z'))).toBe(false)
+    expect(canForceCompleteAdminRental({
+      status: 'completed',
+      endsOn: '2026-10-06',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }, new Date('2026-10-06T05:59:00.000Z'))).toBe(false)
   })
 
   it('flags late admin list bookings that are still out past return', () => {

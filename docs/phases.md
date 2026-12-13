@@ -142,7 +142,7 @@ When a booking first becomes `pending` (customer submit, admin continue after wa
 
 ## Phase 23 — Return thank-you + feedback email (completed)
 
-When an administrator marks a rental done (`POST /api/admin/rentals/[id]/complete`), the customer receives a thank-you email that includes a fresh feedback link. The feedback request is created the same way as a manual send (reward eligible by default). Placeholder guest emails and failed sends do not undo finishing the rental.
+When an administrator marks a rental done (`POST /api/admin/rentals/[id]/complete`), the customer receives a thank-you email that includes a fresh feedback link. The feedback request is created the same way as a manual send (reward eligible by default). Placeholder guest emails and failed sends do not undo finishing the rental. Admins may also finish early with `{ force: true }` before the return time (confirm on the rental detail page); deposit release, devices, commission, and thank-you email still run.
 
 ## Phase 24 — Social Media links + QR (completed)
 

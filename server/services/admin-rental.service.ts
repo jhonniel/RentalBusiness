@@ -2351,13 +2351,22 @@ export async function cancelAdminRental(
   return toShopRental(row)
 }
 
-export async function completeAdminRental(event: H3Event, client: Client, profileId: number, identifier: string) {
+export async function completeAdminRental(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  input: { force?: boolean } = {},
+) {
   const rental = await loadAdminRental(client, identifier)
-  if (!canCompleteAdminRental(rental)) {
+  const force = Boolean(input.force)
+  if (!canCompleteAdminRental(rental, new Date(), { force })) {
     throw new AppError(
       rental.status === 'completed'
         ? 'This rental is already finished.'
-        : 'Mark the rental done after the return time.',
+        : force
+          ? 'That rental cannot be finished yet.'
+          : 'Mark the rental done after the return time, or finish it early with force.',
       409,
       ERROR_CODES.CONFLICT,
     )
@@ -2392,14 +2401,19 @@ export async function completeAdminRental(event: H3Event, client: Client, profil
 
   const row = await updateRentalStatus(client, rental.uuid, 'completed')
   await releaseDevicesForRental(client, identity.id)
+  const finishNote = force
+    ? (rental.depositAmount > 0
+        ? 'Admin finished the rental early (before return time) and released the deposit from sales.'
+        : 'Admin finished the rental early (before return time).')
+    : (rental.depositAmount > 0
+        ? 'Admin finished the rental and released the deposit from sales.'
+        : 'Admin finished the rental.')
   await insertRentalStatusHistory(client, {
     rentalId: identity.id,
     fromStatus: rental.status,
     toStatus: 'completed',
     changedBy: profileId,
-    note: rental.depositAmount > 0
-      ? 'Admin finished the rental and released the deposit from sales.'
-      : 'Admin finished the rental.',
+    note: finishNote,
   })
 
   const commissionExpenseUuid = await recordEarnedCommission(client, rental, identity.id, 'completed')
@@ -2420,7 +2434,7 @@ export async function completeAdminRental(event: H3Event, client: Client, profil
     entity: 'rental_requests',
     entityId: next.uuid,
     previous: { status: rental.status, depositAmount: rental.depositAmount },
-    next: { status: 'completed', commissionExpenseUuid },
+    next: { status: 'completed', commissionExpenseUuid, forcedBeforeReturn: force || undefined },
   })
 
   // Thank-you email with a fresh feedback link. Soft-fail so finishing the rental still succeeds.
