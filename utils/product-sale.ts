@@ -1,5 +1,20 @@
 /** Equipment sale: a lower daily or hourly price that ends at its own set time, then the real price returns. */
 
+/** Default storefront badge when the product has no custom sale_badge. */
+export const DEFAULT_SALE_BADGE = 'Sale'
+
+/** Display label for the catalog badge (never empty). */
+export function normalizeSaleBadge(value: string | null | undefined) {
+  const trimmed = typeof value === 'string' ? value.trim() : ''
+  return trimmed || DEFAULT_SALE_BADGE
+}
+
+/** Value stored in the database: trimmed text, or null for the default. */
+export function normalizeSaleBadgeInput(value: string | null | undefined) {
+  const trimmed = typeof value === 'string' ? value.trim() : ''
+  return trimmed || null
+}
+
 export function productSaleActive(
   dailyPrice: number,
   saleDailyPrice: number | null | undefined,

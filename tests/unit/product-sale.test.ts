@@ -3,9 +3,12 @@ import {
   chargedHourlyDiscountFromRow,
   chargedHourlyPriceFromRow,
   chargedLongStayLessFromRow,
+  DEFAULT_SALE_BADGE,
   effectiveProductDailyPrice,
   effectiveProductHourlyPrice,
   manilaLocalToUtcIso,
+  normalizeSaleBadge,
+  normalizeSaleBadgeInput,
   parseSaleEndsAt,
   productHourlySaleActive,
   productSaleActive,
@@ -18,6 +21,27 @@ describe('equipment sale price', () => {
   const ends = '2026-12-31T10:00:00.000Z'
   const during = Date.parse('2026-12-30T10:00:00.000Z')
   const after = Date.parse('2026-12-31T10:00:00.000Z')
+
+  it('normalizes the storefront sale badge label', () => {
+    expect(normalizeSaleBadge(null)).toBe(DEFAULT_SALE_BADGE)
+    expect(normalizeSaleBadge('')).toBe(DEFAULT_SALE_BADGE)
+    expect(normalizeSaleBadge('  Promo  ')).toBe('Promo')
+    expect(normalizeSaleBadgeInput('')).toBeNull()
+    expect(normalizeSaleBadgeInput(' Hot ')).toBe('Hot')
+    expect(productInputSchema.parse({
+      name: 'Kit',
+      categoryUuid: '11111111-1111-4111-8111-111111111111',
+      dailyPrice: 2500,
+      saleBadge: '20% off',
+      weeklyPrice: 17500,
+      depositAmount: 0,
+      lateFee: 0,
+      commissionPerDay: 0,
+      quantity: 1,
+      status: 'active',
+      condition: 'good',
+    }).saleBadge).toBe('20% off')
+  })
 
   it('uses the sale price until the end time, then the real daily price', () => {
     expect(productSaleActive(2500, 1999, ends, during)).toBe(true)
@@ -68,6 +92,7 @@ describe('equipment sale price', () => {
       is_featured: true,
       sale_daily_price: 1999,
       sale_ends_at: '2099-01-01T00:00:00.000Z',
+      sale_badge: 'Promo',
       product_categories: {
         uuid: '11111111-1111-4111-8111-111111111111',
         slug: 'cameras',
@@ -81,6 +106,7 @@ describe('equipment sale price', () => {
     expect(catalog.dailyPrice).toBe(1999)
     expect(catalog.originalDailyPrice).toBe(2500)
     expect(catalog.onSale).toBe(true)
+    expect(catalog.saleBadge).toBe('Promo')
     expect(catalog.saleEndsAt).toBe('2099-01-01T00:00:00.000Z')
     expect(catalog.weeklyPrice).toBe(13993)
     expect(catalog.originalWeeklyPrice).toBe(17500)

@@ -6,7 +6,7 @@ import { fieldErrors } from '~/utils/auth-validation'
 import { isPriceFieldHidden } from '~/utils/price-visibility'
 import { weeklyPriceFromDaily } from '~/utils/pricing'
 import { productInputSchema } from '~/utils/product-validation'
-import { utcIsoToManilaLocal } from '~/utils/product-sale'
+import { DEFAULT_SALE_BADGE, utcIsoToManilaLocal } from '~/utils/product-sale'
 import { slugify } from '~/utils/slug'
 
 const props = defineProps<{
@@ -40,6 +40,9 @@ const form = reactive({
   dailyPrice: props.product?.dailyPrice ?? 0,
   saleDailyPrice: props.product?.saleDailyPrice ?? '',
   saleEndsAt: props.product?.saleEndsAt ? utcIsoToManilaLocal(props.product.saleEndsAt) : '',
+  saleBadge: props.product?.saleBadge && props.product.saleBadge !== DEFAULT_SALE_BADGE
+    ? props.product.saleBadge
+    : '',
   saleKeepLongStayLess: props.product?.saleKeepLongStayLess ?? true,
   saleKeepHourlyDiscount: props.product?.saleKeepHourlyDiscount ?? true,
   saleHourlyPrice: props.product?.saleHourlyPrice ?? '',
@@ -114,6 +117,7 @@ async function onSubmit() {
     ...fields,
     saleDailyPrice: form.saleDailyPrice === '' ? null : form.saleDailyPrice,
     saleEndsAt: form.saleEndsAt === '' ? null : form.saleEndsAt,
+    saleBadge: form.saleBadge === '' ? null : form.saleBadge,
     saleHourlyPrice: form.hourlyEnabled && form.saleHourlyPrice !== '' ? form.saleHourlyPrice : null,
     saleHourlyEndsAt: form.hourlyEnabled && form.saleHourlyEndsAt !== '' ? form.saleHourlyEndsAt : null,
     weeklyPrice: weeklyPriceFromDaily(
@@ -376,6 +380,22 @@ async function onSubmit() {
             >{{ errors.saleEndsAt }}</span>
           </label>
         </div>
+        <label class="mt-3 block text-sm sm:max-w-xs">
+          <span class="mb-1.5 block text-stone-700">Sale badge text</span>
+          <UInput
+            v-model="form.saleBadge"
+            maxlength="24"
+            placeholder="Sale"
+            :disabled="pending"
+          />
+          <span class="mt-1 block text-xs text-stone-500">
+            Shown on the storefront when a daily or hourly sale is on (for example Promo, Hot, or 20% off). Leave blank for Sale.
+          </span>
+          <span
+            v-if="errors.saleBadge"
+            class="mt-1 block text-xs text-red-700"
+          >{{ errors.saleBadge }}</span>
+        </label>
         <label class="mt-3 flex items-start gap-2 text-sm text-stone-700">
           <input
             v-model="form.saleKeepLongStayLess"

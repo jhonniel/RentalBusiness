@@ -8,7 +8,13 @@ import type {
 import type { EquipmentStatus, ProductStatus } from './constants'
 import { isPriceFieldHidden, parseHiddenPriceFields } from './price-visibility'
 import { weeklyPriceFromDaily } from './pricing'
-import { effectiveProductDailyPrice, effectiveProductHourlyPrice, productHourlySaleActive, productSaleActive } from './product-sale'
+import {
+  effectiveProductDailyPrice,
+  effectiveProductHourlyPrice,
+  normalizeSaleBadge,
+  productHourlySaleActive,
+  productSaleActive,
+} from './product-sale'
 import { STORAGE_BUCKETS, publicStorageUrl } from './storage'
 
 interface CategoryRow {
@@ -31,6 +37,7 @@ export interface ProductRow {
   daily_price: number
   sale_daily_price?: number | string | null
   sale_ends_at?: string | null
+  sale_badge?: string | null
   sale_keep_long_stay_less?: boolean | null
   sale_keep_hourly_discount?: boolean | null
   sale_hourly_price?: number | string | null
@@ -173,6 +180,7 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     saleDailyPrice,
     saleEndsAt,
     saleActive,
+    saleBadge: normalizeSaleBadge(row.sale_badge),
     effectiveDailyPrice: effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt),
     saleKeepLongStayLess: row.sale_keep_long_stay_less !== false,
     saleKeepHourlyDiscount: row.sale_keep_hourly_discount !== false,
@@ -240,6 +248,7 @@ export function toCatalogProduct(row: ProductRow, images: ImageRow[], supabaseUr
     originalDailyPrice: onSale ? product.dailyPrice : null,
     onSale,
     saleEndsAt: onSale ? product.saleEndsAt : null,
+    saleBadge: product.saleBadge,
     weeklyPrice: isPriceFieldHidden(hidden, 'weekly') ? null : product.effectiveWeeklyPrice,
     originalWeeklyPrice: isPriceFieldHidden(hidden, 'weekly') || !product.saleActive ? null : product.weeklyPrice,
     monthlyPrice: isPriceFieldHidden(hidden, 'monthly') ? null : product.monthlyPrice,

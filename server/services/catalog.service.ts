@@ -177,6 +177,7 @@ function toProductWrite(input: ProductInput, categoryId: number, slug: string, s
     daily_price: input.dailyPrice,
     sale_daily_price: input.saleDailyPrice,
     sale_ends_at: input.saleEndsAt,
+    sale_badge: input.saleBadge,
     sale_keep_long_stay_less: input.saleKeepLongStayLess,
     sale_keep_hourly_discount: input.saleKeepHourlyDiscount,
     sale_hourly_price: input.saleHourlyPrice,

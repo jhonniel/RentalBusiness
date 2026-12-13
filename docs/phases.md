@@ -180,6 +180,10 @@ On `/admin/rentals/[id]/continue`, admins arrange hourly bookings (pickup + hour
 
 Admin **Settings → Main device QR** manages promo slides for `/devices/lookup` (`device_lookup_ads` + public `device-lookup-ad-images`). Carousel style matches Social Media promotions (image and/or title/subtitle, optional link, show/hide, reorder). Public `GET /api/devices/lookup/promos`. Paste `supabase/migrations/20261201120000_device_lookup_ads.sql`.
 
+## Phase 51 — Custom storefront sale badge (completed)
+
+Admins can set the red catalog badge text per product (Daily sale → Sale badge text), for example Promo, Hot, or 20% off. Blank keeps `Sale`. Column `products.sale_badge`. Shown on product cards and the product page while a daily or hourly sale is on. Paste `supabase/migrations/20261213130000_product_sale_badge.sql`.
+
 ## Phase 50 — Main device QR page style (completed)
 
 Admin **Settings → Main device QR** also picks a page style and accent color for `/devices/lookup` (same theme list as Promotion QR codes, including seasonal looks). Stored in `settings` key `device_lookup_page` as `{ theme, accentColor }` (default `night` / `#34d399`). Public `GET /api/devices/lookup/promos` and admin list return `theme` + `accentColor`; `PATCH /api/admin/device-lookup-ads/appearance` saves them. No new SQL — uses the existing `settings` table. Christmas snow follows the promo page rules (including reduced-motion hide); Valentine uses a heart card border only.

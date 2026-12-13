@@ -122,15 +122,23 @@ const shownPrices = computed(() => {
         <p class="text-xs uppercase tracking-wider text-lumen-700">
           {{ product.category.name }}
         </p>
-        <span
-          v-if="product.comingSoon"
-          class="mt-3 inline-flex rounded-full bg-[#12201a] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
-        >
-          Available soon
-        </span>
-        <h1 class="font-display mt-2 text-2xl break-words text-stone-900 sm:text-4xl">
-          {{ product.name }}
-        </h1>
+        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 class="font-display text-2xl break-words text-stone-900 sm:text-4xl">
+            {{ product.name }}
+          </h1>
+          <span
+            v-if="product.comingSoon"
+            class="inline-flex shrink-0 rounded-full bg-[#12201a] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
+          >
+            Available soon
+          </span>
+          <span
+            v-if="product.onSale || product.onHourlySale"
+            class="inline-flex shrink-0 rounded-full bg-[#9b2c2c] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
+          >
+            {{ product.saleBadge || 'Sale' }}
+          </span>
+        </div>
         <p class="mt-3 text-stone-600">
           {{ product.shortDescription || product.description }}
         </p>

@@ -29,6 +29,8 @@ export interface PublicProduct {
   saleDailyPrice: number | null
   saleEndsAt: string | null
   saleActive: boolean
+  /** Storefront badge text while a sale is on (defaults to Sale). */
+  saleBadge: string
   effectiveDailyPrice: number
   saleKeepLongStayLess: boolean
   saleKeepHourlyDiscount: boolean
@@ -120,6 +122,8 @@ export interface CatalogProduct {
   originalDailyPrice?: number | null
   onSale?: boolean
   saleEndsAt?: string | null
+  /** Badge label when onSale or onHourlySale (defaults to Sale). */
+  saleBadge?: string
   weeklyPrice: number | null
   originalWeeklyPrice?: number | null
   monthlyPrice: number | null

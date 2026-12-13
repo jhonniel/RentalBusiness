@@ -156,6 +156,7 @@ export interface Database {
           daily_price: number
           sale_daily_price: number | null
           sale_ends_at: string | null
+          sale_badge: string | null
           sale_keep_long_stay_less: boolean
           sale_keep_hourly_discount: boolean
           sale_hourly_price: number | null
@@ -201,6 +202,7 @@ export interface Database {
           daily_price: number
           sale_daily_price?: number | null
           sale_ends_at?: string | null
+          sale_badge?: string | null
           sale_keep_long_stay_less?: boolean
           sale_keep_hourly_discount?: boolean
           sale_hourly_price?: number | null
@@ -243,6 +245,7 @@ export interface Database {
           daily_price?: number
           sale_daily_price?: number | null
           sale_ends_at?: string | null
+          sale_badge?: string | null
           sale_keep_long_stay_less?: boolean
           sale_keep_hourly_discount?: boolean
           sale_hourly_price?: number | null

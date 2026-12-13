@@ -37,6 +37,10 @@ export const productInputSchema = z.object({
     value => value === '' || value === null || value === undefined ? null : value,
     z.string().trim().max(40).nullable(),
   ).default(null),
+  saleBadge: z.preprocess(
+    value => value === '' || value === null || value === undefined ? null : value,
+    z.string().trim().max(24, 'Keep the badge under 24 characters.').nullable(),
+  ).default(null),
   saleKeepLongStayLess: z.boolean().default(true),
   saleKeepHourlyDiscount: z.boolean().default(true),
   saleHourlyPrice: optionalMoney.default(null),
@@ -124,6 +128,7 @@ export const productInputSchema = z.object({
   ...data,
   saleDailyPrice: data.saleDailyPrice,
   saleEndsAt: data.saleDailyPrice === null ? null : parseSaleEndsAt(data.saleEndsAt),
+  saleBadge: data.saleBadge ? data.saleBadge.trim() || null : null,
   saleHourlyPrice: data.saleHourlyPrice,
   saleHourlyEndsAt: data.saleHourlyPrice === null ? null : parseSaleEndsAt(data.saleHourlyEndsAt),
 }))

@@ -40,7 +40,7 @@ function useFallback() {
           v-if="product.onSale || product.onHourlySale"
           class="absolute right-4 top-4 rounded-full bg-[#9b2c2c] px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wider text-white"
         >
-          Sale
+          {{ product.saleBadge || 'Sale' }}
         </span>
         <img
           :src="src"

@@ -9,6 +9,8 @@ type Client = SupabaseClient<Database>
 
 export const PRODUCT_SALE_SETUP_MESSAGE = 'Paste the equipment sale SQL (20261210140000_product_sale_price.sql) in Supabase to set a sale price.'
 
+export const PRODUCT_SALE_BADGE_SETUP_MESSAGE = 'Paste the sale badge SQL (20261213130000_product_sale_badge.sql) in Supabase to customize the storefront sale badge.'
+
 const PRODUCT_SELECT_BASE = `
   id,
   uuid,
@@ -116,11 +118,17 @@ const PRODUCT_SELECT_FLAGS = PRODUCT_SELECT_SALE.replace(
   sale_keep_hourly_discount,`,
 )
 
-const PRODUCT_SELECT = PRODUCT_SELECT_FLAGS.replace(
+const PRODUCT_SELECT_HOURLY = PRODUCT_SELECT_FLAGS.replace(
   'sale_keep_hourly_discount,',
   `sale_keep_hourly_discount,
   sale_hourly_price,
   sale_hourly_ends_at,`,
+)
+
+const PRODUCT_SELECT = PRODUCT_SELECT_HOURLY.replace(
+  'sale_hourly_ends_at,',
+  `sale_hourly_ends_at,
+  sale_badge,`,
 )
 
 function isMissingColumn(error: { code?: string, message?: string } | null, pattern: RegExp) {
@@ -142,6 +150,10 @@ function isMissingSaleFlagColumn(error: { code?: string, message?: string } | nu
 
 function isMissingHourlySaleColumn(error: { code?: string, message?: string } | null) {
   return isMissingColumn(error, /sale_hourly_price|sale_hourly_ends_at/)
+}
+
+function isMissingSaleBadgeColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_badge/)
 }
 
 function saleIsSet(values: { sale_daily_price?: number | null, sale_ends_at?: string | null }) {
@@ -176,9 +188,19 @@ function withoutSaleFlagColumns<T extends {
   return rest
 }
 
+function withoutSaleBadgeColumn<T extends { sale_badge?: string | null }>(values: T) {
+  const { sale_badge: _saleBadge, ...rest } = values
+  return rest
+}
+
+function saleBadgeIsSet(values: { sale_badge?: string | null }) {
+  return Boolean(values.sale_badge && String(values.sale_badge).trim())
+}
+
 function withoutSaleColumns<T extends {
   sale_daily_price?: number | null
   sale_ends_at?: string | null
+  sale_badge?: string | null
   sale_keep_long_stay_less?: boolean
   sale_keep_hourly_discount?: boolean
   sale_hourly_price?: number | null
@@ -187,6 +209,7 @@ function withoutSaleColumns<T extends {
   const {
     sale_daily_price: _salePrice,
     sale_ends_at: _saleEnds,
+    sale_badge: _saleBadge,
     sale_keep_long_stay_less: _keepLess,
     sale_keep_hourly_discount: _keepHourly,
     sale_hourly_price: _hourlySale,
@@ -253,12 +276,14 @@ export async function listProducts(client: Client, filters: {
     return query
   }
 
-  const withHourly = await run(PRODUCT_SELECT)
+  const withBadge = await run(PRODUCT_SELECT)
+  const withHourly = isMissingSaleBadgeColumn(withBadge.error) ? await run(PRODUCT_SELECT_HOURLY) : withBadge
   const withFlags = isMissingHourlySaleColumn(withHourly.error) ? await run(PRODUCT_SELECT_FLAGS) : withHourly
   const withSale = isMissingSaleFlagColumn(withFlags.error) ? await run(PRODUCT_SELECT_SALE) : withFlags
   const result = isMissingSaleColumn(withSale.error)
     || isMissingSaleFlagColumn(withSale.error)
     || isMissingHourlySaleColumn(withSale.error)
+    || isMissingSaleBadgeColumn(withSale.error)
     ? await run(PRODUCT_SELECT_BASE)
     : withSale
   const { data, error, count } = result
@@ -341,6 +366,14 @@ export async function findProductByUuid(client: Client, uuid: string) {
     .eq('uuid', uuid)
     .maybeSingle()
 
+  if (isMissingSaleBadgeColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_HOURLY)
+      .eq('uuid', uuid)
+      .maybeSingle())
+  }
+
   if (isMissingHourlySaleColumn(error)) {
     ;({ data, error } = await client
       .from('products')
@@ -357,7 +390,7 @@ export async function findProductByUuid(client: Client, uuid: string) {
       .maybeSingle())
   }
 
-  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
     ;({ data, error } = await client
       .from('products')
       .select(PRODUCT_SELECT_BASE)
@@ -379,6 +412,14 @@ export async function findProductBySlug(client: Client, slug: string) {
     .eq('slug', slug)
     .maybeSingle()
 
+  if (isMissingSaleBadgeColumn(error)) {
+    ;({ data, error } = await client
+      .from('products')
+      .select(PRODUCT_SELECT_HOURLY)
+      .eq('slug', slug)
+      .maybeSingle())
+  }
+
   if (isMissingHourlySaleColumn(error)) {
     ;({ data, error } = await client
       .from('products')
@@ -395,7 +436,7 @@ export async function findProductBySlug(client: Client, slug: string) {
       .maybeSingle())
   }
 
-  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error)) {
+  if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
     ;({ data, error } = await client
       .from('products')
       .select(PRODUCT_SELECT_BASE)
@@ -459,6 +500,18 @@ export async function insertProduct(client: Client, values: Database['public']['
     .insert(writeValues)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingSaleBadgeColumn(error)) {
+    if (saleBadgeIsSet(values)) {
+      throw new AppError(PRODUCT_SALE_BADGE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutSaleBadgeColumn(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .insert(writeValues)
+      .select(PRODUCT_SELECT_HOURLY)
+      .single())
+  }
 
   if (isMissingHourlySaleColumn(error)) {
     if (hourlySaleIsSet(values)) {
@@ -529,6 +582,19 @@ export async function updateProductByUuid(
     .eq('uuid', uuid)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingSaleBadgeColumn(error)) {
+    if (saleBadgeIsSet(values)) {
+      throw new AppError(PRODUCT_SALE_BADGE_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    writeValues = withoutSaleBadgeColumn(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .update(writeValues)
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT_HOURLY)
+      .single())
+  }
 
   if (isMissingHourlySaleColumn(error)) {
     if (hourlySaleIsSet(values)) {
