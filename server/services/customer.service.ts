@@ -1,13 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database } from '../../types/database.types'
+import type { CommissionerPromoQrLink } from '../../types/notification'
 import { canPromoteProfile } from '../../utils/auth'
 import type { RentalStatus } from '../../utils/constants'
 import { customerBadgesFromStatuses } from '../../utils/customer-badges'
+import { promoQrPath } from '../../utils/promo-qr'
 import { accountEmails } from '../utils/account-email'
 import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
 import { countOpenRentalsForProfile, listCustomers } from '../repositories/customer.repository'
 import { listLinkedCommissioners, setLinkedCommissioner } from '../repositories/customer-commissioner.repository'
+import { listPromoQrsLinkedToCommissioners } from '../repositories/promo-qr.repository'
 import { listBookingStatusesByCustomerIds } from '../repositories/rental.repository'
 import {
   countActiveAdmins,
@@ -97,9 +100,38 @@ export async function listAdminSystemUsers(client: Client) {
   }))
 }
 
+function siteOrigin() {
+  const config = useRuntimeConfig()
+  return String(config.public.siteUrl || process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+}
+
+function promoLinksByCommissioner(
+  rows: Awaited<ReturnType<typeof listPromoQrsLinkedToCommissioners>>,
+): Map<string, CommissionerPromoQrLink[]> {
+  const origin = siteOrigin()
+  const map = new Map<string, CommissionerPromoQrLink[]>()
+  for (const row of rows) {
+    const key = row.commissionerUuid.toLowerCase()
+    const list = map.get(key) ?? []
+    list.push({
+      uuid: row.uuid,
+      name: row.name,
+      code: row.code,
+      pageUrl: `${origin}${promoQrPath(row.code)}`,
+      isActive: row.isActive,
+    })
+    map.set(key, list)
+  }
+  return map
+}
+
 export async function listAdminCommissioners(client: Client) {
-  const rows = await listCommissionerProfiles(client)
+  const [rows, promoRows] = await Promise.all([
+    listCommissionerProfiles(client),
+    listPromoQrsLinkedToCommissioners(client),
+  ])
   const emails = await accountEmails(rows.map(row => row.user_id))
+  const promoQrs = promoLinksByCommissioner(promoRows)
 
   return rows.map(row => ({
     uuid: row.uuid,
@@ -108,6 +140,7 @@ export async function listAdminCommissioners(client: Client) {
     email: emails.get(row.user_id) || null,
     createdAt: row.created_at,
     referralCode: 'referral_code' in row ? (row.referral_code as string | null) : null,
+    promoQrs: promoQrs.get(row.uuid.toLowerCase()) ?? [],
   }))
 }
 

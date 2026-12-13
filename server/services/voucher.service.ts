@@ -6,6 +6,7 @@ import type { VoucherStatus } from '../../utils/constants'
 import { calendarDateInZone } from '../../utils/datetime'
 import { fromMinorUnits, toMinorUnits } from '../../utils/currency'
 import { amountDue } from '../../utils/rental'
+import { rentalPeriodDays } from '../../utils/rental-window'
 import {
   normalizeVoucherCode,
   quoteVoucherDiscount,
@@ -15,7 +16,9 @@ import {
 } from '../../utils/voucher'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { logger } from '../utils/logger'
 import { getSupabaseAdminClient } from '../utils/supabase'
+import { findCommissionerUuidForPromoVoucher } from '../repositories/promo-qr.repository'
 import {
   countPriorCustomerBookings,
   findRentalByUuid,
@@ -195,6 +198,57 @@ function assertVoucherEditable(status: string, changing: boolean) {
   }
 }
 
+/**
+ * When the voucher came from a promotion QR that names a commissioner,
+ * credit that commissioner on the booking (same idea as a referral link).
+ */
+async function attributePromoQrCommissioner(
+  admin: Client,
+  identity: RentalIdentity,
+  voucher: { id: number, uuid: string },
+) {
+  const commissionerUuid = await findCommissionerUuidForPromoVoucher(admin, voucher)
+  if (!commissionerUuid) {
+    return
+  }
+
+  const current = await findRentalByUuid(admin, identity.uuid)
+  if (!current) {
+    return
+  }
+  const mapped = toPublicRental(current)
+  const item = mapped.items[0]
+  if (!item?.product?.uuid) {
+    return
+  }
+
+  try {
+    const { syncAssignedCommission } = await import('./commissioner.service')
+    await syncAssignedCommission(admin, {
+      id: identity.id,
+      uuid: identity.uuid,
+      code: identity.code,
+      status: mapped.status,
+    }, {
+      commissionerUuid,
+      productUuid: item.product.uuid,
+      productName: item.product.name,
+      startsOn: mapped.startsOn,
+      endsOn: mapped.endsOn,
+      days: rentalPeriodDays(mapped.startsOn, mapped.endsOn),
+      hours: mapped.billedHours,
+      quantity: item.quantity,
+    })
+  }
+  catch (error) {
+    logger.warn('Promo QR commissioner was not applied after voucher use', {
+      rentalCode: identity.code,
+      voucherUuid: voucher.uuid,
+      error: error instanceof Error ? error.message : String(error),
+    })
+  }
+}
+
 async function applyVoucherToRental(
   event: H3Event,
   rental: VoucherEligibleRental,
@@ -230,6 +284,7 @@ async function applyVoucherToRental(
 
   const existing = await findRedemptionByRentalId(admin, identity.id)
   if (existing?.code === code) {
+    await attributePromoQrCommissioner(admin, identity, voucher)
     const current = await findRentalByUuid(admin, rental.uuid)
     if (!current) {
       throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
@@ -276,7 +331,9 @@ async function applyVoucherToRental(
     next: { code: voucher.code, discountAmount, totalAmount },
   })
 
-  return toPublicRental(row)
+  await attributePromoQrCommissioner(admin, identity, voucher)
+  const credited = await findRentalByUuid(admin, rental.uuid)
+  return toPublicRental(credited ?? row)
 }
 
 async function removeVoucherFromRental(

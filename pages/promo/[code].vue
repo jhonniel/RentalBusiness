@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicPromoQr } from '~/types/promo-qr'
+import { rememberCommissionerReferral } from '~/utils/commissioner-referral'
 import { APP_NAME } from '~/utils/constants'
 import { PROMO_QR_ENDED_MESSAGE, isPromoQrCode, normalizePromoQrCode, promoQrPath } from '~/utils/promo-qr'
 
@@ -24,6 +25,13 @@ if (error.value?.statusCode === 404) {
 
 // A disabled QR still opens a page, so a printed code never lands on an error screen.
 const ended = computed(() => error.value?.statusCode === 410)
+
+// Optional commissioner on this promotion: remember like /c/[code] so a later booking can credit them.
+watch(() => data.value?.commissionerUuid, (uuid) => {
+  if (uuid) {
+    rememberCommissionerReferral(uuid)
+  }
+}, { immediate: true })
 
 // Lets the shop see how many people opened this promotion.
 usePromoVisit(data)

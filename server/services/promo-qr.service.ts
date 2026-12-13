@@ -32,6 +32,7 @@ import { recordAudit } from '../utils/audit'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import type { PromoQrContent } from '../repositories/promo-qr.repository'
+import { findProfileKeyByUuid } from '../repositories/profile.repository'
 import { findSettingByKey } from '../repositories/setting.repository'
 import { listSocialLinks } from '../repositories/social-link.repository'
 import {
@@ -176,6 +177,17 @@ async function resolveVoucherId(client: Client, voucherUuid: string | null) {
   return Number(voucher.id)
 }
 
+async function resolveCommissionerId(client: Client, commissionerUuid: string | null) {
+  if (!commissionerUuid) {
+    return null
+  }
+  const commissioner = await findProfileKeyByUuid(client, commissionerUuid)
+  if (!commissioner || commissioner.role !== 'commissioner') {
+    throw new AppError('Choose a commissioner.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
+  return commissioner.id
+}
+
 async function contentFrom(client: Client, input: PromoQrInput): Promise<PromoQrContent> {
   const giveawayPool = await resolveGiveawayPool(client, input)
   // A random giveaway replaces the single voucher; the two never show together.
@@ -191,6 +203,7 @@ async function contentFrom(client: Client, input: PromoQrInput): Promise<PromoQr
     buttonLabel: input.buttonLabel,
     buttonUrl: input.buttonUrl,
     voucherId,
+    commissionerId: await resolveCommissionerId(client, input.commissionerUuid),
     // The scratch giveaway only means something when there is a voucher to reveal.
     scratchVoucher: input.scratchVoucher && voucherId !== null,
     giveawayPool,
@@ -229,6 +242,7 @@ export async function getAdminPromoQrs(client: Client): Promise<AdminPromoQrList
     statsReady: stats !== null,
     wifiReady: list?.wifiReady ?? false,
     voucherLogoReady: list?.voucherLogoReady ?? false,
+    commissionerReady: list?.commissionerReady ?? false,
     limit: PROMO_QR_LIMIT,
     items: await toAdminList(client, list?.rows ?? [], stats),
   }

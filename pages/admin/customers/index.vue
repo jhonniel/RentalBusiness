@@ -282,7 +282,7 @@ async function promote(customer: AdminCustomer) {
             Commissioners
           </h3>
           <p class="mt-1 text-sm text-stone-500">
-            These accounts can book equipment for a client. You set the commission per day on each product.
+            These accounts can book equipment for a client. You set the commission per day on each product. Promotion QRs linked to them show under each name.
           </p>
         </div>
         <AdminNotice
@@ -297,7 +297,7 @@ async function promote(customer: AdminCustomer) {
           <li
             v-for="user in commissioners"
             :key="user.uuid"
-            class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+            class="grid gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start"
           >
             <div class="flex min-w-0 items-center gap-3">
               <AccountAvatar
@@ -309,15 +309,36 @@ async function promote(customer: AdminCustomer) {
                 size="sm"
               />
               <div class="min-w-0">
-                <p class="font-medium text-stone-900">
+                <p class="truncate font-medium text-stone-900">
                   {{ displayName(user) }}
                 </p>
-                <p class="text-sm break-words text-stone-500">
+                <p class="truncate text-sm text-stone-500">
                   {{ user.email || 'No account email' }} · joined {{ formatBusinessDate(user.createdAt) }}
                 </p>
+                <ul
+                  v-if="user.promoQrs?.length"
+                  class="mt-1.5 space-y-0.5 text-xs text-stone-500"
+                >
+                  <li
+                    v-for="promo in user.promoQrs"
+                    :key="promo.uuid"
+                    class="truncate"
+                  >
+                    <span class="font-medium text-stone-700">{{ promo.name }}</span>
+                    <span v-if="!promo.isActive"> · disabled</span>
+                    ·
+                    <NuxtLink
+                      :to="`/promo/${promo.code}`"
+                      class="text-lumen-700 hover:text-lumen-800"
+                      target="_blank"
+                    >
+                      Promo QR
+                    </NuxtLink>
+                  </li>
+                </ul>
               </div>
             </div>
-            <div class="flex flex-wrap items-center justify-end gap-2">
+            <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
               <p class="text-sm text-stone-600">
                 Commissioner
               </p>

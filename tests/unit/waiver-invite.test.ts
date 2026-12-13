@@ -4,6 +4,7 @@ import { calendarDateInZone } from '../../utils/datetime'
 import { continueAdminRentalSchema, assignAdminCommissionerSchema, extendAdminRentalSchema, updateWaiverInviteScheduleSchema } from '../../utils/rental-validation'
 import { acceptWaiverInviteSchema, sendWaiverInviteSchema } from '../../utils/waiver-validation'
 import {
+  canAssignAdminCommissioner,
   canContinueAdminRental,
   canModifyAdminRental,
   canOpenAdminContinue,
@@ -41,6 +42,10 @@ describe('admin continue and waiver invite rules', () => {
     expect(canModifyAdminRental({ status: 'overdue' })).toBe(true)
     expect(canModifyAdminRental({ status: 'completed' })).toBe(false)
     expect(canModifyAdminRental({ status: 'cancelled' })).toBe(false)
+    expect(canAssignAdminCommissioner({ status: 'active' })).toBe(true)
+    expect(canAssignAdminCommissioner({ status: 'returned' })).toBe(true)
+    expect(canAssignAdminCommissioner({ status: 'completed' })).toBe(true)
+    expect(canAssignAdminCommissioner({ status: 'cancelled' })).toBe(false)
     expect(canSendWaiverInvite({ status: 'draft', waiver: null })).toBe(true)
     expect(canSendWaiverInvite({ status: 'pending', waiver: null })).toBe(true)
     expect(canSendWaiverInvite({ status: 'awaiting_payment', waiver: null })).toBe(true)

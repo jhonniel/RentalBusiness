@@ -56,9 +56,22 @@ export interface PublicPromoQr {
   accentColor: string
   textAlign: PromoQrTextAlign
   buttonShape: PromoQrButtonShape
+  /**
+   * Commissioner credited when a booking uses a voucher from this promotion.
+   * Public pages only get the uuid so the browser can remember the referral.
+   */
+  commissionerUuid: string | null
   /** Active Social Media buttons, only when the admin chose to show them. */
   socialLinks: PublicSocialLink[]
   socialButtonColor: string
+}
+
+/** Admin display for the commissioner linked to a promotion QR. */
+export interface AdminPromoQrCommissioner {
+  uuid: string
+  firstName: string
+  lastName: string
+  referralCode: string | null
 }
 
 export interface AdminPromoQrGiveawayVoucher extends PromoQrGiveawayEntry {
@@ -88,11 +101,13 @@ export interface AdminPromoQrGiveaway {
   requiredLinkUuids: string[]
 }
 
-export interface AdminPromoQr extends Omit<PublicPromoQr, 'socialLinks' | 'socialButtonColor' | 'giveaway'> {
+export interface AdminPromoQr extends Omit<PublicPromoQr, 'socialLinks' | 'socialButtonColor' | 'giveaway' | 'commissionerUuid'> {
   uuid: string
   giveaway: AdminPromoQrGiveaway | null
   /** Visits and vouchers given. Null until the tracking SQL is applied, and right after a save. */
   stats: AdminPromoQrStats | null
+  /** Optional commissioner credited on bookings that use this promotion’s voucher. */
+  commissioner: AdminPromoQrCommissioner | null
   /** Admin-only label, never sent to the public page. */
   name: string
   pageUrl: string
@@ -118,6 +133,8 @@ export interface AdminPromoQrListResponse {
   wifiReady: boolean
   /** False until the voucher logo SQL is applied; the voucher logo upload stays off until then. */
   voucherLogoReady: boolean
+  /** False until the commissioner SQL is applied; the commissioner field stays off until then. */
+  commissionerReady: boolean
   /** Most promotion QR codes the shop can keep. */
   limit: number
 }

@@ -237,9 +237,24 @@ async function collect(item: AdminCommission) {
           <li
             v-for="person in data.summary"
             :key="person.uuid"
-            class="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
+            class="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-start sm:justify-between"
           >
-            <span class="font-medium text-stone-900">{{ personName(person) }}</span>
+            <div class="min-w-0">
+              <span class="font-medium text-stone-900">{{ personName(person) }}</span>
+              <p
+                v-if="person.promoQrs?.length"
+                class="mt-1 text-xs text-stone-500"
+              >
+                <span
+                  v-for="(promo, index) in person.promoQrs"
+                  :key="promo.uuid"
+                >{{ index ? ' · ' : '' }}<NuxtLink
+                  :to="`/promo/${promo.code}`"
+                  class="text-lumen-700 hover:text-lumen-800"
+                  target="_blank"
+                >{{ promo.name }}</NuxtLink><template v-if="!promo.isActive"> (disabled)</template></span>
+              </p>
+            </div>
             <span class="flex flex-wrap gap-x-4 gap-y-1 text-stone-600">
               <span>Unclaimed <span class="font-medium text-stone-900">{{ formatMoney(person.unclaimedAmount) }}</span>
                 <template v-if="person.unclaimedCount"> · {{ person.unclaimedCount }} booking{{ person.unclaimedCount === 1 ? '' : 's' }}</template>

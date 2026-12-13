@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { AdminSystemUser } from '~/types/notification'
 import type { AdminPromoQr, AdminPromoQrListResponse, PublicPromoQr } from '~/types/promo-qr'
 import type { PublicSocialLink } from '~/types/social-link'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_HELP } from '~/utils/image-upload'
+import { personDisplayName } from '~/utils/person'
 import { qrSvg } from '~/utils/qr'
 import {
   DEFAULT_PROMO_QR_ACCENT,
@@ -35,16 +37,19 @@ const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/
 const toast = useToast()
 // Lazy so Social Media paints right away; this section fills in when the list arrives.
 const { data, pending, refresh } = useLazyFetch<AdminPromoQrListResponse>('/api/admin/promo-qrs')
+const { data: commissioners } = useLazyFetch<AdminSystemUser[]>('/api/admin/commissioners')
 const ready = computed(() => data.value?.ready ?? false)
 const scratchReady = computed(() => data.value?.scratchReady ?? false)
 const giveawayReady = computed(() => data.value?.giveawayReady ?? false)
 const statsReady = computed(() => data.value?.statsReady ?? false)
 const wifiReady = computed(() => data.value?.wifiReady ?? false)
 const voucherLogoReady = computed(() => data.value?.voucherLogoReady ?? false)
+const commissionerReady = computed(() => data.value?.commissionerReady ?? false)
 const items = computed(() => data.value?.items ?? [])
 // The server decides which vouchers a promotion may use: feedback vouchers and personal codes are not in this list.
 const vouchers = computed(() => data.value?.vouchers ?? [])
 const activeCount = computed(() => items.value.filter(item => item.isActive).length)
+const commissionerOptions = computed(() => commissioners.value ?? [])
 
 /** One voucher in the random giveaway form. `chance` is empty while the admin has not typed it. */
 interface GiveawayFormRow {
@@ -83,6 +88,7 @@ const form = reactive({
   wifiSsid: '',
   wifiSecurity: 'wpa',
   wifiPassword: '',
+  commissionerUuid: '',
 })
 const editingUuid = ref<string | null>(null)
 const formError = ref('')
@@ -290,6 +296,7 @@ function resetForm() {
   form.wifiSsid = ''
   form.wifiSecurity = 'wpa'
   form.wifiPassword = ''
+  form.commissionerUuid = ''
   formError.value = ''
   clearImageSelection()
   clearVoucherLogoSelection()
@@ -322,6 +329,7 @@ function startEdit(item: AdminPromoQr) {
   form.wifiSsid = item.wifi?.ssid || ''
   form.wifiSecurity = item.wifi?.security || 'wpa'
   form.wifiPassword = item.wifi?.password || ''
+  form.commissionerUuid = item.commissioner?.uuid || ''
   formError.value = ''
   clearImageSelection()
   clearVoucherLogoSelection()
@@ -395,6 +403,7 @@ async function onSubmit() {
     wifiSsid: form.wifiOn ? form.wifiSsid : null,
     wifiPassword: form.wifiOn && !wifiOpen ? form.wifiPassword : null,
     wifiSecurity: form.wifiOn ? form.wifiSecurity : 'wpa',
+    commissionerUuid: form.commissionerUuid || null,
   })
   if (!parsed.success) {
     formError.value = parsed.error.issues[0]?.message || 'Check the promotion details.'
@@ -1024,6 +1033,37 @@ onBeforeUnmount(() => {
             </div>
           </fieldset>
 
+          <label class="block text-sm">
+            <span class="mb-1.5 block text-stone-700">Commissioner (optional)</span>
+            <select
+              v-model="form.commissionerUuid"
+              class="w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm text-stone-800"
+              :disabled="saving || !ready || !commissionerReady"
+            >
+              <option value="">
+                No commissioner
+              </option>
+              <option
+                v-if="editingItem?.commissioner && !commissionerOptions.some(person => person.uuid === editingItem.commissioner?.uuid)"
+                :value="editingItem.commissioner.uuid"
+              >
+                {{ personDisplayName(editingItem.commissioner) }}
+              </option>
+              <option
+                v-for="person in commissionerOptions"
+                :key="person.uuid"
+                :value="person.uuid"
+              >
+                {{ personDisplayName(person) }}{{ person.referralCode ? ` · ${person.referralCode}` : '' }}
+              </option>
+            </select>
+            <span class="mt-1.5 block text-xs text-stone-500">
+              {{ !commissionerReady && ready
+                ? 'Run supabase/migrations/20261213100000_promo_qr_commissioner.sql in the Supabase SQL editor to turn this on.'
+                : 'When someone books with a voucher from this QR, that booking is recorded to this commissioner. Opening the promo page also remembers them like a referral link.' }}
+            </span>
+          </label>
+
           <div class="grid gap-4 sm:grid-cols-2">
             <label class="block text-sm">
               <span class="mb-1.5 block text-stone-700">Button text (optional)</span>
@@ -1313,6 +1353,7 @@ onBeforeUnmount(() => {
                 <span v-if="item.giveaway"> · Random giveaway ({{ item.giveaway.vouchers.length }} {{ item.giveaway.vouchers.length === 1 ? 'voucher' : 'vouchers' }})</span>
                 <span v-if="item.giveaway?.requiredLinkUuids.length"> · Follow us first</span>
                 <span v-if="item.wifi"> · Wi-Fi {{ item.wifi.ssid }}</span>
+                <span v-if="item.commissioner"> · Commissioner {{ personDisplayName(item.commissioner) }}</span>
               </p>
               <div
                 v-if="item.stats"

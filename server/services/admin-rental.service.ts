@@ -11,7 +11,7 @@ import type { PublicRentalExtension, PublicRentalHistoryEntry, RentalExtensionPr
 import type { MarkAdminPaidInput } from '../../utils/payment-validation'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, collectedPaymentFields, isRentalCode, paymentAmountAfterDepositReturn, paymentBalanceMoved, paymentChangeNote, paymentCollectedDeposit, toPublicRentalHistoryEntry, toShopRental } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { canModifyAdminRental } from '../../utils/waiver-invite'
+import { canAssignAdminCommissioner, canModifyAdminRental } from '../../utils/waiver-invite'
 import { advanceReturnByHours, rentalPeriodDays, rentalScheduleChange, resolveRentalWindow } from '../../utils/rental-window'
 import { addMoney, quoteExtensionLine, quoteHourlyExtensionLine } from '../../utils/pricing'
 import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow } from '../../utils/product-sale'
@@ -1894,7 +1894,7 @@ export async function assignAdminRentalCommissioner(
   input: AssignAdminCommissionerInput,
 ) {
   const rental = await loadAdminRental(client, identifier)
-  if (!canModifyAdminRental(rental)) {
+  if (!canAssignAdminCommissioner(rental)) {
     throw new AppError('That booking can no longer be assigned to a commissioner.', 409, ERROR_CODES.CONFLICT)
   }
 

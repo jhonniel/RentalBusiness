@@ -1,5 +1,6 @@
 import type {
   AdminPromoQr,
+  AdminPromoQrCommissioner,
   AdminPromoQrGiveawayVoucher,
   AdminPromoQrStats,
   PromoQrButtonShape,
@@ -769,6 +770,17 @@ export interface PromoQrRow {
   updated_at: string | null
   voucher_id?: number | null
   voucher?: PromoQrVoucherRow | PromoQrVoucherRow[] | null
+  /** Missing until the commissioner SQL is applied. */
+  commissioner_id?: number | null
+  commissioner?: PromoQrCommissionerRow | PromoQrCommissionerRow[] | null
+}
+
+export interface PromoQrCommissionerRow {
+  uuid: string
+  first_name: string
+  last_name: string
+  referral_code?: string | null
+  role?: string | null
 }
 
 export interface PromoQrVoucherRow {
@@ -787,6 +799,22 @@ export interface PromoQrVoucherRow {
 
 function voucherOf(row: PromoQrRow) {
   return (Array.isArray(row.voucher) ? row.voucher[0] : row.voucher) || null
+}
+
+function commissionerOf(row: PromoQrRow): AdminPromoQrCommissioner | null {
+  const person = Array.isArray(row.commissioner) ? row.commissioner[0] : row.commissioner
+  if (!person?.uuid || person.role === 'admin') {
+    return null
+  }
+  if (person.role && person.role !== 'commissioner') {
+    return null
+  }
+  return {
+    uuid: person.uuid,
+    firstName: person.first_name || '',
+    lastName: person.last_name || '',
+    referralCode: person.referral_code || null,
+  }
 }
 
 function sharedFields(row: PromoQrRow, supabaseUrl: string) {
@@ -825,6 +853,7 @@ export function toPublicPromoQr(
   const voucher = hasGiveaway ? null : voucherOf(row)
   const shown = voucher && voucher.status === 'active' ? toPublicSocialAdVoucher(voucher) : null
   const required = new Set(readPromoQrRequiredLinkUuids(row.giveaway_required_link_uuids))
+  const commissioner = commissionerOf(row)
   return {
     ...sharedFields(row, supabaseUrl),
     voucher: shown,
@@ -832,6 +861,7 @@ export function toPublicPromoQr(
     giveaway: hasGiveaway && social.giveawayOpen !== false
       ? { requiredLinks: links.filter(link => required.has(link.uuid.toLowerCase())) }
       : null,
+    commissionerUuid: commissioner?.uuid ?? null,
     socialLinks: row.show_social_links ? links : [],
     socialButtonColor: normalizeSocialButtonColor(social.buttonColor, DEFAULT_SOCIAL_BUTTON_COLOR),
   }
@@ -948,6 +978,7 @@ export function toAdminPromoQr(
     uuid: row.uuid,
     name: row.name,
     pageUrl: `${origin}${promoQrPath(row.code)}`,
+    commissioner: commissionerOf(row),
     showSocialLinks: Boolean(row.show_social_links),
     isActive: Boolean(row.is_active),
     disabledAt: row.disabled_at,

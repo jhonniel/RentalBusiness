@@ -10,7 +10,7 @@ import { canSendFeedback } from '~/utils/feedback'
 import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
 import { renderWaiverBody } from '~/utils/waiver'
 import { personDisplayName } from '~/utils/person'
-import { canModifyAdminRental, canOpenAdminContinue, canResetAdminWaiver, canSendWaiverInvite } from '~/utils/waiver-invite'
+import { canAssignAdminCommissioner, canModifyAdminRental, canOpenAdminContinue, canResetAdminWaiver, canSendWaiverInvite } from '~/utils/waiver-invite'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 
 definePageMeta({
@@ -421,6 +421,7 @@ const canApplyVoucher = computed(() =>
   ['draft', 'pending', 'awaiting_payment'].includes(rental.value?.status ?? ''),
 )
 const canModify = computed(() => rental.value ? canModifyAdminRental(rental.value) : false)
+const canAssignCommissioner = computed(() => rental.value ? canAssignAdminCommissioner(rental.value) : false)
 const listedCommissioner = computed(() => {
   const uuid = rental.value?.commissioner?.uuid
   return Boolean(uuid && commissioners.value?.some(person => person.uuid === uuid))
@@ -1158,14 +1159,14 @@ async function removeRental() {
               </div>
             </div>
             <p
-              v-if="rental.commissioner && !canModify"
+              v-if="rental.commissioner && !canAssignCommissioner"
               class="mt-3 text-stone-700"
             >
               Commissioner {{ personDisplayName(rental.commissioner) }}
               · commission {{ formatMoney(rental.commissionAmount || 0) }}
             </p>
             <div
-              v-if="canModify"
+              v-if="canAssignCommissioner"
               class="mt-5 space-y-2 border-t border-stone-100 pt-4"
             >
               <label class="block">
@@ -1200,7 +1201,7 @@ async function removeRental() {
                 Commission {{ formatMoney(rental.commissionAmount || 0) }}
               </p>
               <p class="text-xs text-stone-500">
-                Choose a commissioner and save. Their commission is recorded on this booking, including after it is confirmed.
+                Choose a commissioner and save. Their commission is recorded on this booking, including after it is confirmed, returned, or completed.
               </p>
               <p
                 v-if="assignError"

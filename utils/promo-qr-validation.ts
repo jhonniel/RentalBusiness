@@ -61,6 +61,11 @@ export const promoQrInputSchema = z.object({
     z.literal(''),
     z.string().uuid('Choose a voucher.'),
   ]).nullable().optional().transform(value => (!value ? null : value)),
+  /** Optional commissioner credited when someone books with a voucher from this QR. */
+  commissionerUuid: z.union([
+    z.literal(''),
+    z.string().uuid('Choose a commissioner.'),
+  ]).nullable().optional().transform(value => (!value ? null : value)),
   scratchVoucher: z.boolean().default(false),
   giveawayVouchers: z.array(z.object({
     voucherUuid: z.string().uuid('Choose a voucher for every giveaway row.'),

@@ -27,6 +27,14 @@ export interface AdminCommissionerSummary {
   unclaimedAmount: number
   collectedAmount: number
   unclaimedCount: number
+  /** Promotion QRs that credit this commissioner when their voucher is used. */
+  promoQrs: Array<{
+    uuid: string
+    name: string
+    code: string
+    pageUrl: string
+    isActive: boolean
+  }>
 }
 
 /** Ranking row for commissioner leaderboards (commission amount and linked customers). */

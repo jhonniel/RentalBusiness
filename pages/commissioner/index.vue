@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { CommissionerPromoQrLink } from '~/types/notification'
 import type { PublicRental } from '~/types/rental'
 import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBusinessDateTime } from '~/utils/datetime'
@@ -19,6 +20,7 @@ const { formatMoney } = useCurrency()
 const { profile } = useAuth()
 const config = useRuntimeConfig()
 const { data, error, pending } = await useFetch<{ items: PublicRental[] }>('/api/commissioner/rentals')
+const { data: promoQrs } = await useFetch<{ items: CommissionerPromoQrLink[] }>('/api/commissioner/promo-qrs')
 
 const bookingLink = computed(() => {
   const person = profile.value
@@ -48,6 +50,24 @@ async function copyBookingLink() {
     toast.add({
       title: 'Copy this booking link',
       description: bookingLink.value,
+      color: 'warning',
+    })
+  }
+}
+
+async function copyPromoLink(promo: CommissionerPromoQrLink) {
+  try {
+    await navigator.clipboard.writeText(promo.pageUrl)
+    toast.add({
+      title: 'Promotion link copied',
+      description: 'When a customer books with a voucher from this QR, you are recorded as the commissioner.',
+      color: 'success',
+    })
+  }
+  catch {
+    toast.add({
+      title: 'Copy this promotion link',
+      description: promo.pageUrl,
       color: 'warning',
     })
   }
@@ -104,6 +124,59 @@ function clientName(rental: PublicRental) {
       <p class="mt-2">
         When a customer books through this link, the shop sees you as the commissioner for that booking. The shop can still change the assignment later.
       </p>
+    </div>
+
+    <div
+      v-if="promoQrs?.items.length"
+      class="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600"
+    >
+      <p class="font-medium text-stone-900">
+        Your promotion QR codes
+      </p>
+      <p class="mt-1">
+        The shop linked these to you. Bookings that use a voucher from one of them are recorded under your name.
+      </p>
+      <ul class="mt-3 divide-y divide-stone-100">
+        <li
+          v-for="promo in promoQrs.items"
+          :key="promo.uuid"
+          class="flex flex-col gap-2 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+        >
+          <div class="min-w-0">
+            <p class="font-medium text-stone-900">
+              {{ promo.name }}
+              <span
+                v-if="!promo.isActive"
+                class="ml-1 text-xs font-normal text-stone-500"
+              >(disabled)</span>
+            </p>
+            <p class="mt-0.5 break-all font-mono text-xs text-stone-500">
+              {{ promo.pageUrl }}
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="soft"
+              icon="i-lucide-copy"
+              @click="copyPromoLink(promo)"
+            >
+              Copy link
+            </UButton>
+            <UButton
+              size="xs"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-external-link"
+              :to="`/promo/${promo.code}`"
+              target="_blank"
+            >
+              Open
+            </UButton>
+          </div>
+        </li>
+      </ul>
     </div>
 
     <AdminNotice

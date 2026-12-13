@@ -46,6 +46,17 @@ export function canModifyAdminRental(rental: Pick<PublicRental, 'status'>) {
   return (ADMIN_EDITABLE_RENTAL_STATUSES as readonly string[]).includes(rental.status)
 }
 
+/** Commissioner can still be assigned or cleared after return / completion. */
+export const ADMIN_COMMISSIONER_ASSIGNABLE_STATUSES = [
+  ...ADMIN_EDITABLE_RENTAL_STATUSES,
+  'returned',
+  'completed',
+] as const
+
+export function canAssignAdminCommissioner(rental: Pick<PublicRental, 'status'>) {
+  return (ADMIN_COMMISSIONER_ASSIGNABLE_STATUSES as readonly string[]).includes(rental.status)
+}
+
 export function canSendWaiverInvite(rental: Pick<PublicRental, 'status' | 'waiver'>) {
   return (WAIVER_INVITE_STATUSES as readonly string[]).includes(rental.status) && !rental.waiver
 }

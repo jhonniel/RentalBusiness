@@ -115,6 +115,13 @@ describe('promotion QR codes', () => {
       buttonLabel: null,
       buttonUrl: null,
     })
+    expect(promoQrInputSchema.parse(input).commissionerUuid).toBeNull()
+    expect(promoQrInputSchema.parse({
+      ...input,
+      commissionerUuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    }).commissionerUuid).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+    expect(promoQrInputSchema.parse({ ...input, commissionerUuid: '' }).commissionerUuid).toBeNull()
+    expect(promoQrInputSchema.safeParse({ ...input, commissionerUuid: 'not-a-uuid' }).success).toBe(false)
     expect(promoQrInputSchema.safeParse({ ...input, headline: ' ' }).success).toBe(false)
     expect(promoQrInputSchema.safeParse({ ...input, theme: 'rainbow' }).success).toBe(false)
     expect(promoQrInputSchema.safeParse({ ...input, accentColor: 'red' }).success).toBe(false)
@@ -123,6 +130,34 @@ describe('promotion QR codes', () => {
       ...input,
       highlights: Array.from({ length: PROMO_QR_MAX_HIGHLIGHTS + 1 }, (_, index) => `Line ${index}`),
     }).success).toBe(false)
+  })
+
+  it('maps an optional commissioner on public and admin promotion payloads', () => {
+    expect(toPublicPromoQr(row).commissionerUuid).toBeNull()
+    expect(toAdminPromoQr(row).commissioner).toBeNull()
+
+    const withCommissioner: PromoQrRow = {
+      ...row,
+      commissioner_id: 42,
+      commissioner: {
+        uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        first_name: 'Ana',
+        last_name: 'Cruz',
+        referral_code: 'ANA12',
+        role: 'commissioner',
+      },
+    }
+    expect(toPublicPromoQr(withCommissioner).commissionerUuid).toBe('cccccccc-cccc-4ccc-8ccc-cccccccccccc')
+    expect(toAdminPromoQr(withCommissioner).commissioner).toEqual({
+      uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+      firstName: 'Ana',
+      lastName: 'Cruz',
+      referralCode: 'ANA12',
+    })
+    expect(toPublicPromoQr({
+      ...withCommissioner,
+      commissioner: { ...withCommissioner.commissioner as object, role: 'customer' } as PromoQrRow['commissioner'],
+    }).commissionerUuid).toBeNull()
   })
 
   it('needs both the button text and its link', () => {

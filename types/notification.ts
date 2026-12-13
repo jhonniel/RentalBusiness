@@ -42,6 +42,15 @@ export interface AdminCustomerListResponse {
   total: number
 }
 
+/** Promotion QR linked to a commissioner (admin list + commissioner portal). */
+export interface CommissionerPromoQrLink {
+  uuid: string
+  name: string
+  code: string
+  pageUrl: string
+  isActive: boolean
+}
+
 export interface AdminSystemUser {
   uuid: string
   firstName: string
@@ -50,4 +59,6 @@ export interface AdminSystemUser {
   createdAt: string
   /** Short public booking code for commissioners (`/c/{code}`). */
   referralCode?: string | null
+  /** Promotion QRs that credit this commissioner when their voucher is used. */
+  promoQrs?: CommissionerPromoQrLink[]
 }

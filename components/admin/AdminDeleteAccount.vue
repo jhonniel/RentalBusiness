@@ -23,27 +23,29 @@ const emit = defineEmits<{
   </UButton>
   <span
     v-else
-    class="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto"
+    class="flex max-w-xs flex-col items-stretch gap-2 sm:max-w-sm sm:items-end"
   >
-    <span class="text-xs text-red-800">
+    <span class="text-xs leading-snug text-red-800 sm:text-right">
       Delete this account? They can no longer sign in. Past bookings stay on record.
     </span>
-    <UButton
-      color="error"
-      size="xs"
-      :loading="loading"
-      @click="emit('confirm')"
-    >
-      Confirm delete
-    </UButton>
-    <UButton
-      color="neutral"
-      variant="ghost"
-      size="xs"
-      :disabled="loading"
-      @click="emit('cancel')"
-    >
-      Keep
-    </UButton>
+    <span class="flex flex-wrap justify-end gap-2">
+      <UButton
+        color="error"
+        size="xs"
+        :loading="loading"
+        @click="emit('confirm')"
+      >
+        Confirm delete
+      </UButton>
+      <UButton
+        color="neutral"
+        variant="ghost"
+        size="xs"
+        :disabled="loading"
+        @click="emit('cancel')"
+      >
+        Keep
+      </UButton>
+    </span>
   </span>
 </template>

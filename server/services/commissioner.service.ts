@@ -2,11 +2,13 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { PublicProfile } from '../../types/auth'
+import type { CommissionerPromoQrLink } from '../../types/notification'
 import { commissionAmount, commissionForPaidRent, commissionStillToRecord, canReleaseCommissionerBooking, isCommissionEarned } from '../../utils/commission'
 import type { CreateCommissionerRentalInput, rentalQuoteQuerySchema } from '../../utils/rental-validation'
 import type { z } from 'zod'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { isRentalCode, toShopRental } from '../../utils/rental'
+import { promoQrPath } from '../../utils/promo-qr'
 import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -14,6 +16,7 @@ import { insertExpense, listRecordedCommissionExpenses, updateExpenseByUuid, voi
 import { calendarDateInZone } from '../../utils/datetime'
 import { rentalPeriodDays } from '../../utils/rental-window'
 import { findLinkedCommissionerUuid } from '../repositories/customer-commissioner.repository'
+import { listPromoQrsLinkedToCommissioners } from '../repositories/promo-qr.repository'
 import { findProductByUuid, listBookableProducts } from '../repositories/product.repository'
 import {
   findActiveCommissionerByReferralToken,
@@ -394,6 +397,30 @@ export async function listOwnCommissionerRentals(client: Client, profileId: numb
     pageSize: rows.length,
     total: rows.length,
   }
+}
+
+function siteOrigin() {
+  const config = useRuntimeConfig()
+  return String(config.public.siteUrl || process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+}
+
+/** Promotion QRs the shop linked to this commissioner (voucher bookings credit them). */
+export async function listOwnCommissionerPromoQrs(
+  client: Client,
+  profile: PublicProfile,
+): Promise<{ items: CommissionerPromoQrLink[] }> {
+  const origin = siteOrigin()
+  const key = profile.uuid.toLowerCase()
+  const items = (await listPromoQrsLinkedToCommissioners(client))
+    .filter(row => row.commissionerUuid.toLowerCase() === key)
+    .map(row => ({
+      uuid: row.uuid,
+      name: row.name,
+      code: row.code,
+      pageUrl: `${origin}${promoQrPath(row.code)}`,
+      isActive: row.isActive,
+    }))
+  return { items }
 }
 
 export async function getOwnCommissionerRental(client: Client, profileId: number, identifier: string) {

@@ -59,6 +59,7 @@ export function summarizeCommissions(items: AdminCommission[]): AdminCommissione
       unclaimedAmount: 0,
       collectedAmount: 0,
       unclaimedCount: 0,
+      promoQrs: [],
     }
     if (item.status === 'unclaimed') {
       current.unclaimedAmount = Math.round((current.unclaimedAmount + item.amount) * 100) / 100
