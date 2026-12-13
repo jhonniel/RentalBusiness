@@ -213,6 +213,25 @@ describe('dashboard open money', () => {
       depositsHeldCount: 1,
     })
   })
+
+  it('counts rent due on awaiting_payment bookings with no paid payment yet', () => {
+    const result = dashboardOpenMoney(
+      [{
+        status: 'awaiting_payment',
+        totalAmount: 599,
+        depositAmount: 500,
+        payments: [],
+      }],
+      [],
+    )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 599,
+      unpaidRentBookings: 1,
+      depositsHeld: 0,
+      depositsHeldCount: 0,
+    })
+  })
 })
 
 describe('kit utilization snapshot', () => {

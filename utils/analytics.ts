@@ -14,8 +14,8 @@ import { BOOKED_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES
 import { isCommissionEarned } from './commission'
 import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
-import { paymentDepositHeld, paymentSaleEffect } from './rental'
-import { rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
+import { amountToPay, paymentDepositHeld, paymentSaleEffect } from './rental'
+import { mainPaidPayment, rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
 import { rentalActualSale } from './rental-extension'
 
 export interface AnalyticsPaymentRow {
@@ -483,6 +483,32 @@ export function dashboardTodayOps(
   return { pickupsToday, returnsToday, awaitingPayment }
 }
 
+/** Rent still to collect on one booking: paid-booking balance due, or full rent while awaiting payment. */
+function openRentDue(rental: OpenMoneyRentalRow): number {
+  if ((CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
+    return 0
+  }
+
+  const balance = rentalPaymentBalance({
+    status: rental.status,
+    totalAmount: rental.totalAmount,
+    depositAmount: rental.depositAmount,
+    payments: rental.payments,
+    extensions: rental.extensions ?? [],
+  })
+  const balanceDue = balance?.balanceDue ?? 0
+  if (balanceDue > 0) {
+    return balanceDue
+  }
+
+  // No paid booking payment yet — count rent due while the shop is waiting for payment.
+  if (rental.status === 'awaiting_payment' && !mainPaidPayment(rental.payments)) {
+    return amountToPay({ totalAmount: rental.totalAmount })
+  }
+
+  return 0
+}
+
 /** Unpaid rent balances and deposits the shop still holds. */
 export function dashboardOpenMoney(
   rentals: OpenMoneyRentalRow[],
@@ -492,17 +518,7 @@ export function dashboardOpenMoney(
   let unpaidRentBookings = 0
 
   for (const rental of rentals) {
-    if ((CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
-      continue
-    }
-    const balance = rentalPaymentBalance({
-      status: rental.status,
-      totalAmount: rental.totalAmount,
-      depositAmount: rental.depositAmount,
-      payments: rental.payments,
-      extensions: rental.extensions ?? [],
-    })
-    const due = balance?.balanceDue ?? 0
+    const due = openRentDue(rental)
     if (due > 0) {
       unpaidRentBookings += 1
       unpaidRentBalance = Math.round((unpaidRentBalance + due) * 100) / 100

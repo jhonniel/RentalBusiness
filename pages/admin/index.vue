@@ -278,7 +278,7 @@ const promoBars = computed(() => {
         size="third"
         title="Open money"
         icon="i-lucide-banknote"
-        description="Unpaid rent and deposits still held."
+        description="Rent still to collect, and deposits still held on paid payments."
         to="/admin/rentals"
       >
         <div class="space-y-2">

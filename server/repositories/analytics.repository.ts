@@ -99,7 +99,7 @@ export async function listAnalyticsRentalItems(client: Client) {
   return data ?? []
 }
 
-/** Non-cancelled bookings with payments, for unpaid rent balance totals. */
+/** Bookings that can still owe rent (includes awaiting payment and paid bookings with a balance). */
 export async function listOpenMoneyRentals(client: Client) {
   const { data, error } = await client
     .from('rental_requests')
@@ -110,7 +110,7 @@ export async function listOpenMoneyRentals(client: Client) {
       deposit_amount,
       payment_transactions ( amount, status, paid_at, created_at, metadata )
     `)
-    .not('status', 'in', '(draft,pending,awaiting_payment,cancelled,rejected)')
+    .not('status', 'in', '(draft,pending,cancelled,rejected)')
 
   if (error) {
     throw new AppError('We could not load open rental balances.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
