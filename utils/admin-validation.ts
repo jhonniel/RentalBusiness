@@ -6,7 +6,7 @@ export const adminRentalListQuerySchema = z.object({
   group: z.enum(ADMIN_RENTAL_GROUPS).optional(),
   search: z.string().trim().max(80).optional(),
   page: z.coerce.number().int().min(1).default(1),
-  pageSize: z.coerce.number().int().min(1).max(50).default(20),
+  pageSize: z.coerce.number().int().min(1).max(100).default(10),
 }).strict()
 
 export const profileUuidSchema = z.string().uuid('Choose a customer.')

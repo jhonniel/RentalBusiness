@@ -74,7 +74,9 @@ const filterLabel = computed(() => {
   }
   return status.value ? `Status: ${status.value.replaceAll('_', ' ')}` : ''
 })
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const
 const page = ref(1)
+const pageSize = ref<(typeof PAGE_SIZE_OPTIONS)[number]>(10)
 const { formatMoney } = useCurrency()
 
 const query = computed(() => ({
@@ -82,7 +84,7 @@ const query = computed(() => ({
   status: status.value || undefined,
   group: group.value || undefined,
   page: page.value,
-  pageSize: 20,
+  pageSize: pageSize.value,
 }))
 
 const toast = useToast()
@@ -95,7 +97,10 @@ const { data, error, pending, refresh } = await useFetch<RentalListResponse>('/a
 })
 
 const unavailable = computed(() => error.value?.statusCode === 503)
-const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 20)))
+const total = computed(() => data.value?.total ?? 0)
+const totalPages = computed(() => Math.max(1, Math.ceil(total.value / pageSize.value)))
+const rangeStart = computed(() => (total.value === 0 ? 0 : (page.value - 1) * pageSize.value + 1))
+const rangeEnd = computed(() => Math.min(page.value * pageSize.value, total.value))
 
 watch(status, (value) => {
   if (value) {
@@ -103,7 +108,7 @@ watch(status, (value) => {
   }
 })
 
-watch([search, status, group], () => {
+watch([search, status, group, pageSize], () => {
   page.value = 1
 })
 
@@ -656,25 +661,50 @@ async function removeRental(uuid: string) {
     </UModal>
 
     <div
-      v-if="totalPages > 1"
-      class="flex flex-wrap justify-end gap-2"
+      v-if="total > 0"
+      class="flex flex-wrap items-center justify-between gap-3"
     >
-      <UButton
-        color="neutral"
-        variant="outline"
-        :disabled="page <= 1"
-        @click="page -= 1"
-      >
-        Previous
-      </UButton>
-      <UButton
-        color="neutral"
-        variant="outline"
-        :disabled="page >= totalPages"
-        @click="page += 1"
-      >
-        Next
-      </UButton>
+      <div class="flex flex-wrap items-center gap-3 text-sm text-stone-500">
+        <p>
+          {{ rangeStart }}–{{ rangeEnd }} of {{ total }}
+          <span class="text-stone-400">·</span>
+          Page {{ page }} of {{ totalPages }}
+        </p>
+        <label class="flex items-center gap-2">
+          <span class="text-stone-400">Per page</span>
+          <select
+            v-model.number="pageSize"
+            class="h-9 rounded-md border border-stone-200 bg-white px-2 text-sm text-stone-800 focus:border-stone-300 focus:outline-none focus:ring-0"
+            aria-label="Rows per page"
+          >
+            <option
+              v-for="size in PAGE_SIZE_OPTIONS"
+              :key="size"
+              :value="size"
+            >
+              {{ size }}
+            </option>
+          </select>
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="page <= 1"
+          @click="page -= 1"
+        >
+          Previous
+        </UButton>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="page >= totalPages"
+          @click="page += 1"
+        >
+          Next
+        </UButton>
+      </div>
     </div>
   </div>
 </template>
