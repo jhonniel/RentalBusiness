@@ -27,7 +27,6 @@ export function productFacts(product: CatalogProduct) {
     product.comingSoon ? 'available soon, not open for booking yet' : 'available to book',
     product.dailyPrice !== null ? `${peso.format(product.dailyPrice)} per day` : null,
     product.depositAmount !== null && product.depositAmount > 0 ? `refundable deposit ${peso.format(product.depositAmount)}` : null,
-    product.comingSoon ? null : `units in the shop: ${product.availableQuantity}`,
     product.category?.name ? `category ${product.category.name}` : null,
     product.shortDescription || null,
     specsText(product) ? `specs: ${specsText(product)}` : null,
@@ -60,8 +59,9 @@ function unitsAnswer(product: CatalogProduct) {
   if (product.comingSoon) {
     return `${product.name} is available soon and can't be booked yet.`
   }
-  const units = product.availableQuantity === 1 ? '1 unit' : `${product.availableQuantity} units`
-  return `We have ${units} of ${product.name}. Tell me your dates and how many you need, and I'll check how many are free.`
+  return product.inStock
+    ? `${product.name} is in the shop. Tell me your dates and how many you need, and I'll check availability for that window.`
+    : `${product.name} has no free units right now. Tell me your dates and I can still check if a later window opens, or suggest another kit.`
 }
 
 export function productActions(products: CatalogProduct[]): ChatBookingAction[] {

@@ -606,7 +606,10 @@ export async function getPublicProducts(client: Client, query: {
     items: rows.map((row) => {
       const catalog = toCatalogProduct(row, row.id ? imagesByProduct.get(row.id) ?? [] : [], supabaseUrl())
       const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, [], supabaseUrl()), committed)
-      return { ...catalog, availableQuantity: publicProduct.availableQuantity }
+      return {
+        ...catalog,
+        inStock: !catalog.comingSoon && publicProduct.availableQuantity > 0,
+      }
     }),
     page: query.page,
     pageSize: query.pageSize,
@@ -628,9 +631,10 @@ export async function getPublicProduct(client: Client, identifier: string) {
     listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
   ])
   const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, images, supabaseUrl()), committed)
+  const catalog = toCatalogProduct(row, images, supabaseUrl())
   const product = {
-    ...toCatalogProduct(row, images, supabaseUrl()),
-    availableQuantity: publicProduct.availableQuantity,
+    ...catalog,
+    inStock: !catalog.comingSoon && publicProduct.availableQuantity > 0,
   }
   if (!row.id) {
     return product

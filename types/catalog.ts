@@ -142,7 +142,8 @@ export interface CatalogProduct {
   depositAmount: number | null
   lateFee: number | null
   replacementValue: number | null
-  availableQuantity: number
+  /** Public catalog never exposes unit counts — only whether anything can be booked. */
+  inStock: boolean
   condition: string
   specifications: Record<string, string>
   includedAccessories: string[]

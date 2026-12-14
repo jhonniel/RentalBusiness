@@ -308,7 +308,7 @@ export function toCatalogProduct(row: ProductRow, images: ImageRow[], supabaseUr
     depositAmount: isPriceFieldHidden(hidden, 'deposit') ? null : product.depositAmount,
     lateFee: isPriceFieldHidden(hidden, 'lateFee') ? null : product.lateFee,
     replacementValue: isPriceFieldHidden(hidden, 'replacementValue') ? null : product.replacementValue,
-    availableQuantity: product.availableQuantity,
+    inStock: product.status !== 'coming_soon' && product.availableQuantity > 0,
     condition: product.condition,
     specifications: product.specifications,
     includedAccessories: product.includedAccessories,

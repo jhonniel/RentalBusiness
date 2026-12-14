@@ -194,8 +194,8 @@ Unauthenticated. Uses the anon Supabase client so RLS only returns active or com
 | Method | Path | Notes |
 | --- | --- | --- |
 | GET | `/api/categories` | Active categories |
-| GET | `/api/products` | Search, `categorySlug` or `categoryUuid`, `featured`, pagination |
-| GET | `/api/products/[id]` | Active or coming-soon product by `uuid` or `slug` |
+| GET | `/api/products` | Search, `categorySlug` or `categoryUuid`, `featured`, pagination. Public payloads use `inStock` (boolean) only — never unit counts (`availableQuantity` / stock rollups stay admin-only) |
+| GET | `/api/products/[id]` | Active or coming-soon product by `uuid` or `slug`. Same public stock rule: `inStock` only |
 
 **Rate limit:** 80 requests / minute / IP
 

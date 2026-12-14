@@ -220,8 +220,10 @@ describe('catalog mappers', () => {
     expect(catalog).not.toHaveProperty('reservedQuantity')
     expect(catalog).not.toHaveProperty('status')
     expect(catalog.comingSoon).toBe(false)
-    expect(catalog.availableQuantity).toBe(2)
+    expect(catalog.inStock).toBe(true)
+    expect(catalog).not.toHaveProperty('availableQuantity')
     expect(toCatalogProduct({ ...productRow, status: 'coming_soon' }, [], 'https://example.supabase.co').comingSoon).toBe(true)
+    expect(toCatalogProduct({ ...productRow, status: 'coming_soon' }, [], 'https://example.supabase.co').inStock).toBe(false)
     expect(product.hiddenPriceFields).toEqual([])
   })
 

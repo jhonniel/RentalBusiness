@@ -26,7 +26,7 @@ function product(overrides: Partial<CatalogProduct>): CatalogProduct {
     depositAmount: 500,
     lateFee: 300,
     replacementValue: null,
-    availableQuantity: 2,
+    inStock: true,
     condition: 'good',
     specifications: { downlink: 'up to 100 Mbps' },
     includedAccessories: ['Power supply', 'Carry case'],
@@ -59,12 +59,13 @@ describe('chat knowledge from the live catalog', () => {
     expect(answerFromCatalog('What equipment do you have?', catalog, {}, [])).toBe('Available to book: Starlink Mini. Available soon: DJI Air 3, DJI OSMO 360.')
   })
 
-  it('knows unit counts but keeps long-stay discounts and weekly prices out', () => {
+  it('does not expose unit counts and keeps long-stay discounts and weekly prices out', () => {
     const facts = catalogFacts(catalog)
-    expect(facts).toContain('units in the shop: 2')
+    expect(facts).not.toMatch(/units in the shop/i)
     expect(facts).not.toMatch(/long-stay|weekly|₱5,000/i)
     expect(policyFacts({}, ['GCash'])).toContain('Payment methods: GCash')
-    expect(answerFromCatalog('How many Starlink Mini do you have?', catalog, {}, [])).toContain('We have 2 units of Starlink Mini')
+    expect(answerFromCatalog('How many Starlink Mini do you have?', catalog, {}, [])).toContain('Starlink Mini is in the shop')
+    expect(answerFromCatalog('How many Starlink Mini do you have?', catalog, {}, [])).not.toMatch(/\d+\s+units?/i)
   })
 
   it('adds book buttons for bookable items and view buttons for coming soon', () => {

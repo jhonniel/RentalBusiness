@@ -237,7 +237,7 @@ export function productJsonLd(origin: string, product: {
   dailyPrice: number | null
   onSale?: boolean
   saleEndsAt?: string | null
-  availableQuantity: number
+  inStock: boolean
   images: Array<{ url: string }>
   category?: { name: string } | null
 }) {
@@ -272,7 +272,7 @@ export function productJsonLd(origin: string, product: {
             },
           }),
       'businessFunction': 'http://purl.org/goodrelations/v1#LeaseOut',
-      'availability': product.availableQuantity > 0
+      'availability': product.inStock
         ? 'https://schema.org/InStock'
         : 'https://schema.org/OutOfStock',
       'areaServed': BUSINESS_CITY,

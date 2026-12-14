@@ -162,7 +162,7 @@ describe('organization JSON-LD', () => {
       description: 'Dual-camera drone.',
       sku: 'DRN-AIR3-001',
       dailyPrice: 3500,
-      availableQuantity: 1,
+      inStock: true,
       images: [{ url: 'https://cdn.example/drone.png' }],
       category: { name: 'Drones' },
     })
@@ -182,7 +182,7 @@ describe('organization JSON-LD', () => {
       description: 'Tent.',
       sku: 'TNT-001',
       dailyPrice: null,
-      availableQuantity: 0,
+      inStock: false,
       images: [],
     })
     expect(unpriced.offers).not.toHaveProperty('price')

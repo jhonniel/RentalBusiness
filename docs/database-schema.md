@@ -440,7 +440,7 @@ Product-level rollups (derived, not blindly trusted from the client):
 
 - `total_quantity`
 - `available_quantity` (generated from quantity minus reserved/rented/damaged/maintenance/lost; date-aware stock uses `product_booked_quantity`)
-- Catalog/admin product APIs overwrite response `availableQuantity` / `rentedQuantity` with live holds: sellable capacity (`quantity − damaged − maintenance − lost`) minus units on paid/approved/ready_for_pickup/active/overdue rentals with `return_at` still in the future. Do not trust the generated column alone for “available to rent” badges.
+- Admin product APIs overwrite response `availableQuantity` / `rentedQuantity` with live holds: sellable capacity (`quantity − damaged − maintenance − lost`) minus units on paid/approved/ready_for_pickup/active/overdue rentals with `return_at` still in the future. Do not trust the generated column alone for “available to rent” badges. Public catalog APIs expose `inStock` only (no unit counts).
 - `reserved_quantity`
 - `rented_quantity`
 - `damaged_quantity`
