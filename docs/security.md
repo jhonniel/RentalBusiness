@@ -18,7 +18,7 @@ The browser may receive `NUXT_PUBLIC_SUPABASE_URL` and the anon / publishable ke
 
 ## Headers
 
-Nitro sets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`, and CSP on every response. The site cannot be framed (`frame-ancestors 'none'`). CSP allows `frame-src` / `object-src` of `'self' blob:` so the admin waiver PDF preview can render a same-origin blob. Other plugins stay off the page.
+Nitro sets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`, and CSP on every response. The site cannot be framed (`frame-ancestors 'none'`). CSP allows `frame-src` / `object-src` of `'self' blob:` so the admin waiver PDF preview can render a same-origin blob. After cookie consent, GTM may load from `https://www.googletagmanager.com` and send measurement hits to Google Analytics hosts. Other third-party scripts stay off the page.
 
 ## Authentication
 

@@ -25,7 +25,8 @@ export function hasCookieConsent(): boolean {
 
 /**
  * Loads Google Tag Manager after cookie consent.
- * Matches the shop’s GTM snippet: async gtm.js + dataLayer / gtag bootstrap.
+ * Uses the official GTM bootstrap (`gtm.start` + `gtm.js`). A bare gtm.js tag
+ * plus `gtag('js')` does not start the container.
  */
 export function loadGoogleTagManager(containerId: string) {
   if (!import.meta.client) {
@@ -37,12 +38,10 @@ export function loadGoogleTagManager(containerId: string) {
   }
   window.__jryGtmLoaded = true
   window.dataLayer = window.dataLayer || []
-  window.gtag = function gtag() {
-    // Same bootstrap Google ships: push the Arguments object, not a plain array.
-    // eslint-disable-next-line prefer-rest-params
-    window.dataLayer!.push(arguments)
-  }
-  window.gtag('js', new Date())
+  window.dataLayer.push({
+    'gtm.start': Date.now(),
+    event: 'gtm.js',
+  })
 
   const script = document.createElement('script')
   script.async = true

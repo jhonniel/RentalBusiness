@@ -113,4 +113,12 @@ describe('waiver PDF', () => {
     expect(securityHeaders).toContain("object-src \\'self\\' blob:")
     expect(securityHeaders).toContain("frame-ancestors \\'none\\'")
   })
+
+  it('allows Google Tag Manager after cookie consent', () => {
+    expect(securityHeaders).toContain('https://www.googletagmanager.com')
+    expect(securityHeaders).toContain('https://www.google-analytics.com')
+    const gtm = readFileSync(resolve(process.cwd(), 'utils/gtm.ts'), 'utf8')
+    expect(gtm).toContain("event: 'gtm.js'")
+    expect(gtm).toContain('gtm.start')
+  })
 })
