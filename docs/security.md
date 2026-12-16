@@ -99,6 +99,7 @@ Phase 5 additions:
 - `GET`/`PATCH /api/admin/settings` require an admin session. Clients cannot change `currency` or `timezone`. The payload uses `uuid` only
 - `GET /api/admin/system-health` is admin-only and rate-limited. It returns status flags, hostnames, project ref, sizes, and Vercel metadata — never service-role keys, SMTP passwords, cron secrets, or webhook secrets. `admin_database_health()` is granted to `service_role` only
 - `GET /api/admin/audit-logs` is admin-only and read-only. Payloads use log `uuid` and actor profile `uuid`. Secrets in stored JSON are redacted. Rows are never updated or deleted from this API
+- Storefront visits save the request public IP and country on `site_visits` (`POST /api/visits`). The client cannot supply the IP or country. Private and loopback addresses are dropped. Customers and anon cannot read the table; admins list it at `GET /api/admin/site-visits` on Admin → Audit Logs → Audit logs ips. Public APIs never return stored visit IPs or countries
 
 Phase 6 additions:
 

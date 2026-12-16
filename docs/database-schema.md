@@ -418,7 +418,12 @@ Expense categories: `internet`, `electricity`, `maintenance`, `repairs`, `softwa
 - `id`, `uuid`, `actor_id`, `action`, `entity`, `entity_id`
 - `previous_value` (jsonb), `new_value` (jsonb)
 - `ip_address`, `metadata`, `created_at`
-- Append-only. Admins list rows through `GET /api/admin/audit-logs`. Public APIs never return `id` or `actor_id`.
+- Append-only. Admins list rows through `GET /api/admin/audit-logs`. Public APIs never return `id` or `actor_id`. Stored IPs are public addresses only.
+
+**site_visits**
+
+- `id`, `uuid`, `ip_address` (inet, public only), `country_code` (ISO 3166-1 alpha-2, nullable), `path`, `profile_id` (nullable), `created_at`
+- Server insert after a storefront page view. Admins list rows on Audit Logs → Audit logs ips through `GET /api/admin/site-visits`. Needs `20261216120000_site_visits.sql` and `20261216130000_site_visits_country.sql`.
 
 **settings** / **business_profiles**
 

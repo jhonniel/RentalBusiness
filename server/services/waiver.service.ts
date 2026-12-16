@@ -14,6 +14,7 @@ import { isExistingAuthEmailError } from '../utils/auth-email-error'
 import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { requestPublicIp } from '../utils/public-ip'
 import { findRentalIdentity, findRentalIdentityById, insertRentalStatusHistory, updateRentalDraft, updateRentalItemByRentalId } from '../repositories/rental.repository'
 import {
   expireOpenWaiverInvites,
@@ -47,11 +48,7 @@ import { buildWaiverPdf, signatureHasInk, waiverPdfFilename } from '../utils/wai
 type Client = SupabaseClient<Database>
 
 function requestIp(event: H3Event) {
-  const ip = getRequestIP(event, { xForwardedFor: true })
-  if (!ip || ip.length > 45 || !/^[0-9a-fA-F.:]+$/.test(ip)) {
-    return null
-  }
-  return ip
+  return requestPublicIp(event)
 }
 
 function requestUserAgent(event: H3Event) {

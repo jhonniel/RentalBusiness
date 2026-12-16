@@ -331,6 +331,12 @@ The published Cookie Policy is versioned (`JRY-COOKIE-v1.1`) and public at `/coo
 
 **Rate limit:** 80 reads / minute / IP
 
+### Storefront visits
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| POST | `/api/visits` | Body `{ path }`. Server stores the request **public** IP and country (private/local IPs skipped). Same IP+path within 15 minutes is ignored. Never returns the IP. Needs `20261216120000_site_visits.sql` and `20261216130000_site_visits_country.sql`. 40 / minute / IP |
+
 Rental payloads include `payments` (`uuid`, amount, currency, provider, status, method, paidAt, checkoutUrl). They never include `id` or `provider_transaction_id`.
 
 ### Payments
@@ -407,6 +413,7 @@ Admin session required. Role is loaded from `profiles`. Responses use `uuid` / `
 | POST | `/api/admin/maintenance/images` | Multipart `file` (one or more) + `alt` (JPG/PNG/WebP/HEIC, 15 MB). Server compresses to JPEG before S3 |
 | DELETE | `/api/admin/maintenance/images/[uuid]` | Remove image and storage object |
 | GET | `/api/admin/audit-logs` | Append-only audit trail. Search action/entity/public id. Paginated |
+| GET | `/api/admin/site-visits` | Admin list of storefront visits for **Audit logs ips**: visit `uuid`, public `ipAddress`, `country`, `countryCode`, `path`, `createdAt`, optional customer name. Search IP, country code, or path. Paginated |
 | GET | `/api/admin/rentals` | All rentals, search code, `status`, optional `group`, pagination (`page`, `pageSize` default 10, max 100). `group` is `upcoming` (`paid`, `approved`, or `ready_for_pickup` with a pickup time still ahead), `active` (`active` or `overdue`, or a booked rental between its pickup and return time), `done` (`returned` or `completed`), or `cancelled` (`cancelled` or `rejected`). The split uses the server clock, the same rule as the dashboard Active and Upcoming counts. Sort (needs `20261130100000_admin_rental_list_sort.sql`): pending (`draft` / `pending` / `awaiting_payment`) first, then ongoing/active (`paid` / `approved` / `ready_for_pickup` / `active` / `overdue`), then completed (`returned` / `completed`), then cancelled (`cancelled` / `rejected`). Pending and ongoing are oldest `created_at` first; completed and cancelled are newest first. Each item also returns `group` (`upcoming`, `active`, `done`, `cancelled`, or `null`) and the list tags only `upcoming` and `active` rows. `/api/admin/analytics` KPIs also return `doneRentals` and `cancelledRentals` |
 | POST | `/api/admin/rentals` | Admin creates a `draft` with equipment and dates. Name, phone, email, and `customerUuid` are optional. Optional `addons` attaches linked extras; `complimentary: true` prices that line at 0 and still holds stock. A new email opens a customer account on the server; with no email the server opens a placeholder customer that is never emailed. The generated password is never returned. The response includes a one-time `waiverUrl`. The booking is attached to that customer, not the admin. Audited |
 | GET | `/api/admin/rentals/[id]` | By uuid or code |

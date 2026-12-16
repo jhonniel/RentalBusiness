@@ -347,6 +347,12 @@ The nightly posting of recurring expenses moved from the Vercel daily job to a C
 
 Not in this phase: moving the other daily jobs to Cloudflare, and alerting when a run fails.
 
+## Phase 52 — Storefront visitor public IPs (completed)
+
+The storefront records each visitor’s **public** IP and country on `site_visits` (path, optional signed-in profile, UTC time). The server reads the IP from the request; the browser never sends it. Loopback, LAN, and link-local addresses are skipped. The same public IP and path is stored at most once every 15 minutes. Admin → **Audit Logs** → **Audit logs ips** lists the IP and country. The storefront never shows them. Audit and waiver records also keep a public IP only.
+
+Needs `supabase/migrations/20261216120000_site_visits.sql` and `supabase/migrations/20261216130000_site_visits_country.sql`. Until those are pasted, visits are ignored or country stays blank, and the admin page asks for the missing file.
+
 ## Phase report template
 
 After each phase:
