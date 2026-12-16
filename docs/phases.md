@@ -130,6 +130,8 @@ Customers select linked, bookable, in-stock add-ons on `/rentals/new` (one of ea
 
 On `/admin/rentals/[id]/continue`, administrators can add or remove booking add-ons. Continue quote and save accept `addons`. The server replaces `rental_addon_items`, rolls totals, then runs the existing paid-payment balance sync so a paid booking shows unpaid balance or amount to refund until settled. Stock checks ignore this rental’s own holds so current lines can be kept.
 
+Administrators can also attach add-ons when creating a booking on `/admin/rentals/new`. On create and continue, each selected line can keep the catalog price or be marked `complimentary: true` (no charge). Complimentary lines still hold stock. Customer quote/create reject `complimentary` and always use the catalog price.
+
 ## Phase 21 — Add-on reference images (completed)
 
 Administrators upload an optional reference image per add-on on `/admin/addons`. Images live in the public `addon-images` bucket (`image_storage_path`). Lists show a small icon beside the name; tapping opens a modal for the full image. Paste `supabase/migrations/20261122130000_addon_images.sql` in Supabase.

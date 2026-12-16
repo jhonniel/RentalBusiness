@@ -26,10 +26,12 @@ export interface RentalAddonItemRow {
     uuid: string
     name: string
     image_storage_path?: string | null
+    unit_price?: number | null
   } | {
     uuid: string
     name: string
     image_storage_path?: string | null
+    unit_price?: number | null
   }[] | null
 }
 
@@ -102,6 +104,9 @@ export function toPublicRentalAddonItem(row: RentalAddonItemRow, supabaseUrl = '
       uuid: addon.uuid,
       name: addon.name,
       imageUrl: path && supabaseUrl ? publicAddonImageUrl(supabaseUrl, path) : null,
+      catalogUnitPrice: addon.unit_price === null || addon.unit_price === undefined
+        ? undefined
+        : Number(addon.unit_price),
     },
   }
 }

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicProduct } from '~/types/catalog'
+import type { PublicAddonOffer } from '~/types/addon'
 import type { PublicRental, RentalQuote } from '~/types/rental'
 import { fieldErrors } from '~/utils/auth-validation'
 import { identityUploadFormData } from '~/utils/browser-image'
@@ -60,6 +61,16 @@ const created = ref<{ uuid: string, waiverUrl: string } | null>(null)
 const quoting = ref(false)
 const quote = ref<RentalQuote | null>(null)
 const quoteError = ref('')
+const addonOffers = ref<PublicAddonOffer[]>([])
+const selectedAddons = ref<Record<string, number>>({})
+const complimentaryAddons = ref<Record<string, boolean>>({})
+const addonSelections = computed(() => Object.entries(selectedAddons.value)
+  .filter(([, quantity]) => quantity > 0)
+  .map(([uuid, quantity]) => ({
+    uuid,
+    quantity,
+    complimentary: Boolean(complimentaryAddons.value[uuid]),
+  })))
 
 const customerQuery = computed(() => ({
   search: customerSearch.value || undefined,
@@ -155,7 +166,14 @@ function clearCustomer() {
   form.email = ''
 }
 
-function chooseProduct(product: PublicProduct) {
+function clearProduct() {
+  selectedProduct.value = null
+  addonOffers.value = []
+  selectedAddons.value = {}
+  complimentaryAddons.value = {}
+}
+
+async function chooseProduct(product: PublicProduct) {
   selectedProduct.value = {
     uuid: product.uuid,
     slug: product.slug,
@@ -172,6 +190,24 @@ function chooseProduct(product: PublicProduct) {
   }
   billing.value = 'day'
   productSearchInput.value = ''
+  selectedAddons.value = {}
+  complimentaryAddons.value = {}
+  addonOffers.value = []
+  try {
+    const detail = await $fetch<PublicProduct>(`/api/admin/products/${product.uuid}`)
+    addonOffers.value = (detail.addons ?? []).filter(offer => offer.bookable)
+    const next: Record<string, number> = {}
+    const nextFree: Record<string, boolean> = {}
+    for (const offer of addonOffers.value) {
+      next[offer.uuid] = 0
+      nextFree[offer.uuid] = false
+    }
+    selectedAddons.value = next
+    complimentaryAddons.value = nextFree
+  }
+  catch {
+    addonOffers.value = []
+  }
 }
 
 async function refreshQuote() {
@@ -192,6 +228,7 @@ async function refreshQuote() {
         pickupTime: form.pickupTime,
         quantity: form.quantity,
         ...(hourlyBooking.value ? { hours: form.hours } : {}),
+        addons: addonSelections.value,
       },
     })
   }
@@ -208,7 +245,7 @@ async function refreshQuote() {
 }
 
 watch(
-  () => [selectedProduct.value?.uuid, form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, billing.value].join('|'),
+  () => [selectedProduct.value?.uuid, form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, billing.value, JSON.stringify(addonSelections.value)].join('|'),
   () => {
     refreshQuote()
   },
@@ -254,6 +291,7 @@ async function onSubmit() {
     quantity: form.quantity,
     hours: hourlyBooking.value ? form.hours : undefined,
     endsOn: rentalWindow.value.endsOn || form.endsOn,
+    addons: addonSelections.value,
     notes: form.notes,
     customerUuid: clientMode.value === 'existing' ? selectedCustomer.value?.uuid : undefined,
     firstName: form.firstName,
@@ -580,7 +618,7 @@ async function onSubmit() {
             <button
               type="button"
               class="shrink-0 text-xs font-medium text-lumen-800"
-              @click="selectedProduct = null"
+              @click="clearProduct"
             >
               Change
             </button>
@@ -651,6 +689,24 @@ async function onSubmit() {
               </button>
             </li>
           </ul>
+        </section>
+
+        <section
+          v-if="addonOffers.length"
+          class="rounded-xl border border-stone-200 bg-white p-5 shadow-sm"
+        >
+          <h3 class="text-sm font-medium text-stone-900">
+            Add-ons
+          </h3>
+          <p class="mt-2 text-sm text-stone-600">
+            Optional extras for this kit. Charge the catalog price or give a line for free.
+          </p>
+          <AdminBookingAddonList
+            v-model:selected="selectedAddons"
+            v-model:complimentary="complimentaryAddons"
+            :offers="addonOffers"
+            :disabled="pending"
+          />
         </section>
 
         <section class="rounded-xl border border-stone-200 bg-white p-5 shadow-sm">
@@ -907,6 +963,24 @@ async function onSubmit() {
                 Less
               </dt>
               <dd>−{{ formatMoney(quote.lessAmount) }}</dd>
+            </div>
+            <div
+              v-for="addon in quote.addons ?? []"
+              :key="addon.uuid"
+              class="flex justify-between gap-4"
+            >
+              <dt class="text-stone-500">
+                {{ addon.name }}
+              </dt>
+              <dd v-if="addon.lineTotal > 0">
+                {{ formatMoney(addon.lineTotal) }}
+              </dd>
+              <dd
+                v-else
+                class="text-stone-400"
+              >
+                No charge
+              </dd>
             </div>
             <div class="flex justify-between gap-4">
               <dt class="text-stone-500">

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { rentalAddonsField } from './addon-validation'
+import { adminRentalAddonsField, rentalAddonsField } from './addon-validation'
 import { RENTAL_STATUSES } from './constants'
 import { LATE_FEE_TYPES } from './late-fee'
 import { calendarDateInZone, isPastBusinessDate } from './datetime'
@@ -87,7 +87,7 @@ export const adminRentalQuoteSchema = addEditWindowChecks(z.object({
   exceptRentalUuid: z.string().uuid().optional(),
   commissionerUuid: z.string().uuid().optional(),
   ...rentalWindow,
-  addons: rentalAddonsField,
+  addons: adminRentalAddonsField,
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',
   path: ['productUuid'],
@@ -99,7 +99,7 @@ export const adminRentalQuoteSchema = addEditWindowChecks(z.object({
 export const createAdminRentalSchema = addDateWindowChecks(z.object({
   productUuid: z.string().uuid('Choose a product.'),
   ...rentalWindow,
-  addons: rentalAddonsField,
+  addons: adminRentalAddonsField,
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   customerUuid: z.string().uuid().optional(),
   firstName: z.string().trim().max(80).optional().or(z.literal('')),
@@ -138,7 +138,7 @@ export const continueAdminRentalSchema = addEditWindowChecks(z.object({
   ...rentalWindow,
   /** Admin-only: keep `hour` or switch an hourly booking to `day`. Day → hour is rejected in the service. */
   billingUnit: z.enum(['day', 'hour']).optional(),
-  addons: rentalAddonsField,
+  addons: adminRentalAddonsField,
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   firstName: z.string().trim().min(1, 'First name is required.').max(80),
   lastName: z.string().trim().min(1, 'Last name is required.').max(80),

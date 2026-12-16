@@ -335,7 +335,7 @@ export async function deleteRentalAddonItemsByRentalId(client: Client, rentalId:
 
 export async function listRentalAddonItems(client: Client, rentalId: number): Promise<RentalAddonItemRow[]> {
   const { data, error } = await itemsTable(client)
-    .select('uuid, quantity, unit_price, line_total, addons(uuid, name, image_storage_path)')
+    .select('uuid, quantity, unit_price, line_total, addons(uuid, name, image_storage_path, unit_price)')
     .eq('rental_id', rentalId)
   if (isMissingAddonTable(error)) {
     return []

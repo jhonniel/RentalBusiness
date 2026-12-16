@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { quoteAddonLine, sumAddonQuoteLines, toPublicAddon } from '../../utils/addon'
-import { addonInputSchema, rentalAddonsField } from '../../utils/addon-validation'
+import { addonInputSchema, adminRentalAddonsField, rentalAddonsField } from '../../utils/addon-validation'
 
 describe('quoteAddonLine', () => {
   it('charges a flat fee for the booking', () => {
@@ -71,5 +71,18 @@ describe('addon validation', () => {
 
   it('accepts empty add-on selections', () => {
     expect(rentalAddonsField.parse(undefined)).toEqual([])
+  })
+
+  it('lets admin selections waive a catalog fee and rejects that field on customer lines', () => {
+    const uuid = '11111111-1111-4111-8111-111111111111'
+    expect(adminRentalAddonsField.parse([{ uuid, quantity: 1, complimentary: true }])).toEqual([
+      { uuid, quantity: 1, complimentary: true },
+    ])
+    expect(rentalAddonsField.safeParse([{ uuid, quantity: 1, complimentary: true }]).success).toBe(false)
+    expect(quoteAddonLine({ unitPrice: 0, quantity: 1 })).toEqual({
+      unitPrice: 0,
+      quantity: 1,
+      lineTotal: 0,
+    })
   })
 })

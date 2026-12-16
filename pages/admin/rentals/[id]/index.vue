@@ -1900,7 +1900,11 @@ async function removeRental() {
                   />
                   <span>{{ item.addon.name }} × {{ item.quantity }}</span>
                 </span>
-                <span>{{ formatMoney(item.lineTotal) }}</span>
+                <span v-if="item.lineTotal > 0">{{ formatMoney(item.lineTotal) }}</span>
+                <span
+                  v-else
+                  class="text-stone-400"
+                >No charge</span>
               </li>
             </ul>
             <dl

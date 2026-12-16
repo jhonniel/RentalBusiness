@@ -391,8 +391,10 @@ export async function createAdminRental(
     pickupTime: input.pickupTime,
     quantity: input.quantity,
     hours: input.hours,
+    addons: input.addons ?? [],
   }, {
     confirmedOnly: true,
+    allowComplimentary: true,
   })
 
   if (!quote.canFulfill) {
@@ -1723,6 +1725,7 @@ export async function continueAdminRental(
     exceptRentalUuid: rental.uuid,
     allowPastStart: true,
     confirmedOnly: true,
+    allowComplimentary: true,
   })
 
   if (!quote.canFulfill) {

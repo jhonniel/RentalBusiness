@@ -191,7 +191,7 @@ export async function quoteSelectedAddons(
   client: Client,
   productId: number,
   selections: RentalAddonSelection[],
-  options: { exceptRentalId?: number, retainUuids?: string[] } = {},
+  options: { exceptRentalId?: number, retainUuids?: string[], allowComplimentary?: boolean } = {},
 ): Promise<{ lines: RentalAddonQuoteLine[], total: number }> {
   if (!selections.length) {
     return { lines: [], total: 0 }
@@ -250,8 +250,9 @@ export async function quoteSelectedAddons(
       )
     }
 
+    const complimentary = Boolean(options.allowComplimentary && selection.complimentary)
     const priced = quoteAddonLine({
-      unitPrice: Number(addon.unit_price),
+      unitPrice: complimentary ? 0 : Number(addon.unit_price),
       quantity: selection.quantity,
     })
 

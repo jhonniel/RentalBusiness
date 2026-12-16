@@ -26,3 +26,10 @@ export const rentalAddonSelectionSchema = z.object({
 }).strict()
 
 export const rentalAddonsField = z.array(rentalAddonSelectionSchema).max(50).default([])
+
+/** Admin booking lines may waive the catalog fee. Customers never send this. */
+export const adminRentalAddonSelectionSchema = rentalAddonSelectionSchema.extend({
+  complimentary: z.boolean().optional(),
+}).strict()
+
+export const adminRentalAddonsField = z.array(adminRentalAddonSelectionSchema).max(50).default([])

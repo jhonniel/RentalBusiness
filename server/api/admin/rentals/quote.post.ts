@@ -13,7 +13,7 @@ export default defineApiHandler(async (event) => {
   assertRateLimit(`admin-rental-quote:${profile.uuid}`, 40, 60_000)
   await expireUnconfirmedRentals(event).catch(() => undefined)
   const query = parseWithSchema(adminRentalQuoteSchema, await readBody(event))
-  const quote = await quoteRental(client, query, { confirmedOnly: true })
+  const quote = await quoteRental(client, query, { confirmedOnly: true, allowComplimentary: true })
   const [commission, paymentChange] = await Promise.all([
     query.commissionerUuid
       ? assignedCommission(client, query.commissionerUuid, {

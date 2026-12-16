@@ -66,6 +66,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   exceptRentalUuid?: string
   allowPastStart?: boolean
   confirmedOnly?: boolean
+  allowComplimentary?: boolean
 }): Promise<RentalQuote & {
   productId: number
   hasBlockedDates: boolean
@@ -155,6 +156,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   const addonQuote = await quoteSelectedAddons(client, product.id, query.addons ?? [], {
     exceptRentalId,
     retainUuids,
+    allowComplimentary: options?.allowComplimentary,
   })
   const subtotal = line.lineTotal + addonQuote.total
 
@@ -195,13 +197,14 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
 export async function quoteRental(
   client: Client,
   query: RentalQuoteQuery | AdminRentalQuoteQuery,
-  options: { confirmedOnly?: boolean } = {},
+  options: { confirmedOnly?: boolean, allowComplimentary?: boolean } = {},
 ) {
   const exceptRentalUuid = 'exceptRentalUuid' in query ? query.exceptRentalUuid : undefined
   const { productId: _productId, hasBlockedDates: _hasBlockedDates, ...quote } = await buildQuote(client, query, {
     exceptRentalUuid,
     allowPastStart: Boolean(exceptRentalUuid),
     confirmedOnly: options.confirmedOnly,
+    allowComplimentary: options.allowComplimentary,
   })
   return quote
 }

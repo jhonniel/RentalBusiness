@@ -75,6 +75,7 @@ const quoting = ref(false)
 type AdminQuote = RentalQuote & { commissionAmount?: number, paymentChange?: RentalPaymentChange | null }
 const quote = ref<AdminQuote | null>(null)
 const selectedAddons = ref<Record<string, number>>({})
+const complimentaryAddons = ref<Record<string, boolean>>({})
 const seededAddonRental = ref<string | null>(null)
 
 /** Admin arrange mode: hourly stays hourly unless switched to day (one-way). */
@@ -103,7 +104,7 @@ const orphanAddonOffers = computed(() => {
       uuid: item.addon.uuid,
       name: item.addon.name,
       description: '',
-      unitPrice: item.unitPrice,
+      unitPrice: item.addon.catalogUnitPrice ?? item.unitPrice,
       // Catalog stock already counts this booking; heldHere is added in addonAvailable.
       available: 0,
       bookable: true,
@@ -113,22 +114,15 @@ const orphanAddonOffers = computed(() => {
 const addonOffers = computed(() => [...linkedAddonOffers.value, ...orphanAddonOffers.value])
 const addonSelections = computed(() => Object.entries(selectedAddons.value)
   .filter(([, quantity]) => quantity > 0)
-  .map(([uuid, quantity]) => ({ uuid, quantity })))
+  .map(([uuid, quantity]) => ({
+    uuid,
+    quantity,
+    complimentary: Boolean(complimentaryAddons.value[uuid]),
+  })))
 
 function addonAvailable(offer: PublicAddonOffer) {
   const heldHere = rental.value?.addons?.find(item => item.addon.uuid === offer.uuid)?.quantity ?? 0
   return offer.available + heldHere
-}
-
-function isAddonChecked(uuid: string) {
-  return (selectedAddons.value[uuid] ?? 0) > 0
-}
-
-function setAddonChecked(uuid: string, checked: boolean, available: number) {
-  selectedAddons.value = {
-    ...selectedAddons.value,
-    [uuid]: checked && available > 0 ? 1 : 0,
-  }
 }
 
 function seedSelectedAddons() {
@@ -137,13 +131,18 @@ function seedSelectedAddons() {
     return
   }
   const next: Record<string, number> = {}
+  const nextFree: Record<string, boolean> = {}
   for (const offer of addonOffers.value) {
     next[offer.uuid] = 0
+    nextFree[offer.uuid] = false
   }
   for (const item of current.addons ?? []) {
     next[item.addon.uuid] = item.quantity > 0 ? 1 : 0
+    const catalog = item.addon.catalogUnitPrice ?? addonOffers.value.find(offer => offer.uuid === item.addon.uuid)?.unitPrice ?? item.unitPrice
+    nextFree[item.addon.uuid] = catalog > 0 && item.unitPrice === 0
   }
   selectedAddons.value = next
+  complimentaryAddons.value = nextFree
   seededAddonRental.value = current.uuid
 }
 
@@ -159,12 +158,17 @@ watch(
       return
     }
     const next = { ...selectedAddons.value }
+    const nextFree = { ...complimentaryAddons.value }
     for (const offer of addonOffers.value) {
       if (next[offer.uuid] === undefined) {
         next[offer.uuid] = 0
       }
+      if (nextFree[offer.uuid] === undefined) {
+        nextFree[offer.uuid] = false
+      }
     }
     selectedAddons.value = next
+    complimentaryAddons.value = nextFree
   },
   { immediate: true },
 )
@@ -259,7 +263,7 @@ async function refreshQuote() {
 }
 
 watchDebounced(
-  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.commissionerUuid, productSlug.value, rental.value?.uuid, billingMode.value, addonSelections.value],
+  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.commissionerUuid, productSlug.value, rental.value?.uuid, billingMode.value, addonSelections.value, complimentaryAddons.value],
   () => {
     void refreshQuote()
   },
@@ -531,41 +535,15 @@ async function onSubmit() {
             Add-ons
           </h3>
           <p class="mt-2 text-sm text-stone-600">
-            Add or remove add-ons on this booking. The quote and payment balance update when you save.
+            Add or remove add-ons on this booking. Charge the catalog price or give a line for free. The quote and payment balance update when you save.
           </p>
-          <ul class="mt-4 space-y-3">
-            <li
-              v-for="addon in addonOffers"
-              :key="addon.uuid"
-            >
-              <label class="flex cursor-pointer items-start gap-3 text-sm">
-                <input
-                  type="checkbox"
-                  class="mt-1 size-4 rounded border-stone-300 text-lumen-700 focus:ring-lumen-600"
-                  :checked="isAddonChecked(addon.uuid)"
-                  :disabled="pending || !canModify || (!isAddonChecked(addon.uuid) && addonAvailable(addon) < 1)"
-                  @change="setAddonChecked(addon.uuid, ($event.target as HTMLInputElement).checked, addonAvailable(addon))"
-                >
-                <span class="flex min-w-0 items-start gap-2">
-                  <AddonImageThumb
-                    :name="addon.name"
-                    :image-url="addon.imageUrl"
-                  />
-                  <span class="min-w-0">
-                    <span class="font-medium text-stone-900">{{ addon.name }}</span>
-                    <span class="mt-0.5 block text-xs text-stone-500">
-                      <template v-if="addon.unitPrice > 0">{{ formatMoney(addon.unitPrice) }} flat</template>
-                      <template v-else>No charge</template>
-                      <template v-if="!addon.bookable || addonAvailable(addon) < 1">
-                        <template v-if="addon.unitPrice > 0"> · </template>
-                        {{ isAddonChecked(addon.uuid) ? 'On this booking' : 'Not available' }}
-                      </template>
-                    </span>
-                  </span>
-                </span>
-              </label>
-            </li>
-          </ul>
+          <AdminBookingAddonList
+            v-model:selected="selectedAddons"
+            v-model:complimentary="complimentaryAddons"
+            :offers="addonOffers"
+            :disabled="pending || !canModify"
+            :available-of="addonAvailable"
+          />
         </section>
 
         <section class="rounded-xl border border-stone-200 bg-white p-5">

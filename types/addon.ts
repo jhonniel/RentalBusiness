@@ -33,6 +33,8 @@ export interface PublicRentalAddonItem {
     uuid: string
     name: string
     imageUrl: string | null
+    /** Catalog price when the line was saved; used to keep a complimentary booking free. */
+    catalogUnitPrice?: number
   }
 }
 
@@ -44,6 +46,8 @@ export interface AdminAddonListResponse {
 export interface RentalAddonSelection {
   uuid: string
   quantity: number
+  /** Admin-only: waive the catalog fee on this booking line. Customers cannot send this. */
+  complimentary?: boolean
 }
 
 export interface RentalAddonQuoteLine {
