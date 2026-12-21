@@ -25,6 +25,12 @@ export const socialPageAppearanceSchema = z.object({
 
 export type SocialPageAppearanceInput = z.infer<typeof socialPageAppearanceSchema>
 
+export const socialPagePromoQrSchema = z.object({
+  promoQrUuid: z.string().uuid('Choose a Promotion QR code.').nullable(),
+}).strict()
+
+export type SocialPagePromoQrInput = z.infer<typeof socialPagePromoQrSchema>
+
 export const socialAdInputSchema = z.object({
   title: z.string().trim().max(120, 'Keep the title under 120 characters.').default(''),
   subtitle: z.string().trim().max(240, 'Keep the subtitle under 240 characters.').nullable().optional().default(null),

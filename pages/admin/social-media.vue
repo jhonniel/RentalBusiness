@@ -14,6 +14,7 @@ import {
   socialAdInputSchema,
   socialLinkInputSchema,
   socialPageAppearanceSchema,
+  socialPagePromoQrSchema,
 } from '~/utils/social-link-validation'
 
 definePageMeta({
@@ -50,11 +51,29 @@ const pageButtonColor = ref(DEFAULT_SOCIAL_BUTTON_COLOR)
 const pageButtonTextColor = computed(() => socialButtonTextColor(pageButtonColor.value))
 const savingColor = ref(false)
 const colorError = ref('')
+const promoForm = reactive({
+  promoQrUuid: '' as string,
+})
+const promoError = ref('')
+const savingPromo = ref(false)
+const promoChoices = computed(() => data.value?.promoQrChoices ?? [])
+const assignedPromo = computed(() => {
+  const uuid = String(data.value?.promoQrUuid || '').toLowerCase()
+  return promoChoices.value.find(item => item.uuid.toLowerCase() === uuid) || null
+})
+const missingAssignedPromo = computed(() => Boolean(data.value?.promoQrUuid) && !assignedPromo.value)
 
 watch(() => data.value?.buttonColor, (value) => {
   if (value) {
     pageButtonColor.value = value
   }
+}, { immediate: true })
+
+watch(data, (value) => {
+  if (!value) {
+    return
+  }
+  promoForm.promoQrUuid = String(value.promoQrUuid || '').toLowerCase()
 }, { immediate: true })
 
 const form = reactive({
@@ -540,6 +559,35 @@ async function rotatePageLink() {
   }
 }
 
+async function savePromoLink() {
+  promoError.value = ''
+  const parsed = socialPagePromoQrSchema.safeParse({
+    promoQrUuid: promoForm.promoQrUuid || null,
+  })
+  if (!parsed.success) {
+    promoError.value = parsed.error.issues[0]?.message || 'Choose a Promotion QR code.'
+    return
+  }
+  savingPromo.value = true
+  try {
+    await $fetch('/api/admin/social-links/promo', {
+      method: 'PATCH',
+      body: parsed.data,
+    })
+    toast.add({
+      title: parsed.data.promoQrUuid ? 'Social Media QR now opens that promotion' : 'Social Media QR opens this page',
+      color: 'success',
+    })
+    await refresh()
+  }
+  catch (caught) {
+    promoError.value = errorMessage(caught, 'We could not save that Promotion QR.')
+  }
+  finally {
+    savingPromo.value = false
+  }
+}
+
 async function saveButtonColor() {
   colorError.value = ''
   const parsed = socialPageAppearanceSchema.safeParse({ buttonColor: pageButtonColor.value })
@@ -663,7 +711,7 @@ function printQr() {
             QR code
           </h3>
           <p class="mt-1 text-xs text-stone-500 print:hidden">
-            Unique URL for this page. Scan or share it; only this link opens your buttons.
+            Unique URL for this page. Scanning opens Social Media, or the Promotion QR assigned below.
           </p>
           <div
             v-if="qrMarkup"
@@ -707,6 +755,65 @@ function printQr() {
               New unique link
             </UButton>
           </div>
+
+          <form
+            class="mt-5 border-t border-stone-100 pt-4 print:hidden"
+            method="post"
+            @submit.prevent="savePromoLink"
+          >
+            <h4 class="text-sm font-medium text-stone-900">
+              Open a Promotion QR
+            </h4>
+            <p class="mt-1 text-xs text-stone-500">
+              Assign one Promotion QR code. Scanning this QR then opens that promotion instead of Social Media. Choose Social Media page to keep the buttons page.
+            </p>
+            <AuthAlert
+              v-if="promoError"
+              class="mt-3"
+              :description="promoError"
+            />
+            <label class="mt-3 block text-sm text-stone-700">
+              Promotion QR
+              <select
+                v-model="promoForm.promoQrUuid"
+                class="mt-1 w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
+                :disabled="savingPromo || !ready"
+              >
+                <option value="">
+                  Social Media page
+                </option>
+                <option
+                  v-if="missingAssignedPromo"
+                  :value="String(data?.promoQrUuid || '').toLowerCase()"
+                >
+                  Assigned promotion (missing)
+                </option>
+                <option
+                  v-for="promo in promoChoices"
+                  :key="promo.uuid"
+                  :value="promo.uuid.toLowerCase()"
+                  :disabled="!promo.isActive && promo.uuid.toLowerCase() !== String(promoForm.promoQrUuid).toLowerCase()"
+                >
+                  {{ promo.name }}{{ promo.isActive ? '' : ' (off)' }}
+                </option>
+              </select>
+            </label>
+            <UButton
+              class="mt-3"
+              type="submit"
+              size="sm"
+              :loading="savingPromo"
+              :disabled="!ready"
+            >
+              Save
+            </UButton>
+            <p
+              v-if="assignedPromo"
+              class="mt-2 text-xs text-stone-500"
+            >
+              Scanning now opens {{ assignedPromo.name }}{{ assignedPromo.isActive ? '' : ', which is off, so Social Media still shows' }}.
+            </p>
+          </form>
 
           <div class="mt-5 border-t border-stone-100 pt-4 print:hidden">
             <h4 class="text-sm font-medium text-stone-900">

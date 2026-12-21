@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { socialAdInputSchema, socialLinkInputSchema } from '../../utils/social-link-validation'
+import { socialAdInputSchema, socialLinkInputSchema, socialPagePromoQrSchema } from '../../utils/social-link-validation'
 import {
   createSocialPageCode,
+  DEFAULT_SOCIAL_BUTTON_COLOR,
   isSocialPageCode,
   normalizeSocialButtonColor,
+  readSocialPageSettings,
   socialButtonTextColor,
   socialPagePath,
   sortSocialLinks,
@@ -70,6 +72,30 @@ describe('social links', () => {
     expect(socialPageAppearanceSchema.parse({ buttonColor: '#12201a' }).buttonColor).toBe('#12201a')
     expect(socialButtonTextColor('#1c1917')).toBe('#ffffff')
     expect(socialButtonTextColor('#f5f5f4')).toBe('#1c1917')
+  })
+
+  it('reads the optional Promotion QR on the Social Media page setting', () => {
+    expect(readSocialPageSettings(null)).toEqual({
+      code: null,
+      buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR,
+      promoQrUuid: null,
+    })
+    expect(readSocialPageSettings({
+      code: 'jry-k7m2p9xq4n',
+      buttonColor: '#12201a',
+      promoQrUuid: '11111111-1111-4111-8111-111111111111',
+    })).toEqual({
+      code: 'jry-k7m2p9xq4n',
+      buttonColor: '#12201a',
+      promoQrUuid: '11111111-1111-4111-8111-111111111111',
+    })
+    expect(readSocialPageSettings({
+      code: 'jry-k7m2p9xq4n',
+      buttonColor: '#12201a',
+      promoQrUuid: 'not-a-uuid',
+    }).promoQrUuid).toBeNull()
+    expect(socialPagePromoQrSchema.parse({ promoQrUuid: null })).toEqual({ promoQrUuid: null })
+    expect(socialPagePromoQrSchema.safeParse({ promoQrUuid: 'nope' }).success).toBe(false)
   })
 
   it('accepts optional per-button color, icon, and social ad payloads', () => {

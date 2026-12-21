@@ -2,7 +2,7 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
 import type { AdminSocialLinkListResponse, PublicSocialAd, PublicSocialLink, PublicSocialPage } from '../../types/social-link'
-import type { SocialAdInput, SocialLinkInput, SocialPageAppearanceInput } from '../../utils/social-link-validation'
+import type { SocialAdInput, SocialLinkInput, SocialPageAppearanceInput, SocialPagePromoQrInput } from '../../utils/social-link-validation'
 import {
   DEFAULT_SOCIAL_BUTTON_COLOR,
   SOCIAL_PAGE_SETTING_KEY,
@@ -17,6 +17,7 @@ import {
   toPublicSocialAd,
   toPublicSocialLink,
 } from '../../utils/social-link'
+import { promoQrPath } from '../../utils/promo-qr'
 import { calendarDateInZone } from '../../utils/datetime'
 import { isGiveawayLiveToday, readSocialGiveawaySettings } from '../../utils/social-giveaway'
 import { STORAGE_BUCKETS } from '../../utils/storage'
@@ -25,6 +26,7 @@ import { recordAudit } from '../utils/audit'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { findSettingByKey, upsertSetting } from '../repositories/setting.repository'
+import { findPromoQrByUuid, listPromoQrs } from '../repositories/promo-qr.repository'
 import {
   createSocialAd,
   deleteSocialAd,
@@ -97,15 +99,26 @@ export async function loadSocialPageSettings(client: Client) {
     return readSocialPageSettings(setting?.value)
   }
   catch {
-    return { code: null as string | null, buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR }
+    return { code: null as string | null, buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR, promoQrUuid: null as string | null }
   }
+}
+
+async function linkedActivePromoPath(client: Client, promoQrUuid: string | null) {
+  if (!promoQrUuid) {
+    return null
+  }
+  const promo = await findPromoQrByUuid(client, promoQrUuid).catch(() => null)
+  if (!promo?.is_active || !promo.code) {
+    return null
+  }
+  return promoQrPath(promo.code)
 }
 
 async function saveSocialPageSettings(
   client: Client,
-  next: { code: string, buttonColor: string },
+  next: { code: string, buttonColor: string, promoQrUuid: string | null },
 ) {
-  await upsertSetting(client, SOCIAL_PAGE_SETTING_KEY, next)
+  await upsertSetting(client, SOCIAL_PAGE_SETTING_KEY, next as unknown as Json)
   return next
 }
 
@@ -113,13 +126,14 @@ async function saveSocialPageSettings(
 export async function ensureSocialPageSettings(client: Client) {
   const existing = await loadSocialPageSettings(client)
   if (existing.code) {
-    return { code: existing.code, buttonColor: existing.buttonColor }
+    return { code: existing.code, buttonColor: existing.buttonColor, promoQrUuid: existing.promoQrUuid }
   }
 
   const code = createSocialPageCode()
   return saveSocialPageSettings(client, {
     code,
     buttonColor: existing.buttonColor || DEFAULT_SOCIAL_BUTTON_COLOR,
+    promoQrUuid: existing.promoQrUuid,
   })
 }
 
@@ -129,12 +143,15 @@ export async function rotateSocialPageCode(event: H3Event, client: Client) {
   const next = await saveSocialPageSettings(client, {
     code,
     buttonColor: previous.buttonColor || DEFAULT_SOCIAL_BUTTON_COLOR,
+    promoQrUuid: previous.promoQrUuid,
   })
   await recordAudit(event, client, {
     action: 'social_page.rotate',
     entity: 'settings',
     entityId: SOCIAL_PAGE_SETTING_KEY,
-    previous: previous.code ? { code: previous.code, buttonColor: previous.buttonColor } : undefined,
+    previous: previous.code
+      ? { code: previous.code, buttonColor: previous.buttonColor, promoQrUuid: previous.promoQrUuid }
+      : undefined,
     next,
   })
   return { code: next.code, pageUrl: pageUrlFor(next.code), buttonColor: next.buttonColor }
@@ -149,6 +166,7 @@ export async function updateSocialPageAppearance(
   const next = await saveSocialPageSettings(client, {
     code: current.code,
     buttonColor: input.buttonColor.toLowerCase(),
+    promoQrUuid: current.promoQrUuid,
   })
   await recordAudit(event, client, {
     action: 'social_page.appearance',
@@ -158,6 +176,41 @@ export async function updateSocialPageAppearance(
     next,
   })
   return { code: next.code, pageUrl: pageUrlFor(next.code), buttonColor: next.buttonColor }
+}
+
+export async function saveSocialPagePromoQr(
+  event: H3Event,
+  client: Client,
+  input: SocialPagePromoQrInput,
+) {
+  const current = await ensureSocialPageSettings(client)
+  const promoQrUuid = input.promoQrUuid
+  if (promoQrUuid) {
+    const promo = await findPromoQrByUuid(client, promoQrUuid)
+    if (!promo) {
+      throw new AppError('Promotion QR code not found.', 404, ERROR_CODES.NOT_FOUND)
+    }
+    if (!promo.is_active) {
+      throw new AppError('Turn that Promotion QR on before assigning it to the Social Media QR.', 422, ERROR_CODES.VALIDATION_ERROR)
+    }
+  }
+
+  const next = await saveSocialPageSettings(client, {
+    code: current.code,
+    buttonColor: current.buttonColor,
+    promoQrUuid,
+  })
+  await recordAudit(event, client, {
+    action: 'social_page.promo',
+    entity: 'settings',
+    entityId: SOCIAL_PAGE_SETTING_KEY,
+    previous: { promoQrUuid: current.promoQrUuid },
+    next: { promoQrUuid },
+  })
+  return {
+    promoQrUuid,
+    promoPath: await linkedActivePromoPath(client, promoQrUuid),
+  }
 }
 
 /** Active social buttons for public surfaces that do not know the rotating `/links/[code]`. */
@@ -176,10 +229,11 @@ export async function getPublicSocialPage(code: string): Promise<PublicSocialPag
     throw new AppError('Links page not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const [rows, ads, giveawaySettings] = await Promise.all([
+  const [rows, ads, giveawaySettings, promoPath] = await Promise.all([
     listSocialLinks(admin, true),
     listSocialAds(admin, true),
     findSettingByKey(admin, 'social_giveaway').catch(() => null),
+    linkedActivePromoPath(admin, page.promoQrUuid),
   ])
   const meta = socialPageMeta()
   const giveaway = readGiveawayPublicSummary(giveawaySettings?.value)
@@ -192,22 +246,32 @@ export async function getPublicSocialPage(code: string): Promise<PublicSocialPag
       ? STARTER_SOCIAL_LINKS
       : sortSocialLinks(rows.map(toPublicSocialLink)),
     ads: mapAds(ads),
+    promoPath,
     giveaway,
   }
 }
 
 export async function getAdminSocialLinks(client: Client): Promise<AdminSocialLinkListResponse> {
-  const [rows, ads] = await Promise.all([
+  const [rows, ads, promos] = await Promise.all([
     listSocialLinks(client),
     listSocialAds(client),
+    listPromoQrs(client).catch(() => null),
   ])
+  const settings = await loadSocialPageSettings(client)
   const page = rows === null
-    ? { code: createSocialPageCode(), buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR }
+    ? { code: createSocialPageCode(), buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR, promoQrUuid: settings.promoQrUuid }
     : await ensureSocialPageSettings(client)
   return {
     pageUrl: pageUrlFor(page.code),
     code: page.code,
     buttonColor: page.buttonColor,
+    promoQrUuid: page.promoQrUuid ?? null,
+    promoQrChoices: (promos?.rows ?? []).map(row => ({
+      uuid: row.uuid,
+      code: row.code,
+      name: row.name,
+      isActive: row.is_active,
+    })),
     ready: rows !== null,
     adsReady: ads !== null,
     items: rows === null

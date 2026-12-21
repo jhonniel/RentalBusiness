@@ -37,6 +37,10 @@ if (error.value?.statusCode === 404) {
   throw createError({ statusCode: 404, statusMessage: 'Links page not found' })
 }
 
+if (data.value?.promoPath?.startsWith('/promo/')) {
+  await navigateTo(data.value.promoPath, { replace: true, redirectCode: 302 })
+}
+
 const { isAuthenticated, authHeaders } = useAuth()
 const pageButtonColor = computed(() => data.value?.buttonColor || DEFAULT_SOCIAL_BUTTON_COLOR)
 const activeAds = computed(() => (data.value?.ads || []).filter(ad => ad.isActive))

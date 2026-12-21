@@ -195,9 +195,18 @@ export function resolveSocialButtonColor(linkColor: string | null | undefined, p
   return linkColor ? normalizeSocialButtonColor(linkColor) : normalizeSocialButtonColor(pageColor)
 }
 
+const PROMO_QR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
 export interface SocialPageSettings {
   code: string | null
   buttonColor: string
+  /** One Promotion QR the Social Media QR opens instead of `/links/[code]`. */
+  promoQrUuid: string | null
+}
+
+export function normalizeSocialPagePromoQrUuid(value: unknown): string | null {
+  const uuid = String(value || '').trim()
+  return PROMO_QR_UUID_RE.test(uuid) ? uuid.toLowerCase() : null
 }
 
 export function isSocialPageCode(value: string) {
@@ -210,15 +219,16 @@ export function normalizeSocialPageCode(value: string) {
 
 export function readSocialPageSettings(value: unknown): SocialPageSettings {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return { code: null, buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR }
+    return { code: null, buttonColor: DEFAULT_SOCIAL_BUTTON_COLOR, promoQrUuid: null }
   }
-  const record = value as { code?: unknown, buttonColor?: unknown }
+  const record = value as { code?: unknown, buttonColor?: unknown, promoQrUuid?: unknown }
   const code = typeof record.code === 'string' && isSocialPageCode(record.code)
     ? normalizeSocialPageCode(record.code)
     : null
   return {
     code,
     buttonColor: normalizeSocialButtonColor(record.buttonColor),
+    promoQrUuid: normalizeSocialPagePromoQrUuid(record.promoQrUuid),
   }
 }
 

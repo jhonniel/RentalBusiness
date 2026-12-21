@@ -276,7 +276,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - `icon` optional Lucide key (`facebook`, `instagram`, `calendar`, …) from `20261124180000_social_link_icons.sql`; null means no icon
 - `sort_order`, `is_active`, `created_at`, `updated_at`
 - Anyone may select active rows; admins see all rows and are the only writers. Seeds Facebook and Instagram when the table is empty.
-- Active buttons show on `/links/[code]`. The page `code` is stored in `settings` key `social_page` and is what the admin QR encodes. Hidden rows stay for admins only. Create, update, and delete are audited.
+- Active buttons show on `/links/[code]`. The page `code` is stored in `settings` key `social_page` as `{ code, buttonColor, promoQrUuid }` and is what the admin QR encodes. `promoQrUuid` is the optional Promotion QR the Social Media QR opens; null keeps `/links/[code]`. Hidden rows stay for admins only. Create, update, and delete are audited.
 
 **social_ads** (`20261124170000_social_button_color_and_ads.sql`)
 

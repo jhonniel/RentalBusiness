@@ -353,6 +353,10 @@ The storefront records each visitor’s **public** IP and country on `site_visit
 
 Needs `supabase/migrations/20261216120000_site_visits.sql` and `supabase/migrations/20261216130000_site_visits_country.sql`. Until those are pasted, visits are ignored or country stays blank, and the admin page asks for the missing file.
 
+## Phase 53 — Social Media QR can open one Promotion QR (completed)
+
+Admin → Social Media → QR code can assign one active Promotion QR. Scanning the printed Social Media QR (`/links/[code]`) then opens that promotion page instead of Social Media. Clearing the assignment restores the Social Media page. The printed QR link stays `/links/[code]`. If the assigned promotion is later switched off, Social Media opens again. Stored on `settings.social_page` as `promoQrUuid`. Rotating the unique link or saving the default button color keeps the assignment. No new SQL.
+
 ## Phase report template
 
 After each phase:

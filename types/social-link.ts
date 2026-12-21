@@ -30,6 +30,13 @@ export interface PublicSocialAd {
   updatedAt: string | null
 }
 
+export interface AdminSocialPromoQrChoice {
+  uuid: string
+  code: string
+  name: string
+  isActive: boolean
+}
+
 export interface AdminSocialLinkListResponse {
   items: PublicSocialLink[]
   ads: PublicSocialAd[]
@@ -38,6 +45,8 @@ export interface AdminSocialLinkListResponse {
   pageUrl: string
   code: string
   buttonColor: string
+  promoQrUuid: string | null
+  promoQrChoices: AdminSocialPromoQrChoice[]
 }
 
 export interface PublicSocialPage {
@@ -47,6 +56,8 @@ export interface PublicSocialPage {
   buttonColor: string
   links: PublicSocialLink[]
   ads: PublicSocialAd[]
+  /** When set, `/links/[code]` opens this Promotion QR page instead. */
+  promoPath: string | null
   giveaway?: {
     live: boolean
     requiredLinkUuids: string[]
