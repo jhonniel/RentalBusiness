@@ -7,6 +7,7 @@ import { isPriceFieldHidden } from '~/utils/price-visibility'
 import { weeklyPriceFromDaily } from '~/utils/pricing'
 import { productInputSchema } from '~/utils/product-validation'
 import { DEFAULT_SALE_BADGE, utcIsoToManilaLocal } from '~/utils/product-sale'
+import { formatBusinessDateTime } from '~/utils/datetime'
 import { slugify } from '~/utils/slug'
 
 const props = defineProps<{
@@ -38,8 +39,22 @@ const form = reactive({
   shortDescription: props.product?.shortDescription ?? '',
   description: props.product?.description ?? '',
   dailyPrice: props.product?.dailyPrice ?? 0,
-  saleDailyPrice: props.product?.saleDailyPrice ?? '',
-  saleEndsAt: props.product?.saleEndsAt ? utcIsoToManilaLocal(props.product.saleEndsAt) : '',
+  dailySales: (props.product?.dailySales?.length
+    ? props.product.dailySales
+    : (props.product?.saleDailyPrice != null && props.product.saleEndsAt
+        ? [{
+            uuid: '',
+            saleDailyPrice: props.product.saleDailyPrice,
+            startsAt: props.product.saleStartsAt || new Date().toISOString(),
+            endsAt: props.product.saleEndsAt,
+          }]
+        : [])
+  ).map(sale => ({
+    uuid: sale.uuid || '',
+    saleDailyPrice: sale.saleDailyPrice,
+    startsAt: utcIsoToManilaLocal(sale.startsAt),
+    endsAt: utcIsoToManilaLocal(sale.endsAt),
+  })),
   saleBadge: props.product?.saleBadge && props.product.saleBadge !== DEFAULT_SALE_BADGE
     ? props.product.saleBadge
     : '',
@@ -88,9 +103,15 @@ const calculatedWeekly = computed(() => weeklyPriceFromDaily(
   Number(form.longStayMinDays) || 3,
 ))
 const calculatedSaleWeekly = computed(() => {
-  const sale = Number(form.saleDailyPrice)
+  const now = Date.now()
+  const current = form.dailySales.find((sale) => {
+    const starts = Date.parse(sale.startsAt)
+    const ends = Date.parse(sale.endsAt)
+    return Number.isFinite(starts) && Number.isFinite(ends) && starts <= now && ends > now
+  }) ?? form.dailySales[0]
+  const sale = Number(current?.saleDailyPrice)
   const daily = Number(form.dailyPrice)
-  if (form.saleDailyPrice === '' || !Number.isFinite(sale) || !Number.isFinite(daily) || sale >= daily) {
+  if (!current || current.saleDailyPrice === '' || !Number.isFinite(sale) || !Number.isFinite(daily) || sale >= daily) {
     return null
   }
   return weeklyPriceFromDaily(
@@ -99,6 +120,39 @@ const calculatedSaleWeekly = computed(() => {
     Number(form.longStayMinDays) || 3,
   )
 })
+
+function manilaNowLocal() {
+  return utcIsoToManilaLocal(new Date().toISOString())
+}
+
+function addDailySale() {
+  form.dailySales.push({
+    uuid: '',
+    saleDailyPrice: '',
+    startsAt: manilaNowLocal(),
+    endsAt: '',
+  })
+}
+
+function removeDailySale(index: number) {
+  form.dailySales.splice(index, 1)
+}
+
+function dailySaleStatus(sale: { startsAt: string, endsAt: string }) {
+  const starts = Date.parse(sale.startsAt)
+  const ends = Date.parse(sale.endsAt)
+  const now = Date.now()
+  if (!Number.isFinite(starts) || !Number.isFinite(ends)) {
+    return 'Set the start and end.'
+  }
+  if (now < starts) {
+    return 'Scheduled'
+  }
+  if (now >= ends) {
+    return 'Ended'
+  }
+  return 'On now'
+}
 
 function parseSpecifications(value: string) {
   const entries = value.split('\n').map(line => line.trim()).filter(Boolean)
@@ -115,8 +169,14 @@ async function onSubmit() {
   const { accessories, specifications, hideOnStorefront, ...fields } = form
   const parsed = productInputSchema.safeParse({
     ...fields,
-    saleDailyPrice: form.saleDailyPrice === '' ? null : form.saleDailyPrice,
-    saleEndsAt: form.saleEndsAt === '' ? null : form.saleEndsAt,
+    dailySales: form.dailySales
+      .filter(sale => sale.saleDailyPrice !== '' && sale.startsAt && sale.endsAt)
+      .map(sale => ({
+        ...(sale.uuid ? { uuid: sale.uuid } : {}),
+        saleDailyPrice: sale.saleDailyPrice,
+        startsAt: sale.startsAt,
+        endsAt: sale.endsAt,
+      })),
     saleBadge: form.saleBadge === '' ? null : form.saleBadge,
     saleHourlyPrice: form.hourlyEnabled && form.saleHourlyPrice !== '' ? form.saleHourlyPrice : null,
     saleHourlyEndsAt: form.hourlyEnabled && form.saleHourlyEndsAt !== '' ? form.saleHourlyEndsAt : null,
@@ -350,36 +410,74 @@ async function onSubmit() {
           Daily sale
         </h4>
         <p class="mt-1 text-xs text-stone-500">
-          Set a daily sale price lower than the real daily price, and when that daily sale ends. The hourly sale is separate and has its own price and end time. While the daily sale is on, the catalog crosses out the real daily price and daily bookings use the sale price. After that time the real daily price is charged again. Leave the sale price empty to end the daily sale now. Times are Asia/Manila.
+          Schedule one or more daily sales. Each sale has its own price, start, and end. The hourly sale is separate. While a daily sale is on, the catalog crosses out the real daily price and daily bookings use that sale price. Between sales, and after the last end, the real daily price is charged again. Sales cannot overlap. Times are Asia/Manila.
         </p>
-        <div class="mt-3 grid gap-4 sm:grid-cols-2">
-          <label class="block text-sm">
-            <span class="mb-1.5 block text-stone-700">Daily sale price (₱)</span>
-            <UInput
-              v-model="form.saleDailyPrice"
-              type="number"
-              min="0"
-              step="0.01"
+        <div
+          v-for="(sale, index) in form.dailySales"
+          :key="sale.uuid || `new-${index}`"
+          class="mt-3 rounded-lg border border-stone-200 p-3"
+        >
+          <div class="mb-2 flex items-center justify-between gap-2">
+            <p class="text-xs font-medium text-stone-600">
+              Daily sale {{ index + 1 }} · {{ dailySaleStatus(sale) }}
+            </p>
+            <UButton
+              type="button"
+              color="neutral"
+              variant="ghost"
+              size="xs"
               :disabled="pending"
-            />
-            <span
-              v-if="errors.saleDailyPrice"
-              class="mt-1 block text-xs text-red-700"
-            >{{ errors.saleDailyPrice }}</span>
-          </label>
-          <label class="block text-sm">
-            <span class="mb-1.5 block text-stone-700">Daily sale ends</span>
-            <UInput
-              v-model="form.saleEndsAt"
-              type="datetime-local"
-              :disabled="pending"
-            />
-            <span
-              v-if="errors.saleEndsAt"
-              class="mt-1 block text-xs text-red-700"
-            >{{ errors.saleEndsAt }}</span>
-          </label>
+              @click="removeDailySale(index)"
+            >
+              Remove
+            </UButton>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Sale price (₱)</span>
+              <UInput
+                v-model="sale.saleDailyPrice"
+                type="number"
+                min="0"
+                step="0.01"
+                :disabled="pending"
+              />
+            </label>
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Starts</span>
+              <UInput
+                v-model="sale.startsAt"
+                type="datetime-local"
+                :disabled="pending"
+              />
+            </label>
+            <label class="block text-sm">
+              <span class="mb-1.5 block text-stone-700">Ends</span>
+              <UInput
+                v-model="sale.endsAt"
+                type="datetime-local"
+                :disabled="pending"
+              />
+            </label>
+          </div>
         </div>
+        <p
+          v-if="errors.dailySales"
+          class="mt-2 text-xs text-red-700"
+        >
+          {{ errors.dailySales }}
+        </p>
+        <UButton
+          type="button"
+          class="mt-3"
+          color="neutral"
+          variant="outline"
+          size="sm"
+          :disabled="pending || form.dailySales.length >= 12"
+          @click="addDailySale"
+        >
+          Add daily sale
+        </UButton>
         <label class="mt-3 block text-sm sm:max-w-xs">
           <span class="mb-1.5 block text-stone-700">Sale badge text</span>
           <UInput
@@ -415,6 +513,12 @@ async function onSubmit() {
           Daily sale is on. Customers see
           <span class="line-through">{{ formatMoney(props.product.dailyPrice) }}</span>
           {{ formatMoney(props.product.effectiveDailyPrice) }} per day.
+        </p>
+        <p
+          v-else-if="props.product?.dailySales?.some(sale => Date.parse(sale.startsAt) > Date.now())"
+          class="mt-2 text-xs text-stone-600"
+        >
+          Next daily sale starts {{ formatBusinessDateTime(props.product.dailySales.find(sale => Date.parse(sale.startsAt) > Date.now())?.startsAt) }}.
         </p>
         <p
           v-else-if="props.product?.saleEndsAt"

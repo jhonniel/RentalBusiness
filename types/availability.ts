@@ -30,11 +30,26 @@ export interface AvailabilityCalendar {
   capacity: number
   unavailableDates: string[]
   bookedDates: string[]
+  /** Asia/Manila days the daily sale is still on. Empty when the daily sale is off or the daily price is hidden. */
+  dailySaleDates: string[]
+  /** Asia/Manila days the hourly sale is still on. Empty when hourly rental or the hourly sale is off. */
+  hourlySaleDates: string[]
   occupyingWindows: {
     pickupAt: string
     returnAt: string
     quantity: number
   }[]
+}
+
+export interface OwnAvailabilityHolds {
+  product: {
+    uuid: string
+    slug: string
+    name: string
+  }
+  from: string
+  to: string
+  dates: string[]
 }
 
 export interface PublicBlockedDate {

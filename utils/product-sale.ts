@@ -1,3 +1,6 @@
+import { calendarDateInZone } from './datetime'
+import { addCalendarDays } from './expense'
+
 /** Equipment sale: a lower daily or hourly price that ends at its own set time, then the real price returns. */
 
 /** Default storefront badge when the product has no custom sale_badge. */
@@ -15,29 +18,110 @@ export function normalizeSaleBadgeInput(value: string | null | undefined) {
   return trimmed || null
 }
 
+export interface DailySaleWindow {
+  uuid?: string
+  saleDailyPrice: number
+  startsAt: string
+  endsAt: string
+}
+
 export function productSaleActive(
   dailyPrice: number,
   saleDailyPrice: number | null | undefined,
   saleEndsAt: string | null | undefined,
   now = Date.now(),
+  saleStartsAt?: string | null,
 ) {
   if (saleDailyPrice === null || saleDailyPrice === undefined || !saleEndsAt) {
     return false
   }
   const sale = Number(saleDailyPrice)
   const ends = Date.parse(saleEndsAt)
+  const starts = saleStartsAt ? Date.parse(saleStartsAt) : Number.NEGATIVE_INFINITY
   return Number.isFinite(sale)
     && Number.isFinite(ends)
+    && (saleStartsAt ? Number.isFinite(starts) : true)
+    && starts <= now
     && ends > now
     && sale >= 0
     && sale < Number(dailyPrice)
 }
 
+export function pickActiveDailySale(
+  sales: DailySaleWindow[] | null | undefined,
+  dailyPrice: number,
+  now = Date.now(),
+) {
+  const active = (sales ?? []).filter(sale => productSaleActive(
+    dailyPrice,
+    sale.saleDailyPrice,
+    sale.endsAt,
+    now,
+    sale.startsAt,
+  ))
+  if (!active.length) {
+    return null
+  }
+  return active.reduce((best, sale) => (
+    sale.saleDailyPrice < best.saleDailyPrice ? sale : best
+  ))
+}
+
+export function dailySaleWindowsOverlap(left: DailySaleWindow, right: DailySaleWindow) {
+  const leftStart = Date.parse(left.startsAt)
+  const leftEnd = Date.parse(left.endsAt)
+  const rightStart = Date.parse(right.startsAt)
+  const rightEnd = Date.parse(right.endsAt)
+  if (![leftStart, leftEnd, rightStart, rightEnd].every(Number.isFinite)) {
+    return false
+  }
+  return leftStart < rightEnd && rightStart < leftEnd
+}
+
+export function snapshotDailySale(
+  sales: DailySaleWindow[],
+  dailyPrice: number,
+  now = Date.now(),
+) {
+  const active = pickActiveDailySale(sales, dailyPrice, now)
+  if (active) {
+    return active
+  }
+  const upcoming = sales
+    .filter(sale => Date.parse(sale.startsAt) > now && sale.saleDailyPrice < dailyPrice)
+    .sort((left, right) => Date.parse(left.startsAt) - Date.parse(right.startsAt))
+  if (upcoming[0]) {
+    return upcoming[0]
+  }
+  const ended = sales
+    .filter(sale => Date.parse(sale.endsAt) <= now)
+    .sort((left, right) => Date.parse(right.endsAt) - Date.parse(left.endsAt))
+  return ended[0] ?? null
+}
+
 export function chargedDailyPriceFromRow(product: {
   daily_price: number | string
   sale_daily_price?: number | string | null
+  sale_starts_at?: string | null
   sale_ends_at?: string | null
+  daily_sales?: Array<{
+    sale_daily_price?: number | string | null
+    starts_at?: string | null
+    ends_at?: string | null
+    saleDailyPrice?: number
+    startsAt?: string
+    endsAt?: string
+  }> | null
 }, now = Date.now()) {
+  const scheduled = (product.daily_sales ?? []).map(sale => ({
+    saleDailyPrice: Number(sale.saleDailyPrice ?? sale.sale_daily_price),
+    startsAt: String(sale.startsAt ?? sale.starts_at ?? ''),
+    endsAt: String(sale.endsAt ?? sale.ends_at ?? ''),
+  }))
+  if (scheduled.length) {
+    const active = pickActiveDailySale(scheduled, Number(product.daily_price), now)
+    return active ? active.saleDailyPrice : Number(product.daily_price)
+  }
   return effectiveProductDailyPrice(
     Number(product.daily_price),
     product.sale_daily_price === null || product.sale_daily_price === undefined
@@ -45,13 +129,23 @@ export function chargedDailyPriceFromRow(product: {
       : Number(product.sale_daily_price),
     product.sale_ends_at ?? null,
     now,
+    product.sale_starts_at ?? null,
   )
 }
 
 type SaleDiscountRow = {
   daily_price: number | string
   sale_daily_price?: number | string | null
+  sale_starts_at?: string | null
   sale_ends_at?: string | null
+  daily_sales?: Array<{
+    sale_daily_price?: number | string | null
+    starts_at?: string | null
+    ends_at?: string | null
+    saleDailyPrice?: number
+    startsAt?: string
+    endsAt?: string
+  }> | null
   sale_keep_long_stay_less?: boolean | null
   sale_keep_hourly_discount?: boolean | null
   sale_hourly_price?: number | string | null
@@ -62,6 +156,14 @@ type SaleDiscountRow = {
 }
 
 function saleIsOn(product: SaleDiscountRow, now = Date.now()) {
+  const scheduled = (product.daily_sales ?? []).map(sale => ({
+    saleDailyPrice: Number(sale.saleDailyPrice ?? sale.sale_daily_price),
+    startsAt: String(sale.startsAt ?? sale.starts_at ?? ''),
+    endsAt: String(sale.endsAt ?? sale.ends_at ?? ''),
+  }))
+  if (scheduled.length) {
+    return Boolean(pickActiveDailySale(scheduled, Number(product.daily_price), now))
+  }
   return productSaleActive(
     Number(product.daily_price),
     product.sale_daily_price === null || product.sale_daily_price === undefined
@@ -69,6 +171,7 @@ function saleIsOn(product: SaleDiscountRow, now = Date.now()) {
       : Number(product.sale_daily_price),
     product.sale_ends_at ?? null,
     now,
+    product.sale_starts_at ?? null,
   )
 }
 
@@ -150,10 +253,61 @@ export function effectiveProductDailyPrice(
   saleDailyPrice: number | null | undefined,
   saleEndsAt: string | null | undefined,
   now = Date.now(),
+  saleStartsAt?: string | null,
 ) {
-  return productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt, now)
+  return productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt, now, saleStartsAt)
     ? Number(saleDailyPrice)
     : Number(dailyPrice)
+}
+
+/** Asia/Manila calendar days in `from`–`to` while a sale is still on for part of that day. */
+export function saleDatesInWindow(input: {
+  from: string
+  to: string
+  saleEndsAt: string | null | undefined
+  saleActive: boolean
+  saleStartsAt?: string | null
+}): string[] {
+  if (!input.saleActive || !input.saleEndsAt) {
+    return []
+  }
+  return saleDatesForWindows({
+    from: input.from,
+    to: input.to,
+    windows: [{
+      saleDailyPrice: 0,
+      startsAt: input.saleStartsAt || new Date(0).toISOString(),
+      endsAt: input.saleEndsAt,
+    }],
+  })
+}
+
+/** Asia/Manila days covered by any scheduled sale window. */
+export function saleDatesForWindows(input: {
+  from: string
+  to: string
+  windows: Array<{ startsAt: string, endsAt: string }>
+}): string[] {
+  const dates = new Set<string>()
+  for (const window of input.windows) {
+    const starts = Date.parse(window.startsAt)
+    const ends = Date.parse(window.endsAt)
+    if (!Number.isFinite(starts) || !Number.isFinite(ends) || ends <= starts) {
+      continue
+    }
+    const first = calendarDateInZone(new Date(starts))
+    const last = calendarDateInZone(new Date(ends - 1))
+    let cursor = first < input.from ? input.from : first
+    const end = last < input.to ? last : input.to
+    while (cursor && cursor <= end) {
+      dates.add(cursor)
+      cursor = addCalendarDays(cursor, 1)
+      if (dates.size > 366) {
+        break
+      }
+    }
+  }
+  return [...dates].sort()
 }
 
 /** `datetime-local` value read as Asia/Manila, stored as UTC ISO. */

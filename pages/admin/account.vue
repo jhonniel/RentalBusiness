@@ -125,7 +125,7 @@ async function onSubmit() {
     />
 
     <AdminBento>
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="flex items-start gap-4">
           <AccountAvatar
             :uuid="profile?.uuid"
@@ -157,7 +157,7 @@ async function onSubmit() {
       </section>
 
       <form
-        class="col-span-2 min-w-0 space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3"
+        class="col-span-2 min-w-0 space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3"
         method="post"
         @submit.prevent="onSaveName"
       >
@@ -209,7 +209,7 @@ async function onSubmit() {
       </form>
 
       <form
-        class="col-span-2 min-w-0 space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3"
+        class="col-span-2 min-w-0 space-y-4 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3"
         method="post"
         @submit.prevent="onSubmit"
       >

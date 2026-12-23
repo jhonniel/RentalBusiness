@@ -17,6 +17,13 @@ export interface PublicProductImage {
   storagePath: string
 }
 
+export interface PublicDailySale {
+  uuid: string
+  saleDailyPrice: number
+  startsAt: string
+  endsAt: string
+}
+
 export interface PublicProduct {
   uuid: string
   slug: string
@@ -27,8 +34,10 @@ export interface PublicProduct {
   category: PublicCategory
   dailyPrice: number
   saleDailyPrice: number | null
+  saleStartsAt: string | null
   saleEndsAt: string | null
   saleActive: boolean
+  dailySales: PublicDailySale[]
   /** Storefront badge text while a sale is on (defaults to Sale). */
   saleBadge: string
   effectiveDailyPrice: number

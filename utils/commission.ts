@@ -1,4 +1,10 @@
-import type { AdminCommission, AdminCommissionerRank, AdminCommissionerSummary } from '~/types/commission'
+import type {
+  AdminCommission,
+  AdminCommissionerRank,
+  AdminCommissionerSummary,
+  CommissionPayout,
+} from '~/types/commission'
+import { CANCELLED_RENTAL_STATUSES } from './constants'
 import { rentalPeriodDays } from './rental-window'
 
 export const COMMISSIONER_RELEASE_STATUSES = ['draft', 'pending', 'awaiting_payment'] as const
@@ -46,6 +52,35 @@ export function commissionStillToRecord(commissionAmount: number, collectedAmoun
 
 export function canCollectCommission(expenseStatus: string, rentalStatus: string | null | undefined) {
   return expenseStatus === 'pending' && isCommissionEarned(rentalStatus || '')
+}
+
+export function commissionPayoutFromStatuses(statuses: Array<string | null | undefined>): CommissionPayout {
+  if (statuses.includes('pending')) {
+    return 'unclaimed'
+  }
+  if (statuses.includes('paid')) {
+    return 'collected'
+  }
+  return 'not_recorded'
+}
+
+export function isWaitingCommission(rentalStatus: string, amount: number) {
+  return amount > 0
+    && !isCommissionEarned(rentalStatus)
+    && !(CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rentalStatus)
+}
+
+export function commissionerPayoutLabel(payout: CommissionPayout | undefined, rentalStatus: string) {
+  if (payout === 'collected') {
+    return 'Collected'
+  }
+  if (payout === 'unclaimed' || isCommissionEarned(rentalStatus)) {
+    return 'Unclaimed'
+  }
+  if ((CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rentalStatus)) {
+    return 'None'
+  }
+  return 'After approval'
 }
 
 export function summarizeCommissions(items: AdminCommission[]): AdminCommissionerSummary[] {

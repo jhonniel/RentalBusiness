@@ -20,6 +20,22 @@ export async function listNotifications(client: Client, from: number, to: number
   return { rows: data ?? [], total: count ?? 0 }
 }
 
+export async function findNotificationByDedupe(client: Client, recipientId: number, dedupeKey: string) {
+  const { data, error } = await client
+    .from('notifications')
+    .select('uuid')
+    .eq('recipient_id', recipientId)
+    .contains('metadata', { dedupeKey })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) {
+    throw new AppError('We could not load notifications.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data
+}
+
 export async function insertNotification(client: Client, values: Database['public']['Tables']['notifications']['Insert']) {
   const { error } = await client
     .from('notifications')

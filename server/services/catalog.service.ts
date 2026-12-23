@@ -41,6 +41,7 @@ import {
   insertProductImage,
   listProductImages,
   listProducts,
+  replaceProductDailySales,
   updateProductByUuid,
   updateProductImageByUuid,
 } from '../repositories/product.repository'
@@ -198,6 +199,7 @@ function toProductWrite(input: ProductInput, categoryId: number, slug: string, s
     short_description: input.shortDescription,
     daily_price: input.dailyPrice,
     sale_daily_price: input.saleDailyPrice,
+    sale_starts_at: input.saleStartsAt,
     sale_ends_at: input.saleEndsAt,
     sale_badge: input.saleBadge,
     sale_keep_long_stay_less: input.saleKeepLongStayLess,
@@ -259,8 +261,12 @@ export async function saveProduct(
     : await insertProduct(client, values)
 
   const identity = await findProductIdByUuid(client, row.uuid)
+  if (identity) {
+    await replaceProductDailySales(client, identity.id, input.dailySales)
+  }
+  const saved = identity ? await findProductByUuid(client, row.uuid) : row
   const images = identity ? await listProductImages(client, identity.id) : []
-  const product = toPublicProduct(row, images, supabaseUrl())
+  const product = toPublicProduct(saved ?? row, images, supabaseUrl())
 
   if (identity) {
     await recordProductPriceHistory({
@@ -269,12 +275,12 @@ export async function saveProduct(
       productId: identity.id,
       previous,
       next: {
-        daily_price: row.daily_price,
-        weekly_price: row.weekly_price,
-        monthly_price: row.monthly_price,
-        hourly_price: row.hourly_price,
-        sale_daily_price: row.sale_daily_price,
-        sale_ends_at: row.sale_ends_at,
+        daily_price: (saved ?? row).daily_price,
+        weekly_price: (saved ?? row).weekly_price,
+        monthly_price: (saved ?? row).monthly_price,
+        hourly_price: (saved ?? row).hourly_price,
+        sale_daily_price: (saved ?? row).sale_daily_price,
+        sale_ends_at: (saved ?? row).sale_ends_at,
         sale_hourly_price: row.sale_hourly_price,
         sale_hourly_ends_at: row.sale_hourly_ends_at,
       },

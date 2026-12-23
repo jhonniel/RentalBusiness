@@ -141,7 +141,7 @@ async function collect(item: AdminCommission) {
         to="/admin/customers"
       />
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Ranking · booking commission
@@ -171,7 +171,7 @@ async function collect(item: AdminCommission) {
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Ranking · linked customers
@@ -200,7 +200,7 @@ async function collect(item: AdminCommission) {
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h3 class="text-sm font-medium text-stone-900">
@@ -271,7 +271,7 @@ async function collect(item: AdminCommission) {
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <h3 class="text-sm font-medium text-stone-900">
             Unclaimed
@@ -349,7 +349,7 @@ async function collect(item: AdminCommission) {
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <h3 class="text-sm font-medium text-stone-900">
           Collected
         </h3>

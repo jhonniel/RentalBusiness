@@ -66,7 +66,7 @@ Add every required variable in **Project → Settings → Environment Variables*
 
 ## Supabase
 
-Apply all files in `supabase/migrations/` in order. Development seed: `supabase/seed.sql`.
+Apply all files in `supabase/migrations/` in order. Development seed: `supabase/seed.sql`. Archive of stale draft and pending bookings needs `20261223180000_rental_archive_stale.sql` pasted in the Supabase SQL editor. Scheduled daily sales need `20261223190000_product_daily_sales.sql`.
 
 Product photos, payment QR images, maintenance images, add-on reference images, and identity documents are uploaded through APIs into Supabase Storage (S3). The server compresses accepted images to JPEG with `sharp` before the object is written. Do not commit catalog photos to `public/`. Serve public files from the `product-images`, `payment-qr-images`, `maintenance-images`, and `addon-images` buckets.
 
@@ -138,7 +138,7 @@ Customers pay by sending the rental total to the active bank or QR methods publi
 `vercel.json` schedules two paths (Hobby limit):
 
 - `/api/cron/daily` at `0 16 * * *` (midnight `Asia/Manila`, UTC+8) — keep Supabase awake every 3 days, expire unconfirmed requests, reminders, overdue
-- `/api/cron/expire-pending` at `0 4 * * *` (noon `Asia/Manila`) — `pending` requests older than 24 hours become `cancelled`
+- `/api/cron/expire-pending` at `0 4 * * *` (noon `Asia/Manila`) — `draft` or `pending` requests older than 24 hours become archived and cancelled
 
 Recurring expenses are **not** in the Vercel daily job. A Cloudflare Worker runs them (see below).
 

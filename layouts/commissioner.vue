@@ -5,6 +5,7 @@ const { logout, profile } = useAuth()
 
 const links = [
   { label: 'Bookings', to: '/commissioner' },
+  { label: 'Commissions', to: '/commissioner/commissions' },
   { label: 'New booking', to: '/commissioner/bookings/new' },
 ]
 
@@ -21,7 +22,7 @@ function isActive(to: string) {
   <div class="flex min-h-dvh flex-col overflow-x-clip bg-slate-50">
     <SkipToContent />
     <header class="border-b border-stone-200 bg-white">
-      <div class="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-4 px-4 sm:px-6">
+      <div class="mx-auto flex h-16 w-full max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
         <AppLogo />
         <nav
           class="hidden items-center gap-1 sm:flex"
@@ -37,8 +38,8 @@ function isActive(to: string) {
             {{ link.label }}
           </NuxtLink>
         </nav>
-        <div class="flex items-center gap-2">
-          <span class="flex items-center gap-4 pr-1">
+        <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <span class="flex min-w-0 items-center gap-2 pr-1 sm:gap-3">
             <AccountAvatar
               :uuid="profile?.uuid"
               :email="profile?.email"

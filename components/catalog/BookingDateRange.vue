@@ -16,7 +16,10 @@ const props = defineProps<{
   flexible?: boolean
   allowPast?: boolean
   availability?: AvailabilityCalendar | null
+  loginAvailability?: boolean
 }>()
+
+const { isAuthenticated } = useAuth()
 
 const today = calendarDateInZone()
 const minDate = computed(() => props.allowPast ? '' : today)
@@ -32,7 +35,14 @@ const { calendar: fetchedCalendar, enabled: fetchEnabled } = useAvailabilityCale
 const calendar = computed(() => props.availability ?? fetchedCalendar.value)
 const canLoad = computed(() => Boolean(props.availability?.product.uuid) || fetchEnabled.value)
 const closed = computed(() => new Set((calendar.value?.unavailableDates ?? []).map(date => date.slice(0, 10))))
-const calendarKey = computed(() => [...closed.value].join(','))
+const saleDates = computed(() => new Set((calendar.value?.dailySaleDates ?? []).map(date => date.slice(0, 10))))
+const showLoginStatus = computed(() => Boolean(props.loginAvailability && isAuthenticated.value && canLoad.value && !props.flexible))
+const { dates: ownHoldDates } = useOwnAvailabilityHolds(() => ({
+  enabled: showLoginStatus.value,
+  productUuid: props.productUuid,
+  productSlug: props.productSlug,
+}))
+const calendarKey = computed(() => [...closed.value, ...ownHoldDates.value, ...saleDates.value, showLoginStatus.value ? 'login' : 'guest'].join(','))
 
 const open = ref(false)
 const choosingReturn = ref(false)
@@ -48,9 +58,13 @@ function isClosed(key: string) {
   return !props.flexible && closed.value.has(key)
 }
 
+function isPastDate(key: string) {
+  return Boolean(minDate.value && key < minDate.value)
+}
+
 function isDateDisabled(date: DateValue) {
   const key = dateKey(date)
-  if (minDate.value && key < minDate.value) {
+  if (isPastDate(key)) {
     return true
   }
   return isClosed(key)
@@ -132,6 +146,9 @@ const hint = computed(() => {
   if (choosingReturn.value) {
     return 'Now choose the return day. It has to be after the pickup day.'
   }
+  if (showLoginStatus.value) {
+    return ''
+  }
   return canLoad.value && !props.flexible
     ? 'Choose the pickup day, then the return day. Crossed-out days cannot be selected.'
     : 'Choose the pickup day, then the return day.'
@@ -187,18 +204,28 @@ const hint = computed(() => {
                 gridWeekDaysRow: 'mb-1 grid w-full grid-cols-7',
                 cell: 'relative w-full min-w-0 text-center',
                 headCell: 'w-full min-w-0',
-                cellTrigger: 'mx-auto aspect-square size-8 max-w-full',
+                cellTrigger: showLoginStatus ? 'mx-auto h-12 w-9 max-w-full' : 'mx-auto aspect-square size-8 max-w-full',
               }"
             >
               <template #day="{ day }">
-                <span class="relative flex size-full items-center justify-center">
-                  <span :class="isClosed(dateKey(day)) ? 'text-stone-400 line-through' : ''">
-                    {{ day.day }}
-                  </span>
-                </span>
+                <BookingCalendarDay
+                  :day="day.day"
+                  :closed="isClosed(dateKey(day))"
+                  :show-status="showLoginStatus && !isPastDate(dateKey(day))"
+                  :available="!isClosed(dateKey(day))"
+                  :own-hold="!isPastDate(dateKey(day)) && ownHoldDates.has(dateKey(day))"
+                  :on-sale="showLoginStatus && !isPastDate(dateKey(day)) && saleDates.has(dateKey(day))"
+                />
               </template>
             </UCalendar>
-            <p class="mt-2 px-1 pb-1 text-xs leading-5 text-balance text-stone-500">
+            <BookingCalendarLegend
+              v-if="showLoginStatus && !rangeError && !choosingReturn"
+              :on-sale="saleDates.size > 0"
+            />
+            <p
+              v-else-if="hint"
+              class="mt-2 px-1 pb-1 text-xs leading-5 text-balance text-stone-500"
+            >
               {{ hint }}
             </p>
           </div>

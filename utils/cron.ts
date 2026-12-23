@@ -49,6 +49,10 @@ export function isReturnReminderDue(status: RentalStatus, endsOn: string, remind
   return ['active', 'overdue'].includes(status) && endsOn === remindOn
 }
 
+export function isReturnTodayReminderDue(status: RentalStatus, endsOn: string, today: string): boolean {
+  return ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue'].includes(status) && endsOn === today
+}
+
 export function isOverdueRental(status: RentalStatus, endsOn: string, today: string): boolean {
   return status === 'active' && endsOn < today
 }
@@ -66,7 +70,7 @@ export function isUnconfirmedRequestExpired(
   submittedAt: string,
   now = new Date(),
 ): boolean {
-  if (status !== 'pending') {
+  if (status !== 'draft' && status !== 'pending') {
     return false
   }
 

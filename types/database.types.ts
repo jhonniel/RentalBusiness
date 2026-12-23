@@ -155,6 +155,7 @@ export interface Database {
           short_description: string
           daily_price: number
           sale_daily_price: number | null
+          sale_starts_at: string | null
           sale_ends_at: string | null
           sale_badge: string | null
           sale_keep_long_stay_less: boolean
@@ -201,6 +202,7 @@ export interface Database {
           name: string
           daily_price: number
           sale_daily_price?: number | null
+          sale_starts_at?: string | null
           sale_ends_at?: string | null
           sale_badge?: string | null
           sale_keep_long_stay_less?: boolean
@@ -244,6 +246,7 @@ export interface Database {
           short_description?: string
           daily_price?: number
           sale_daily_price?: number | null
+          sale_starts_at?: string | null
           sale_ends_at?: string | null
           sale_badge?: string | null
           sale_keep_long_stay_less?: boolean
@@ -286,6 +289,39 @@ export interface Database {
             columns: ['category_id']
             isOneToOne: false
             referencedRelation: 'product_categories'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      product_daily_sales: {
+        Row: {
+          id: number
+          uuid: string
+          product_id: number
+          sale_daily_price: number
+          starts_at: string
+          ends_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          uuid?: string
+          product_id: number
+          sale_daily_price: number
+          starts_at: string
+          ends_at: string
+        }
+        Update: {
+          sale_daily_price?: number
+          starts_at?: string
+          ends_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'product_daily_sales_product_id_fkey'
+            columns: ['product_id']
+            isOneToOne: false
+            referencedRelation: 'products'
             referencedColumns: ['id']
           },
         ]
@@ -571,6 +607,7 @@ export interface Database {
           total_amount: number
           notes: string | null
           admin_notes: string | null
+          archived_at: string | null
           created_at: string
           updated_at: string
           admin_sort_bucket: number
@@ -598,9 +635,11 @@ export interface Database {
           total_amount?: number
           notes?: string | null
           admin_notes?: string | null
+          archived_at?: string | null
         }
         Update: {
           status?: RentalStatus
+          archived_at?: string | null
           starts_on?: string
           ends_on?: string
           pickup_at?: string

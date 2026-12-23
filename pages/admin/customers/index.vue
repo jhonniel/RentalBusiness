@@ -206,7 +206,7 @@ async function promote(customer: AdminCustomer) {
         to="/admin/commissioners"
       />
 
-      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-2 2xl:col-span-3">
         <div>
           <h3 class="text-sm font-medium text-stone-900">
             System users
@@ -276,7 +276,7 @@ async function promote(customer: AdminCustomer) {
         </ul>
       </section>
 
-      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-2 2xl:col-span-3">
         <div>
           <h3 class="text-sm font-medium text-stone-900">
             Commissioners
@@ -363,7 +363,7 @@ async function promote(customer: AdminCustomer) {
         </ul>
       </section>
 
-      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 space-y-3 lg:col-span-4 2xl:col-span-6">
         <div>
           <h3 class="text-sm font-medium text-stone-900">
             Customer accounts

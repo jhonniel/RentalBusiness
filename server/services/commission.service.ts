@@ -1,15 +1,24 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import type { AdminCommission, AdminCommissionerSummary, AdminCommissionsResponse } from '../../types/commission'
-import { buildCommissionerRankings, canCollectCommission, isCommissionEarned, summarizeCommissions } from '../../utils/commission'
+import type {
+  AdminCommission,
+  AdminCommissionerSummary,
+  AdminCommissionsResponse,
+  CommissionerCommission,
+  CommissionerCommissionsResponse,
+  CommissionerWaitingCommission,
+} from '../../types/commission'
+import { buildCommissionerRankings, canCollectCommission, commissionPayoutFromStatuses, isCommissionEarned, isWaitingCommission, summarizeCommissions } from '../../utils/commission'
 import { promoQrPath } from '../../utils/promo-qr'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
 import { countLinkedCustomersByCommissioner } from '../repositories/customer-commissioner.repository'
 import { listPromoQrsLinkedToCommissioners } from '../repositories/promo-qr.repository'
 import { listCommissionerProfiles } from '../repositories/profile.repository'
-import { findCommissionExpense, listCommissionExpenses, updateExpenseByUuid } from '../repositories/expense.repository'
+import { findCommissionExpense, listCommissionExpenses, listCommissionExpensesForCommissioner, updateExpenseByUuid } from '../repositories/expense.repository'
+import { listCommissionerRentals } from '../repositories/rental.repository'
+import { toShopRental } from '../../utils/rental'
 
 type Client = SupabaseClient<Database>
 
@@ -133,6 +142,106 @@ export async function listAdminCommissions(client: Client): Promise<AdminCommiss
     collected: items.filter(item => item.status === 'collected'),
     rankings,
   }
+}
+
+function equipmentName(rentalItems: unknown) {
+  const items = Array.isArray(rentalItems) ? rentalItems : []
+  const names = items
+    .map(item => first((item as { products?: { name?: string } | { name?: string }[] | null }).products)?.name)
+    .filter((name): name is string => Boolean(name))
+  return names.join(', ') || 'Equipment'
+}
+
+function toCommissionerCommission(row: Awaited<ReturnType<typeof listCommissionExpensesForCommissioner>>[number]): CommissionerCommission | null {
+  const rental = first(row.rental)
+  if (!rental || !isCommissionEarned(rental.status)) {
+    return null
+  }
+
+  return {
+    uuid: row.uuid,
+    amount: Number(row.amount),
+    status: row.status === 'paid' ? 'collected' : 'unclaimed',
+    earnedOn: row.incurred_on,
+    collectedAt: row.status === 'paid' ? row.updated_at : null,
+    rental: {
+      uuid: rental.uuid,
+      code: rental.code,
+      status: rental.status,
+      pickupAt: rental.pickup_at,
+      returnAt: rental.return_at,
+      equipment: equipmentName(rental.rental_items),
+    },
+  }
+}
+
+export async function listOwnCommissionerCommissions(
+  client: Client,
+  commissionerId: number,
+): Promise<CommissionerCommissionsResponse> {
+  const [rows, rentals] = await Promise.all([
+    listCommissionExpensesForCommissioner(client, commissionerId),
+    listCommissionerRentals(client, commissionerId),
+  ])
+
+  const items = rows.flatMap((row) => {
+    const item = toCommissionerCommission(row)
+    return item ? [item] : []
+  })
+  const unclaimed = items.filter(item => item.status === 'unclaimed')
+  const collected = items.filter(item => item.status === 'collected')
+  const waiting = rentals.flatMap((row): CommissionerWaitingCommission[] => {
+    const rental = toShopRental(row)
+    const amount = Number(rental.commissionAmount ?? 0)
+    if (!isWaitingCommission(rental.status, amount)) {
+      return []
+    }
+    return [{
+      rentalUuid: rental.uuid,
+      rentalCode: rental.code,
+      status: rental.status,
+      amount,
+      pickupAt: rental.pickupAt ?? null,
+      returnAt: rental.returnAt ?? null,
+      equipment: rental.items.map(item => item.product.name).filter(Boolean).join(', ') || 'Equipment',
+    }]
+  })
+
+  const money = (list: Array<{ amount: number }>) => (
+    Math.round(list.reduce((sum, item) => sum + item.amount, 0) * 100) / 100
+  )
+
+  return {
+    unclaimedAmount: money(unclaimed),
+    collectedAmount: money(collected),
+    waitingAmount: money(waiting),
+    unclaimedCount: unclaimed.length,
+    collectedCount: collected.length,
+    waitingCount: waiting.length,
+    unclaimed,
+    collected,
+    waiting,
+  }
+}
+
+export async function commissionPayoutByRentalUuid(client: Client, commissionerId: number) {
+  const rows = await listCommissionExpensesForCommissioner(client, commissionerId)
+  const statuses = new Map<string, string[]>()
+  for (const row of rows) {
+    const rental = first(row.rental)
+    if (!rental) {
+      continue
+    }
+    const current = statuses.get(rental.uuid) ?? []
+    current.push(row.status)
+    statuses.set(rental.uuid, current)
+  }
+
+  const payouts = new Map<string, ReturnType<typeof commissionPayoutFromStatuses>>()
+  for (const [uuid, list] of statuses) {
+    payouts.set(uuid, commissionPayoutFromStatuses(list))
+  }
+  return payouts
 }
 
 export async function collectAdminCommission(event: H3Event, client: Client, uuid: string) {

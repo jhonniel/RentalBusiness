@@ -43,7 +43,7 @@ async function markRead(item: PublicNotification) {
       Notifications
     </h1>
     <p class="mt-2 text-stone-600">
-      Updates for your account, including approved rentals.
+      Booking confirmations, pickup and return reminders, and late-fee notices.
     </p>
 
     <CatalogNotice
@@ -75,7 +75,7 @@ async function markRead(item: PublicNotification) {
       v-else-if="!data?.items.length"
       class="mt-8"
       title="No notifications"
-      description="Approvals and reminders will appear here."
+      description="Booking confirmations, reminders, and late-fee notices will appear here."
     />
 
     <ul
@@ -86,9 +86,9 @@ async function markRead(item: PublicNotification) {
         v-for="item in data.items"
         :key="item.uuid"
       >
-        <button
+        <NuxtLink
+          :to="item.href || '/notifications'"
           class="flex w-full flex-col items-start gap-1 px-4 py-4 text-left hover:bg-stone-50"
-          type="button"
           @click="markRead(item)"
         >
           <div class="flex w-full items-center justify-between gap-3">
@@ -107,7 +107,7 @@ async function markRead(item: PublicNotification) {
           <p class="text-xs text-stone-400">
             {{ formatBusinessDateTime(item.createdAt) }}
           </p>
-        </button>
+        </NuxtLink>
       </li>
     </ul>
   </section>

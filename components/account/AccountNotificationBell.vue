@@ -88,10 +88,10 @@ async function markRead(item: PublicNotification) {
             v-for="item in recent"
             :key="item.uuid"
           >
-            <button
+            <NuxtLink
+              :to="item.href || '/notifications'"
               class="flex w-full flex-col items-start gap-1 px-4 py-3 text-left hover:bg-[#f7f8f7]"
-              type="button"
-              @click="markRead(item)"
+              @click="markRead(item); open = false"
             >
               <div class="flex w-full items-start justify-between gap-3">
                 <p
@@ -112,7 +112,7 @@ async function markRead(item: PublicNotification) {
               <p class="text-[11px] text-[#7a8781]">
                 {{ formatBusinessDateTime(item.createdAt) }}
               </p>
-            </button>
+            </NuxtLink>
           </li>
         </ul>
       </div>

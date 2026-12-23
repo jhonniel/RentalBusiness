@@ -51,6 +51,7 @@ interface RentalRow {
   tax_amount: number
   total_amount: number
   notes: string | null
+  archived_at?: string | null
   created_at: string
   rental_items: ItemRow[] | null
   rental_addon_items?: RentalAddonItemRow[] | null
@@ -191,7 +192,12 @@ export function toShopRental(row: RentalRow & {
       : null,
     commissionAmount: Number(row.commission_amount ?? 0),
     commissionPerDay: Number(row.commission_per_day ?? 0),
+    archivedAt: row.archived_at ?? null,
   }
+}
+
+export function adminRentalBadgeStatus(rental: Pick<PublicRental, 'status' | 'archivedAt'>) {
+  return rental.archivedAt ? 'archived' : rental.status
 }
 
 export interface RentalHistoryRow {

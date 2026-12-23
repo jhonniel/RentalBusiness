@@ -98,6 +98,10 @@ const past = computed(() => {
   return new Set(slots.filter(time => isPastBusinessDateTime(props.startsOn!, time)))
 })
 
+const visibleSlots = computed(() => (
+  props.flexible ? slots : slots.filter(slot => !past.value.has(slot))
+))
+
 function optionState(slot: string): 'open' | 'past' | 'booked' {
   if (past.value.has(slot)) {
     return 'past'
@@ -163,13 +167,20 @@ watch(selectedTime, (value) => {
       {{ label || 'Pickup time' }}
     </span>
     <select
-      :value="selectedTime"
+      :value="!flexible && !visibleSlots.length ? '' : selectedTime"
       class="h-12 w-full rounded-xl border border-[#12201a]/12 bg-white px-3.5 text-sm tracking-normal text-[#12201a] disabled:opacity-60"
-      :disabled="disabled"
+      :disabled="disabled || (!flexible && !visibleSlots.length)"
       @change="onPickupChange"
     >
       <option
-        v-for="slot in slots"
+        v-if="!flexible && !visibleSlots.length"
+        value=""
+        disabled
+      >
+        No pickup times left today
+      </option>
+      <option
+        v-for="slot in visibleSlots"
         :key="slot"
         :value="slot"
         :disabled="isOptionDisabled(slot)"
@@ -182,6 +193,12 @@ watch(selectedTime, (value) => {
       class="mt-2 text-xs text-stone-500"
     >
       Times marked past have already gone by. You can still choose one; the public booking page cannot.
+    </p>
+    <p
+      v-else-if="!flexible && startsOn && !visibleSlots.length"
+      class="mt-2 text-xs text-stone-500"
+    >
+      No pickup times left today. Choose a later date.
     </p>
   </label>
 </template>

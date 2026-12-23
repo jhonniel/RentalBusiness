@@ -53,3 +53,43 @@ export interface AdminCommissionsResponse {
   collected: AdminCommission[]
   rankings: AdminCommissionerRank[]
 }
+
+export type CommissionPayout = 'not_recorded' | 'unclaimed' | 'collected'
+
+export interface CommissionerCommission {
+  uuid: string
+  amount: number
+  status: Exclude<CommissionPayout, 'not_recorded'>
+  earnedOn: string
+  collectedAt: string | null
+  rental: {
+    uuid: string
+    code: string
+    status: string
+    pickupAt: string | null
+    returnAt: string | null
+    equipment: string
+  }
+}
+
+export interface CommissionerWaitingCommission {
+  rentalUuid: string
+  rentalCode: string
+  status: string
+  amount: number
+  pickupAt: string | null
+  returnAt: string | null
+  equipment: string
+}
+
+export interface CommissionerCommissionsResponse {
+  unclaimedAmount: number
+  collectedAmount: number
+  waitingAmount: number
+  unclaimedCount: number
+  collectedCount: number
+  waitingCount: number
+  unclaimed: CommissionerCommission[]
+  collected: CommissionerCommission[]
+  waiting: CommissionerWaitingCommission[]
+}

@@ -12,6 +12,8 @@ import { promoQrPath } from '../../utils/promo-qr'
 import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { commissionPayoutByRentalUuid } from './commission.service'
+import { commissionPayoutFromStatuses } from '../../utils/commission'
 import { insertExpense, listRecordedCommissionExpenses, updateExpenseByUuid, voidCommissionExpenses } from '../repositories/expense.repository'
 import { calendarDateInZone } from '../../utils/datetime'
 import { rentalPeriodDays } from '../../utils/rental-window'
@@ -390,9 +392,15 @@ export async function createCommissionerRental(
 }
 
 export async function listOwnCommissionerRentals(client: Client, profileId: number) {
-  const rows = await listCommissionerRentals(client, profileId)
+  const [rows, payouts] = await Promise.all([
+    listCommissionerRentals(client, profileId),
+    commissionPayoutByRentalUuid(client, profileId),
+  ])
   return {
-    items: rows.map(row => toShopRental(row)),
+    items: rows.map(row => ({
+      ...toShopRental(row),
+      commissionStatus: payouts.get(row.uuid) ?? 'not_recorded',
+    })),
     page: 1,
     pageSize: rows.length,
     total: rows.length,
@@ -424,8 +432,12 @@ export async function listOwnCommissionerPromoQrs(
 }
 
 export async function getOwnCommissionerRental(client: Client, profileId: number, identifier: string) {
-  const { row } = await loadOwnedRental(client, profileId, identifier)
-  return toShopRental(row)
+  const { row, identity } = await loadOwnedRental(client, profileId, identifier)
+  const expenses = await listRecordedCommissionExpenses(client, identity.id)
+  return {
+    ...toShopRental(row),
+    commissionStatus: commissionPayoutFromStatuses(expenses.map(expense => expense.status)),
+  }
 }
 
 export async function cancelCommissionerRental(

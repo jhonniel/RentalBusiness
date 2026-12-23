@@ -64,7 +64,7 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
     listAnalyticsRentalItems(client),
     listAnalyticsCommissions(client),
     countCustomerProfiles(client),
-    listOpenMoneyRentals(client).catch(() => []),
+    listOpenMoneyRentals(client),
     listPromoSaleRentals(client, monthStartsOn, today).catch(() => []),
     listAnalyticsAddons(client).catch(() => []),
     listAnalyticsAddonItems(client).catch(() => []),
@@ -115,8 +115,8 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
       depositAmount: Number(row.deposit_amount) || 0,
       payments: paymentRows(row.payment_transactions),
       extensions: extensionsFor(row.id),
+      archivedAt: 'archived_at' in row ? (row.archived_at as string | null) : null,
     })),
-    payments,
   )
 
   const promoBookings: PromoSaleBookingRow[] = promoRentals.map((row) => {

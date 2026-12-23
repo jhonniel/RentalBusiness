@@ -87,6 +87,8 @@ export interface PublicRental {
   feedback?: RentalFeedbackSummary | null
   /** Admin: count of active registered-device assignments on this booking. */
   assignedDeviceCount?: number
+  /** Admin: set when a stale draft or pending booking was archived as cancelled. */
+  archivedAt?: string | null
   createdAt: string
 }
 

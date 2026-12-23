@@ -6,6 +6,7 @@ import {
   isPickupReminderDue,
   isRecurringExpenseDue,
   isReturnReminderDue,
+  isReturnTodayReminderDue,
   isSupabaseKeepAliveDue,
   isUnconfirmedRequestExpired,
   reminderOn,
@@ -39,6 +40,9 @@ describe('cron due dates', () => {
     expect(isPickupReminderDue('pending', '2026-09-14', '2026-09-14')).toBe(false)
     expect(isReturnReminderDue('active', '2026-09-14', '2026-09-14')).toBe(true)
     expect(isReturnReminderDue('draft', '2026-09-14', '2026-09-14')).toBe(false)
+    expect(isReturnTodayReminderDue('active', '2026-09-14', '2026-09-14')).toBe(true)
+    expect(isReturnTodayReminderDue('approved', '2026-09-14', '2026-09-14')).toBe(true)
+    expect(isReturnTodayReminderDue('pending', '2026-09-14', '2026-09-14')).toBe(false)
     expect(isOverdueRental('active', '2026-09-12', '2026-09-13')).toBe(true)
     expect(isOverdueRental('active', '2026-09-13', '2026-09-13')).toBe(false)
     expect(isOverdueRental('returned', '2026-09-12', '2026-09-13')).toBe(false)
@@ -54,11 +58,14 @@ describe('cron due dates', () => {
     expect(isSupabaseKeepAliveDue('2026-09-26', '2026-09-22')).toBe(true)
   })
 
-  it('cancels a pending request after 24 hours without confirmation', () => {
+  it('archives a draft or pending request after 24 hours', () => {
     const now = new Date('2026-09-22T16:00:00.000Z')
     expect(isUnconfirmedRequestExpired('pending', '2026-09-21T15:59:59.000Z', now)).toBe(true)
+    expect(isUnconfirmedRequestExpired('draft', '2026-09-21T15:59:59.000Z', now)).toBe(true)
     expect(isUnconfirmedRequestExpired('pending', '2026-09-21T16:00:01.000Z', now)).toBe(false)
+    expect(isUnconfirmedRequestExpired('draft', '2026-09-21T16:00:01.000Z', now)).toBe(false)
     expect(isUnconfirmedRequestExpired('awaiting_payment', '2026-09-20T00:00:00.000Z', now)).toBe(false)
     expect(canTransitionRentalStatus('pending', 'cancelled')).toBe(true)
+    expect(canTransitionRentalStatus('draft', 'cancelled')).toBe(true)
   })
 })

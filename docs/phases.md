@@ -110,11 +110,11 @@ Wait for: `Proceed to Phase 17`
 
 ## Phase 17 — Rental identity proof (completed)
 
-Customers sign the waiver with name, email, and phone filled from their account. They then photograph a government ID and a selfie holding that ID in the browser. Administrators still upload those files. The request stays a draft until both are on file and the customer submits it. Files stay in `private-documents`. Admins review signed URLs on the rental and must confirm the booking before payment. A submitted request stays reserved for 24 hours; if the shop does not confirm it, the request is cancelled. Payment is blocked until that confirmation, the waiver, and identity documents are present.
+Customers sign the waiver with name, email, and phone filled from their account. They then photograph a government ID and a selfie holding that ID in the browser. Administrators still upload those files. The request stays a draft until both are on file and the customer submits it. Files stay in `private-documents`. Admins review signed URLs on the rental and must confirm the booking before payment. A draft or submitted request stays reserved for 24 hours; if it is still a draft, or the shop does not confirm it, the request is archived and cancelled. The customer no longer sees it. Admin keeps the record labeled Archived. Payment is blocked until that confirmation, the waiver, and identity documents are present.
 
 Admins generate voucher codes on `/admin/vouchers`. Customers enter a code on the rental or pay page before payment. The discount reduces the rental total, not the deposit hold. A ₱0 total after a voucher can be approved without a paid payment.
 
-Administrators change their own name and password on `/admin/account`. They can promote a customer to a system admin or a commissioner from `/admin/customers`. Role still lives on `profiles.role`; clients never send it. A commissioner signs in at `/commissioner` and can book one piece of equipment for a client. The admin sets that equipment’s commission per day. The booking is recorded to the commissioner, created as `pending` so the shop still confirms it, and those dates stay blocked until an admin or that commissioner cancels it, or an admin deletes it. Only administrators can delete bookings. The commission is recorded as unclaimed once the booking is approved; unpaid extensions are not counted until an admin marks them paid. Administrators open Commissioners (below Customers) to see unclaimed commissions per commissioner and mark each one collected once it is paid out.
+Administrators change their own name and password on `/admin/account`. They can promote a customer to a system admin or a commissioner from `/admin/customers`. Role still lives on `profiles.role`; clients never send it. A commissioner signs in at `/commissioner` and can book one piece of equipment for a client. The admin sets that equipment’s commission per day. The booking is recorded to the commissioner, created as `pending` so the shop still confirms it, and those dates stay blocked until an admin or that commissioner cancels it, or an admin deletes it. Only administrators can delete bookings. The commission is recorded as unclaimed once the booking is approved; unpaid extensions are not counted until an admin marks them paid. Administrators open Commissioners (below Customers) to see unclaimed commissions per commissioner and mark each one collected once it is paid out. A commissioner can also open Commissions on `/commissioner` to see their own unclaimed, collected, and waiting amounts.
 
 Administrators can create a client booking on `/admin/rentals/new` with only the equipment and dates. Name, email, phone, and ID photos are optional. Creating the booking returns a waiver link to send. That draft belongs to the customer, or to a placeholder customer when no email was entered. They can also finish a customer draft on `/admin/rentals/[id]/continue` and send that same kind of link. After the waiver is signed, Save rental details books that draft as `pending` and holds the pickup and return dates. An administrator can still change a confirmed booking from that form. The status stays confirmed, and the new dates stay held. They can assign the booking to a commissioner so that commissioner earns the equipment’s commission, saved as a pending expense. That assignment stays available after the booking is confirmed, returned, or completed. The rental page also has Extend booking: the admin picks a later return date, sees the server-priced added amount, and saves it. Each extension is kept in an extension log with the old and new return, old and new rent, the added amount, a note, and who extended it. The customer opens `/waivers/sign/{uuid}?token=` without signing in. While the rental is still an unsigned draft, they can change the pickup date, return date, and pickup time. Before they can sign, they fill any missing first name, last name, email, and phone, and photograph a government ID and selfie when the shop did not upload them. Administrators upload those files from the rental; they do not use the camera. After it is signed, the agreement stays visible and the sign form is locked until an administrator changes the waiver status back to unsigned. The raw token is stored as a sha256 hash only.
 
@@ -294,7 +294,7 @@ Needs `supabase/migrations/20261213120000_promo_qr_seasonal_styles.sql` (widens 
 Admin → Dashboard adds three blocks from `GET /api/admin/analytics`:
 
 - **Today** — pickups today, returns today, and `awaiting_payment` count (Asia/Manila).
-- **Open money** — unpaid rent balances (with extension amounts) and deposits still held on paid payments.
+- **Open money** — unpaid rent on pending and awaiting-payment bookings, unpaid extension amounts, paid-booking balances, leaving out draft, cancelled, rejected, and archived bookings, and deposits still held on paid open bookings until the rental is finished.
 - **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right. Each listed item includes live `availableQuantity` (capacity minus those holds) beside the booked total.
 
 Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
@@ -356,6 +356,34 @@ Needs `supabase/migrations/20261216120000_site_visits.sql` and `supabase/migrati
 ## Phase 53 — Social Media QR can open one Promotion QR (completed)
 
 Admin → Social Media → QR code can assign one active Promotion QR. Scanning the printed Social Media QR (`/links/[code]`) then opens that promotion page instead of Social Media. Clearing the assignment restores the Social Media page. The printed QR link stays `/links/[code]`. If the assigned promotion is later switched off, Social Media opens again. Stored on `settings.social_page` as `promoQrUuid`. Rotating the unique link or saving the default button color keeps the assignment. No new SQL.
+
+## Phase 54 — Signed-in Check availability day status (completed)
+
+On Check availability, a signed-in customer picking pickup and return dates sees a circle on each open day from today onward: green when that kit is available, grey when it is not. Past days stay blank. Days that overlap the customer's own draft or pending booking also show an orange badge. Guests still see crossed-out closed days. The circles never show unit counts. `GET /api/availability/holds` returns only the signed-in customer's draft and pending dates for that kit. No new SQL.
+
+## Phase 55 — Check availability SALE days (completed)
+
+On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
+
+## Phase 56 — Hide past pickup times (completed)
+
+Customer pickup-time lists show only times that have not passed yet in Asia/Manila. A time that is already past is left out of the dropdown. If today has no remaining shop times, the list says no pickup times are left and asks for a later date. Admin continue still lists a past shop time so the booking can be corrected. No new SQL.
+
+## Phase 60 — Scheduled daily sales (completed)
+
+An admin can schedule more than one daily sale on equipment from the product editor. Each sale has its own sale price, Asia/Manila start, and Asia/Manila end. Sales on the same kit cannot overlap. While a sale window is open, the catalog crosses out the real daily price and daily quotes, bookings, and extension days charge that sale price. Before the start, between sales, and after the end, the real daily price applies. Hourly sale stays separate and still uses its own end time. Check availability shows SALE on days covered by any scheduled daily sale. Needs `supabase/migrations/20261223190000_product_daily_sales.sql`. Until that SQL is pasted, one daily sale can still be saved with an end time, and saving more than one sale or a future start is refused with a message naming that file.
+
+## Phase 59 — Archive stale draft and pending bookings (completed)
+
+A `draft` or `pending` booking that stays in that status for 24 hours is archived and treated as cancelled. The customer list and booking page no longer show it, so the customer cannot cancel or delete it. Admin keeps the record, labeled **Archived**. The same expiry also runs when the customer list or booking is loaded, and from `/api/cron/expire-pending`. Needs `supabase/migrations/20261223180000_rental_archive_stale.sql`. Until that SQL is pasted, expiry still cancels the booking, and the customer can still see the cancelled row.
+
+## Phase 58 — Booking notifications and late-fee reminders (completed)
+
+Signed-in customers see the notification bell on the storefront and account pages, and Notifications in the account menu. A new booking writes an in-app **Booking received** notice and still emails the customer. Shop confirmation and approval stay in-app and by email. Pickup and return reminders write an in-app notice and email the customer. The return reminder says a late fee applies if the equipment stays out past the return time. The daily job also reminds on the return day, as a separate notice and email from the day-before return reminder. When a rental becomes overdue, the customer gets a late-return notice and email. The same reminder is not sent twice. No new SQL.
+
+## Phase 57 — Commissioner commissions (completed)
+
+A signed-in commissioner can open **Commissions** on `/commissioner` and see only their own unclaimed, collected, and waiting amounts. Unclaimed is earned after the shop approves the booking and is not paid out yet. Collected is marked paid by the shop. Waiting is the expected amount on bookings that are not approved yet. Booking lists and the booking page show the same payout status. Commissioners cannot mark a commission collected. `GET /api/commissioner/commissions` returns rental `uuid`/`code` and expense `uuid` only. No new SQL.
 
 ## Phase report template
 

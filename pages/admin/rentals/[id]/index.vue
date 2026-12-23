@@ -5,7 +5,7 @@ import type { PublicRegisteredDevice, PublicRentalDeviceRecord } from '~/types/r
 import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
-import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
+import { adminRentalBadgeStatus, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
 import { canSendFeedback } from '~/utils/feedback'
 import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
 import { renderWaiverBody } from '~/utils/waiver'
@@ -827,7 +827,7 @@ async function removeRental() {
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-medium uppercase tracking-wider text-stone-500">Rental request</span>
               <span class="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-xs font-medium text-stone-700">{{ rental.code }}</span>
-              <StatusBadge :status="rental.status" />
+              <StatusBadge :status="adminRentalBadgeStatus(rental)" />
             </div>
             <h2 class="mt-2 text-2xl font-semibold tracking-tight break-words text-stone-900">
               {{ equipmentLabel || 'Rental request' }}

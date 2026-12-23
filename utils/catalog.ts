@@ -12,6 +12,7 @@ import {
   effectiveProductDailyPrice,
   effectiveProductHourlyPrice,
   normalizeSaleBadge,
+  pickActiveDailySale,
   productHourlySaleActive,
   productSaleActive,
 } from './product-sale'
@@ -36,7 +37,14 @@ export interface ProductRow {
   short_description: string
   daily_price: number
   sale_daily_price?: number | string | null
+  sale_starts_at?: string | null
   sale_ends_at?: string | null
+  daily_sales?: Array<{
+    uuid: string
+    sale_daily_price: number | string
+    starts_at: string
+    ends_at: string
+  }> | null
   sale_badge?: string | null
   sale_keep_long_stay_less?: boolean | null
   sale_keep_hourly_discount?: boolean | null
@@ -198,9 +206,17 @@ export function withLiveAvailableQuantity<T extends {
 
 export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl: string): PublicProduct {
   const dailyPrice = Number(row.daily_price)
-  const saleDailyPrice = saleDailyPriceOf(row)
-  const saleEndsAt = row.sale_ends_at ?? null
-  const saleActive = productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt)
+  const dailySales = (row.daily_sales ?? []).map(sale => ({
+    uuid: sale.uuid,
+    saleDailyPrice: Number(sale.sale_daily_price),
+    startsAt: sale.starts_at,
+    endsAt: sale.ends_at,
+  }))
+  const activeSale = pickActiveDailySale(dailySales, dailyPrice)
+  const saleDailyPrice = activeSale ? activeSale.saleDailyPrice : saleDailyPriceOf(row)
+  const saleStartsAt = activeSale ? activeSale.startsAt : (row.sale_starts_at ?? null)
+  const saleEndsAt = activeSale ? activeSale.endsAt : (row.sale_ends_at ?? null)
+  const saleActive = productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt, Date.now(), saleStartsAt)
   const hourlyPrice = row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price)
   const saleHourlyPrice = row.sale_hourly_price === null || row.sale_hourly_price === undefined
     ? null
@@ -217,10 +233,12 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     category: toPublicCategory(asCategory(row.product_categories)),
     dailyPrice,
     saleDailyPrice,
+    saleStartsAt,
     saleEndsAt,
     saleActive,
+    dailySales,
     saleBadge: normalizeSaleBadge(row.sale_badge),
-    effectiveDailyPrice: effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt),
+    effectiveDailyPrice: effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt, Date.now(), saleStartsAt),
     saleKeepLongStayLess: row.sale_keep_long_stay_less !== false,
     saleKeepHourlyDiscount: row.sale_keep_hourly_discount !== false,
     saleHourlyPrice,
@@ -233,7 +251,7 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
       Math.max(1, Number(row.long_stay_min_days ?? 3) || 3),
     ),
     effectiveWeeklyPrice: weeklyPriceFromDaily(
-      effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt),
+      effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt, Date.now(), saleStartsAt),
       saleActive && row.sale_keep_long_stay_less === false ? 0 : Number(row.long_stay_less ?? 0),
       Math.max(1, Number(row.long_stay_min_days ?? 3) || 3),
     ),

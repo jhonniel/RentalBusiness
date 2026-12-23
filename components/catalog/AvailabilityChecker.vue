@@ -238,6 +238,7 @@ async function goRent() {
             :product-slug="productSlug"
             :quantity="1"
             :disabled="pending"
+            login-availability
           />
           <BookingPickupTime
             v-model="pickupTime"
@@ -283,6 +284,7 @@ async function goRent() {
             :product-slug="productSlug"
             :quantity="1"
             :disabled="pending"
+            login-availability
           >
             <template #between>
               <BookingPickupTime
@@ -317,7 +319,9 @@ async function goRent() {
       v-else
       class="mt-3 text-sm leading-6 text-[#5b6b64]"
     >
-      Choose an open pickup date. Crossed-out days are fully booked.
+      {{ isAuthenticated
+        ? 'Choose an open pickup date.'
+        : 'Choose an open pickup date. Crossed-out days are fully booked.' }}
     </p>
 
     <AuthAlert

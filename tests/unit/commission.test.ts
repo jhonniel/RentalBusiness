@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionStillToRecord, isCommissionEarned, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
+import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionerPayoutLabel, commissionPayoutFromStatuses, commissionStillToRecord, isCommissionEarned, isWaitingCommission, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
 
 describe('commission', () => {
   it('uses the equipment daily rate for each rented day and unit', () => {
@@ -84,5 +84,21 @@ describe('commission', () => {
 
     expect(sortCommissionerRanksByLinkedCustomers(ranks).map(person => person.firstName))
       .toEqual(['Ben', 'Cam', 'Ana'])
+  })
+
+  it('treats a pending commission expense as unclaimed even after part was collected', () => {
+    expect(commissionPayoutFromStatuses(['paid', 'pending'])).toBe('unclaimed')
+    expect(commissionPayoutFromStatuses(['paid'])).toBe('collected')
+    expect(commissionPayoutFromStatuses([])).toBe('not_recorded')
+  })
+
+  it('counts a booking as waiting until it is approved', () => {
+    expect(isWaitingCommission('pending', 200)).toBe(true)
+    expect(isWaitingCommission('paid', 200)).toBe(true)
+    expect(isWaitingCommission('approved', 200)).toBe(false)
+    expect(isWaitingCommission('cancelled', 200)).toBe(false)
+    expect(commissionerPayoutLabel('not_recorded', 'draft')).toBe('After approval')
+    expect(commissionerPayoutLabel('unclaimed', 'completed')).toBe('Unclaimed')
+    expect(commissionerPayoutLabel('collected', 'completed')).toBe('Collected')
   })
 })

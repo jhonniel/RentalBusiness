@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   blockedDatesFromRanges,
   bookedQuantityFromRentals,
+  datesCoveredByWindows,
   datesWithBookings,
   evaluateAvailability,
   firstOpenPickupTime,
@@ -16,7 +17,7 @@ import {
 } from '../../utils/availability'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
-import { availabilityQuerySchema, blockedDateInputSchema } from '../../utils/product-validation'
+import { availabilityHoldsQuerySchema, availabilityQuerySchema, blockedDateInputSchema } from '../../utils/product-validation'
 
 const camera = '22222222-2222-4222-8222-222222222222'
 const drone = '55555555-5555-4555-8555-555555555555'
@@ -319,6 +320,19 @@ describe('overlap-aware booking totals', () => {
       from: '2026-10-05',
       to: '2026-10-07',
     })).toEqual(['2026-10-05', '2026-10-06'])
+
+    expect(datesCoveredByWindows({
+      bookings: [{
+        startsOn: '2026-10-05',
+        endsOn: '2026-10-06',
+        pickupAt: '2026-10-05T05:00:00.000Z',
+        returnAt: '2026-10-06T05:00:00.000Z',
+      }],
+      from: '2026-10-05',
+      to: '2026-10-07',
+    })).toEqual(['2026-10-05', '2026-10-06'])
+    expect(availabilityHoldsQuerySchema.parse({ productSlug: 'starlink-mini' }).productSlug).toBe('starlink-mini')
+    expect(availabilityHoldsQuerySchema.safeParse({}).success).toBe(false)
   })
 
   it('disables pickup times that overlap a live rental window', () => {

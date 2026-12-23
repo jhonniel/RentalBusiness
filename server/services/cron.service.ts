@@ -11,22 +11,24 @@ import {
   isPickupReminderDue,
   isRecurringExpenseDue,
   isReturnReminderDue,
+  isReturnTodayReminderDue,
   isSupabaseKeepAliveDue,
   isUnconfirmedRequestExpired,
   reminderOn,
 } from '../../utils/cron'
 import { canPostRecurringExpense } from '../../utils/expense'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { findRecurringExpenseIdentity, listDueRecurringIdentities, listStartedRecurringIdentities } from '../repositories/expense.repository'
+import { findRecurringExpenseIdentity, listDueRecurringIdentities, listStartedRecurringIdentities, voidCommissionExpenses } from '../repositories/expense.repository'
 import { findSettingByKey, upsertSetting } from '../repositories/setting.repository'
 import { insertNotification } from '../repositories/notification.repository'
 import {
+  archiveRentalRequest,
   findRentalIdentity,
   insertRentalStatusHistory,
   listPendingRentalIdentities,
   listRentalsByDate,
-  updateRentalStatus,
 } from '../repositories/rental.repository'
+import { cancelOpenPaymentsByRentalId } from '../repositories/payment.repository'
 import { postAdminOccurrence, recordSkippedRecurringStart } from './expense.service'
 import { sendRentalReminder } from './receipt.service'
 
@@ -99,10 +101,15 @@ export async function runReminderJob(event: H3Event, today = jobDate()) {
     column: 'ends_on',
     on: remindDate,
   })
+  const dueToday = await listRentalsByDate(client, {
+    statuses: ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue'],
+    column: 'ends_on',
+    on: today,
+  })
 
   const summary = { considered: 0, sent: 0, skipped: 0, failed: 0 }
 
-  async function remind(rental: { uuid: string }, type: 'pickup' | 'return') {
+  async function remind(rental: { uuid: string }, type: 'pickup' | 'return' | 'returnToday' | 'late') {
     summary.considered += 1
     try {
       const result = await sendRentalReminder(event, { rentalUuid: rental.uuid, type })
@@ -132,6 +139,12 @@ export async function runReminderJob(event: H3Event, today = jobDate()) {
   for (const rental of returns) {
     if (isReturnReminderDue(rental.status, rental.ends_on, remindDate)) {
       await remind(rental, 'return')
+    }
+  }
+
+  for (const rental of dueToday) {
+    if (isReturnTodayReminderDue(rental.status, rental.ends_on, today)) {
+      await remind(rental, 'returnToday')
     }
   }
 
@@ -169,13 +182,7 @@ export async function runOverdueJob(event: H3Event, today = jobDate()) {
         toStatus: 'overdue',
         note: 'Marked overdue by scheduled job.',
       })
-      await insertNotification(client, {
-        recipient_id: identity.customer_id,
-        type: 'rental.overdue',
-        title: 'Rental overdue',
-        body: `Your rental ${rental.code} is now overdue. Please return the equipment.`,
-        metadata: { rentalUuid: rental.uuid, rentalCode: rental.code },
-      })
+      await sendRentalReminder(event, { rentalUuid: rental.uuid, type: 'late' })
       await recordAudit(event, client, {
         action: 'rental.overdue',
         entity: 'rental_requests',
@@ -204,11 +211,6 @@ export async function expireUnconfirmedRentals(event: H3Event, now = new Date())
   const summary = { considered: rows.length, cancelled: 0, skipped: 0, failed: 0 }
 
   for (const rental of rows) {
-    if (rental.commissioner_id != null) {
-      summary.skipped += 1
-      continue
-    }
-
     if (!isUnconfirmedRequestExpired(rental.status, rental.updated_at, now)
       || !canTransitionRentalStatus(rental.status, 'cancelled')) {
       summary.skipped += 1
@@ -216,26 +218,32 @@ export async function expireUnconfirmedRentals(event: H3Event, now = new Date())
     }
 
     try {
-      await updateRentalStatus(client, rental.uuid, 'cancelled')
+      await cancelOpenPaymentsByRentalId(client, rental.id)
+      await voidCommissionExpenses(client, rental.id)
+      await archiveRentalRequest(client, rental.uuid)
       await insertRentalStatusHistory(client, {
         rentalId: rental.id,
         fromStatus: rental.status,
         toStatus: 'cancelled',
-        note: 'Cancelled after 24 hours without shop confirmation.',
+        note: rental.status === 'draft'
+          ? 'Archived after 24 hours as a draft. Treated as cancelled.'
+          : 'Archived after 24 hours without shop confirmation. Treated as cancelled.',
       })
       await insertNotification(client, {
         recipient_id: rental.customer_id,
         type: 'rental.expired',
-        title: 'Booking request expired',
-        body: `Your rental ${rental.code} was cancelled because the shop did not confirm it within 24 hours.`,
-        metadata: { rentalUuid: rental.uuid, rentalCode: rental.code },
+        title: 'Booking archived',
+        body: rental.status === 'draft'
+          ? `Your draft rental ${rental.code} was archived and cancelled after 24 hours.`
+          : `Your rental ${rental.code} was archived and cancelled because the shop did not confirm it within 24 hours.`,
+        metadata: { rentalUuid: rental.uuid },
       })
       await recordAudit(event, client, {
         action: 'rental.expire',
         entity: 'rental_requests',
         entityId: rental.uuid,
         previous: { status: rental.status },
-        next: { status: 'cancelled' },
+        next: { status: 'cancelled', archived: true },
       })
       summary.cancelled += 1
     }

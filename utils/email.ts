@@ -3,6 +3,8 @@ export const EMAIL_TEMPLATES = {
   RECEIPT_COPY: 'receipt.copy',
   RENTAL_REMINDER_PICKUP: 'rental.reminder.pickup',
   RENTAL_REMINDER_RETURN: 'rental.reminder.return',
+  RENTAL_REMINDER_RETURN_TODAY: 'rental.reminder.return.today',
+  RENTAL_REMINDER_LATE: 'rental.reminder.late',
   AUTH_SIGNUP_CONFIRM: 'auth.signup.confirm',
   RENTAL_SUBMITTED: 'rental.submitted',
   RENTAL_RECEIVED: 'rental.received',

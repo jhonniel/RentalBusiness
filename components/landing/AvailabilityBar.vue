@@ -78,6 +78,7 @@ function onSubmit() {
           v-model:starts-on="startsOn"
           v-model:ends-on="endsOn"
           :product-slug="productSlug || undefined"
+          login-availability
         >
           <template #between>
             <BookingPickupTime

@@ -12,6 +12,7 @@ import { getSupabaseAdminClient } from '../utils/supabase'
 import { findProfileById } from '../repositories/profile.repository'
 import { findRentalIdentity } from '../repositories/rental.repository'
 import { sendTemplatedEmail } from './email.service'
+import { notifyCustomer } from './notification.service'
 
 type Client = SupabaseClient<Database>
 
@@ -100,6 +101,18 @@ export async function notifyShopNewBooking(rental: BookingEmailRental) {
 /** Emails the customer when a booking is first received (skips walk-in placeholders). */
 export async function notifyCustomerBookingReceived(rental: BookingEmailRental) {
   const admin = getSupabaseAdminClient()
+  const identity = await findRentalIdentity(admin, rental.uuid)
+  if (identity) {
+    await notifyCustomer(admin, {
+      recipientId: identity.customer_id,
+      type: 'rental.received',
+      title: 'Booking received',
+      body: `We received rental ${rental.code}. The shop will confirm it before payment.`,
+      rentalUuid: rental.uuid,
+      rentalCode: rental.code,
+    }).catch(() => undefined)
+  }
+
   const { email, customerName } = await resolveCustomerContact(admin, rental)
   if (!email || isPlaceholderBookingEmail(email)) {
     return

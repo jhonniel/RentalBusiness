@@ -9,5 +9,5 @@ export default defineApiHandler(async (event) => {
   const { profile, client } = await requireUserClient(event)
   assertRateLimit(`rental-list:${profile.uuid}`, 60, 60_000)
   const query = parseWithSchema(rentalListQuerySchema, getQuery(event))
-  return listOwnRentals(client, query)
+  return listOwnRentals(client, query, event)
 })

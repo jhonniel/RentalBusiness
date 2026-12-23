@@ -7,5 +7,5 @@ import { requireUserClient } from '../../utils/user'
 export default defineApiHandler(async (event) => {
   const { client } = await requireUserClient(event)
   const identifier = parseWithSchema(rentalIdentifierSchema, getRouterParam(event, 'id') || '')
-  return getOwnRental(client, identifier)
+  return getOwnRental(client, identifier, event)
 })

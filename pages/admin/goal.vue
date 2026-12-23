@@ -366,7 +366,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         hint="Cover predicted costs before profit"
       />
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 class="text-sm font-medium text-stone-900">
@@ -428,7 +428,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </form>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 class="text-sm font-medium text-stone-900">
@@ -483,7 +483,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Pace vs actual
@@ -517,7 +517,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-2">
           <div>
             <h3 class="text-sm font-medium text-stone-900">
@@ -595,7 +595,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Push these kits
@@ -648,7 +648,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
           <div>
             <h3 class="text-sm font-medium text-stone-900">
@@ -686,7 +686,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-2">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-2">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Goal ring
@@ -706,7 +706,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         />
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-2">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-2">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Predicted costs
@@ -730,7 +730,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-2">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-2">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Bookings mix
@@ -754,7 +754,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Monthly area · sales · costs · profit
@@ -781,7 +781,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Sales · costs · profit bars
@@ -803,7 +803,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Target ladder
@@ -821,7 +821,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         />
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 xl:col-span-3">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-2 2xl:col-span-3">
         <div class="mb-4">
           <h3 class="text-sm font-medium text-stone-900">
             Bookings over time
@@ -845,7 +845,7 @@ const hasBookingLine = computed(() => bookingLine.value.some(point => point.valu
         </p>
       </section>
 
-      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 xl:col-span-6">
+      <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
         <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h3 class="text-sm font-medium text-stone-900">

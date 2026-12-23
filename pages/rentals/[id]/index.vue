@@ -47,6 +47,7 @@ const canUploadIdentity = computed(() =>
 const canSubmit = computed(() => rental.value ? canSubmitRentalRequest(rental.value) : false)
 const canPay = computed(() => rental.value ? canCustomerPayRental(rental.value) : false)
 const waitingForConfirm = computed(() => rental.value?.status === 'pending')
+const waitingAsDraft = computed(() => rental.value?.status === 'draft')
 const canApplyVoucher = computed(() =>
   ['draft', 'pending', 'awaiting_payment'].includes(rental.value?.status ?? ''),
 )
@@ -287,7 +288,7 @@ async function cancelRental() {
       </section>
 
       <div
-        v-if="waitingForConfirm"
+        v-if="waitingForConfirm || waitingAsDraft"
         class="flex items-start gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900"
       >
         <UIcon
@@ -295,8 +296,8 @@ async function cancelRental() {
           class="mt-0.5 size-5 shrink-0 text-sky-600"
         />
         <p>
-          <span class="font-semibold">Waiting for the shop.</span>
-          Your dates are reserved for 24 hours. If the shop does not confirm this booking in that time, the request is cancelled.
+          <span class="font-semibold">{{ waitingForConfirm ? 'Waiting for the shop.' : 'Finish this draft.' }}</span>
+          Your dates are reserved for 24 hours. If this booking stays {{ waitingForConfirm ? 'unconfirmed' : 'a draft' }} that long, it is archived and cancelled, and it no longer appears on your account.
         </p>
       </div>
 

@@ -51,7 +51,7 @@ watch(() => `${props.value}/${props.max}`, () => replay())
   >
     <div
       class="relative"
-      :class="compact ? 'size-28 sm:size-32' : 'size-40 sm:size-44'"
+      :class="compact ? 'size-28 sm:size-32 @max-[20rem]:size-28 @max-[16rem]:size-24 @max-[13rem]:size-20 @max-[11rem]:size-14' : 'size-40 sm:size-44'"
     >
       <svg
         viewBox="0 0 100 100"
@@ -83,7 +83,7 @@ watch(() => `${props.value}/${props.max}`, () => replay())
       <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
         <span
           class="font-semibold tabular-nums text-stone-900"
-          :class="compact ? 'text-2xl' : 'text-3xl'"
+          :class="compact ? 'text-2xl @max-[16rem]:text-xl @max-[12rem]:text-base' : 'text-3xl'"
         >
           <AdminCount :value="`${percent}%`" />
         </span>

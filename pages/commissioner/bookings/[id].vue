@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
-import { canReleaseCommissionerBooking } from '~/utils/commission'
+import { canReleaseCommissionerBooking, commissionerPayoutLabel } from '~/utils/commission'
 import { formatBusinessDateTime } from '~/utils/datetime'
 
 definePageMeta({
@@ -96,7 +96,12 @@ async function cancelBooking() {
         </div>
         <div class="flex justify-between gap-4">
           <dt class="text-stone-500">Commission</dt>
-          <dd>{{ formatMoney(rental.commissionAmount || 0) }}</dd>
+          <dd class="text-right">
+            {{ formatMoney(rental.commissionAmount || 0) }}
+            <span class="mt-0.5 block text-xs text-stone-500">
+              {{ commissionerPayoutLabel(rental.commissionStatus, rental.status) }}
+            </span>
+          </dd>
         </div>
       </dl>
 

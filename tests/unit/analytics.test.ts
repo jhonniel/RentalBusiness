@@ -212,20 +212,6 @@ describe('dashboard open money', () => {
           }],
         },
       ],
-      [
-        {
-          amount: 1500,
-          status: 'paid',
-          paid_at: '2026-12-01T02:00:00.000Z',
-          metadata: { includesDeposit: true, depositAmount: 500 },
-        },
-        {
-          amount: 800,
-          status: 'paid',
-          paid_at: '2026-12-02T02:00:00.000Z',
-          metadata: { includesDeposit: true, depositAmount: 300, depositReturnedAt: '2026-12-03T02:00:00.000Z' },
-        },
-      ],
     )
 
     expect(result).toMatchObject({
@@ -244,8 +230,131 @@ describe('dashboard open money', () => {
         depositAmount: 500,
         payments: [],
       }],
-      [],
     )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 599,
+      unpaidRentBookings: 1,
+      depositsHeld: 0,
+      depositsHeldCount: 0,
+    })
+  })
+
+  it('counts rent due on pending bookings and unpaid extensions', () => {
+    const result = dashboardOpenMoney(
+      [
+        {
+          status: 'pending',
+          totalAmount: 1198,
+          depositAmount: 500,
+          payments: [],
+        },
+        {
+          status: 'approved',
+          totalAmount: 7188,
+          depositAmount: 500,
+          payments: [{
+            amount: 4193,
+            status: 'paid',
+            paid_at: '2026-12-16T02:00:00.000Z',
+            created_at: '2026-12-16T02:00:00.000Z',
+            metadata: { includesDeposit: false },
+          }],
+          extensions: [{
+            uuid: '33333333-3333-4333-8333-333333333333',
+            added_amount: 2995,
+            created_at: '2026-12-20T02:00:00.000Z',
+            cancelled_at: null,
+          }],
+        },
+      ],
+    )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 4193,
+      unpaidRentBookings: 2,
+      depositsHeld: 500,
+      depositsHeldCount: 1,
+    })
+  })
+
+  it('counts the booking deposit on paid open rentals even when Payment Receive recorded rent only', () => {
+    const result = dashboardOpenMoney(
+      [
+        {
+          status: 'approved',
+          totalAmount: 2965.05,
+          depositAmount: 500,
+          payments: [{
+            amount: 569.05,
+            status: 'paid',
+            paid_at: '2026-12-20T02:00:00.000Z',
+            created_at: '2026-12-20T02:00:00.000Z',
+            metadata: { includesDeposit: false, depositAmount: 0 },
+          }],
+        },
+        {
+          status: 'completed',
+          totalAmount: 1500,
+          depositAmount: 500,
+          payments: [{
+            amount: 1500,
+            status: 'paid',
+            paid_at: '2026-12-10T02:00:00.000Z',
+            created_at: '2026-12-10T02:00:00.000Z',
+            metadata: { includesDeposit: false, depositAmount: 0 },
+          }],
+        },
+        {
+          status: 'returned',
+          totalAmount: 1800,
+          depositAmount: 500,
+          payments: [{
+            amount: 2300,
+            status: 'paid',
+            paid_at: '2026-12-11T02:00:00.000Z',
+            created_at: '2026-12-11T02:00:00.000Z',
+            metadata: { includesDeposit: true, depositAmount: 500 },
+          }],
+        },
+      ],
+    )
+
+    expect(result).toMatchObject({
+      depositsHeld: 1000,
+      depositsHeldCount: 2,
+    })
+  })
+
+  it('leaves draft, cancelled, and archived bookings out of unpaid rent', () => {
+    const result = dashboardOpenMoney([
+      {
+        status: 'draft',
+        totalAmount: 1198,
+        depositAmount: 500,
+        payments: [],
+      },
+      {
+        status: 'cancelled',
+        totalAmount: 749,
+        depositAmount: 500,
+        payments: [],
+        archivedAt: '2026-12-21T02:00:00.000Z',
+      },
+      {
+        status: 'pending',
+        totalAmount: 1198,
+        depositAmount: 500,
+        payments: [],
+        archivedAt: '2026-12-22T02:00:00.000Z',
+      },
+      {
+        status: 'pending',
+        totalAmount: 599,
+        depositAmount: 500,
+        payments: [],
+      },
+    ])
 
     expect(result).toMatchObject({
       unpaidRentBalance: 599,

@@ -278,7 +278,7 @@ const promoBars = computed(() => {
         size="third"
         title="Open money"
         icon="i-lucide-banknote"
-        description="Rent still to collect, and deposits still held on paid payments."
+        description="Rent still to collect on pending bookings, unpaid balances, and extensions, plus deposits still held. Draft, cancelled, and archived bookings stay out of Unpaid rent."
         to="/admin/rentals"
       >
         <div class="space-y-2">
@@ -301,7 +301,7 @@ const promoBars = computed(() => {
               <AdminCount :value="salesMoney(openMoney?.depositsHeld)" />
             </p>
             <p class="mt-0.5 text-xs text-stone-500">
-              <AdminCount :value="count(openMoney?.depositsHeldCount)" /> payment{{ (openMoney?.depositsHeldCount ?? 0) === 1 ? '' : 's' }}
+              <AdminCount :value="count(openMoney?.depositsHeldCount)" /> booking{{ (openMoney?.depositsHeldCount ?? 0) === 1 ? '' : 's' }}
             </p>
           </div>
         </div>
@@ -363,11 +363,11 @@ const promoBars = computed(() => {
         to="/admin/inventory"
       >
         <div class="grid gap-4 sm:grid-cols-2 sm:gap-5">
-          <div class="min-w-0">
+          <div class="@container min-w-0 overflow-hidden">
             <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">
               Kits
             </p>
-            <div class="mt-2 flex items-start gap-2.5">
+            <div class="mt-2 flex min-w-0 items-start gap-2 @min-[18rem]:gap-2.5">
               <div class="shrink-0">
                 <AdminProgressRing
                   compact
@@ -381,41 +381,45 @@ const promoBars = computed(() => {
               </div>
               <ol
                 v-if="kitUtilization?.top?.length"
-                class="min-w-0 flex-1 space-y-0.5 pt-0.5"
+                class="min-w-0 flex-1 space-y-0.5 overflow-hidden pt-0.5"
               >
                 <li
                   v-for="(item, index) in kitUtilization.top.slice(0, 7)"
                   :key="item.uuid"
-                  class="flex items-center gap-1 text-xs"
+                  class="flex min-w-0 flex-col gap-0.5 text-xs @min-[18rem]:flex-row @min-[18rem]:items-center @min-[18rem]:gap-1"
                 >
-                  <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
-                  <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
-                  <span
-                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
-                    :class="item.availableQuantity > 0
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'bg-stone-100 text-stone-600'"
-                  >
-                    {{ item.availableQuantity }} avail
-                  </span>
-                  <span class="shrink-0 tabular-nums text-stone-500">
-                    <AdminCount :value="String(item.quantity)" />
-                  </span>
+                  <p class="flex min-w-0 items-center gap-1 @min-[18rem]:contents">
+                    <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
+                    <span class="min-w-0 flex-1 break-words leading-snug text-stone-800 @min-[18rem]:truncate">{{ item.name }}</span>
+                  </p>
+                  <p class="flex items-center gap-1 pl-4 tabular-nums text-stone-500 @min-[18rem]:contents @min-[18rem]:pl-0">
+                    <span
+                      class="rounded-full px-1 py-0.5 text-[10px] font-semibold @min-[18rem]:px-1.5"
+                      :class="item.availableQuantity > 0
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-stone-100 text-stone-600'"
+                    >
+                      {{ item.availableQuantity }} avail
+                    </span>
+                    <span class="shrink-0 text-[10px] @min-[18rem]:text-xs">
+                      <AdminCount :value="String(item.quantity)" />
+                    </span>
+                  </p>
                 </li>
               </ol>
               <p
                 v-else
-                class="pt-2 text-xs text-stone-500"
+                class="min-w-0 pt-2 text-xs text-stone-500"
               >
                 No kit bookings yet.
               </p>
             </div>
           </div>
-          <div class="min-w-0">
+          <div class="@container min-w-0 overflow-hidden">
             <p class="text-xs font-semibold uppercase tracking-wide text-stone-500">
               Add-ons
             </p>
-            <div class="mt-2 flex items-start gap-2.5">
+            <div class="mt-2 flex min-w-0 items-start gap-2 @min-[18rem]:gap-2.5">
               <div class="shrink-0">
                 <AdminProgressRing
                   compact
@@ -429,31 +433,35 @@ const promoBars = computed(() => {
               </div>
               <ol
                 v-if="addonUtilization?.top?.length"
-                class="min-w-0 flex-1 space-y-0.5 pt-0.5"
+                class="min-w-0 flex-1 space-y-0.5 overflow-hidden pt-0.5"
               >
                 <li
                   v-for="(item, index) in addonUtilization.top.slice(0, 7)"
                   :key="item.uuid"
-                  class="flex items-center gap-1 text-xs"
+                  class="flex min-w-0 flex-col gap-0.5 text-xs @min-[18rem]:flex-row @min-[18rem]:items-center @min-[18rem]:gap-1"
                 >
-                  <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
-                  <span class="min-w-0 flex-1 truncate text-stone-800">{{ item.name }}</span>
-                  <span
-                    class="shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular-nums"
-                    :class="item.availableQuantity > 0
-                      ? 'bg-emerald-50 text-emerald-800'
-                      : 'bg-stone-100 text-stone-600'"
-                  >
-                    {{ item.availableQuantity }} avail
-                  </span>
-                  <span class="shrink-0 tabular-nums text-stone-500">
-                    <AdminCount :value="String(item.quantity)" />
-                  </span>
+                  <p class="flex min-w-0 items-center gap-1 @min-[18rem]:contents">
+                    <span class="w-3 shrink-0 tabular-nums text-stone-400">{{ index + 1 }}</span>
+                    <span class="min-w-0 flex-1 break-words leading-snug text-stone-800 @min-[18rem]:truncate">{{ item.name }}</span>
+                  </p>
+                  <p class="flex items-center gap-1 pl-4 tabular-nums text-stone-500 @min-[18rem]:contents @min-[18rem]:pl-0">
+                    <span
+                      class="rounded-full px-1 py-0.5 text-[10px] font-semibold @min-[18rem]:px-1.5"
+                      :class="item.availableQuantity > 0
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-stone-100 text-stone-600'"
+                    >
+                      {{ item.availableQuantity }} avail
+                    </span>
+                    <span class="shrink-0 text-[10px] @min-[18rem]:text-xs">
+                      <AdminCount :value="String(item.quantity)" />
+                    </span>
+                  </p>
                 </li>
               </ol>
               <p
                 v-else
-                class="pt-2 text-xs text-stone-500"
+                class="min-w-0 pt-2 text-xs text-stone-500"
               >
                 No add-on bookings yet.
               </p>

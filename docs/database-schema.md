@@ -47,7 +47,12 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `category_id` → product_categories
 - `name`, `description`, `short_description`
 - `daily_price`, `weekly_price`, `monthly_price`, `hourly_enabled`, `hourly_price`, `hourly_late_fee`, `hourly_discount`, `hourly_less`, `hourly_less_hours`, `hourly_less_min_hours`, `long_stay_less`, `long_stay_min_days`, `deposit_amount`, `late_fee`, `commission_per_day`, `replacement_value`
-- `sale_daily_price`, `sale_ends_at` — optional equipment daily sale. The sale price must be lower than `daily_price`. While `sale_ends_at` is still in the future, the catalog shows `daily_price` crossed out and daily quotes, bookings, and extension days charge `sale_daily_price`. After that time the real `daily_price` applies again. `daily_price` itself is not overwritten. This sale does not change the hourly rate. Add-ons have no sale. Needs `20261210140000_product_sale_price.sql`.
+- `sale_daily_price`, `sale_starts_at`, `sale_ends_at` — snapshot of the daily sale that is on now, or the next upcoming daily sale. The schedule itself is `product_daily_sales`. Needs `20261210140000_product_sale_price.sql` and `20261223190000_product_daily_sales.sql`.
+
+**product_daily_sales**
+
+- `id`, `uuid`, `product_id` → products (`ON DELETE CASCADE`)
+- `sale_daily_price`, `starts_at`, `ends_at` — one scheduled daily sale. The sale price must be lower than the product `daily_price`. Windows on the same product cannot overlap. While `starts_at <= now < ends_at`, the catalog shows `daily_price` crossed out and daily quotes, bookings, and extension days charge that sale price. Outside every window the real `daily_price` applies. This sale does not change the hourly rate. Add-ons have no sale. Public catalog can read sales for active or coming-soon products. Only admins write them.
 - `sale_badge` — optional storefront badge label (1–24 characters) while a daily or hourly sale is on. Null or blank shows `Sale`. Needs `20261213130000_product_sale_badge.sql`. Until that SQL is pasted, products still load and the badge stays `Sale`; saving a custom label returns 409 naming that file.
 - `sale_hourly_price`, `sale_hourly_ends_at` — optional equipment hourly sale, separate from the daily sale. The hourly sale price must be lower than `hourly_price`, and hourly rental must be enabled. While `sale_hourly_ends_at` is still in the future, the catalog shows `hourly_price` crossed out and hourly quotes, bookings, and hourly extensions charge `sale_hourly_price`. After that time the real `hourly_price` applies again. `hourly_price` itself is not overwritten. Needs `20261210160000_product_sale_hourly_price.sql`.
 - `sale_keep_long_stay_less`, `sale_keep_hourly_discount` — both default true. While a daily sale is on, Less per day still applies unless `sale_keep_long_stay_less` is false. While an hourly sale is on, the hourly discount still applies unless `sale_keep_hourly_discount` is false. After the matching sale ends, that discount applies again as usual. Needs `20261210150000_product_sale_discount_options.sql`.
@@ -126,6 +131,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `subtotal`, `deposit_amount`, `discount_amount`, `tax_amount`, `total_amount`
 - `notes`, `admin_notes`
 - `created_at`, `updated_at`
+- `archived_at` — set when a draft or pending booking is archived after 24 hours (`20261223180000_rental_archive_stale.sql`). Status becomes `cancelled`. Customers cannot read archived rows. Until that SQL is pasted, expiry still cancels the booking and the customer can still see the cancelled row.
 - Generated list-sort helpers (paste `20261130100000_admin_rental_list_sort.sql`): `admin_sort_bucket` (1 pending / 2 ongoing-active / 3 completed / 4 cancelled), `admin_sort_oldest_first` (`created_at` for pending and ongoing rows), `admin_sort_newest_first` (`created_at` for completed and cancelled rows). Admin `/admin/rentals` orders by those so pending and ongoing show oldest first, then completed and cancelled newest first.
 
 **rental_items**

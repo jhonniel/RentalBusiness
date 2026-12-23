@@ -181,6 +181,32 @@ export function mergeUnavailableDates(...lists: string[][]): string[] {
   return [...new Set(lists.flat().map(toCalendarDate))].sort()
 }
 
+export function datesCoveredByWindows(input: {
+  bookings: Array<{
+    startsOn: string
+    endsOn: string
+    pickupAt?: string
+    returnAt?: string
+  }>
+  from: string
+  to: string
+}): string[] {
+  return eachCalendarDate(input.from, input.to).filter((date) => {
+    return input.bookings.some((item) => {
+      if (item.pickupAt && item.returnAt) {
+        return calendarDayOverlapsWindow(date, item.pickupAt, item.returnAt)
+      }
+
+      return datesOverlapInclusive(
+        toCalendarDate(item.startsOn),
+        toCalendarDate(item.endsOn),
+        date,
+        date,
+      )
+    })
+  })
+}
+
 export function datesWithBookings(input: {
   bookings: AvailabilityBooking[]
   productUuid: string

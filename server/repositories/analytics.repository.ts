@@ -99,18 +99,41 @@ export async function listAnalyticsRentalItems(client: Client) {
   return data ?? []
 }
 
-/** Bookings that can still owe rent (includes awaiting payment and paid bookings with a balance). */
-export async function listOpenMoneyRentals(client: Client) {
-  const { data, error } = await client
-    .from('rental_requests')
-    .select(`
+const OPEN_MONEY_RENTAL_SELECT = `
       id,
       status,
       total_amount,
       deposit_amount,
       payment_transactions ( amount, status, paid_at, created_at, metadata )
-    `)
-    .not('status', 'in', '(draft,pending,cancelled,rejected)')
+    `
+
+const OPEN_MONEY_RENTAL_SELECT_WITH_ARCHIVE = `
+      id,
+      status,
+      total_amount,
+      deposit_amount,
+      archived_at,
+      payment_transactions ( amount, status, paid_at, created_at, metadata )
+    `
+
+function isMissingArchivedAt(error: { code?: string, message?: string } | null) {
+  return Boolean(error && /archived_at/i.test(`${error.code ?? ''} ${error.message ?? ''}`))
+}
+
+/** Bookings that can still owe rent (includes pending, awaiting payment, unpaid extensions, and paid bookings with a balance). Draft, cancelled, rejected, and archived rows stay out. */
+export async function listOpenMoneyRentals(client: Client) {
+  let { data, error } = await client
+    .from('rental_requests')
+    .select(OPEN_MONEY_RENTAL_SELECT_WITH_ARCHIVE)
+    .not('status', 'in', '(draft,cancelled,rejected)')
+    .is('archived_at', null)
+
+  if (error && isMissingArchivedAt(error)) {
+    ;({ data, error } = await client
+      .from('rental_requests')
+      .select(OPEN_MONEY_RENTAL_SELECT)
+      .not('status', 'in', '(draft,cancelled,rejected)'))
+  }
 
   if (error) {
     throw new AppError('We could not load open rental balances.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })

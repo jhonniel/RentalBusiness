@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { ProductStatus } from '../../utils/constants'
 import type { ProductRow } from '../../utils/catalog'
+import { snapshotDailySale, type DailySaleWindow } from '../../utils/product-sale'
 import { AppError, ERROR_CODES } from '../utils/errors'
 
 type ProductQueryRow = ProductRow & { id: number }
@@ -199,6 +200,7 @@ function saleBadgeIsSet(values: { sale_badge?: string | null }) {
 
 function withoutSaleColumns<T extends {
   sale_daily_price?: number | null
+  sale_starts_at?: string | null
   sale_ends_at?: string | null
   sale_badge?: string | null
   sale_keep_long_stay_less?: boolean
@@ -208,6 +210,7 @@ function withoutSaleColumns<T extends {
 }>(values: T) {
   const {
     sale_daily_price: _salePrice,
+    sale_starts_at: _saleStarts,
     sale_ends_at: _saleEnds,
     sale_badge: _saleBadge,
     sale_keep_long_stay_less: _keepLess,
@@ -217,6 +220,126 @@ function withoutSaleColumns<T extends {
     ...rest
   } = values
   return rest
+}
+
+function withoutSaleStartColumn<T extends { sale_starts_at?: string | null }>(values: T) {
+  const { sale_starts_at: _saleStarts, ...rest } = values
+  return rest
+}
+
+function isMissingSaleStartColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_starts_at/)
+}
+
+function isMissingDailySalesTable(error: { code?: string, message?: string } | null) {
+  if (!error) {
+    return false
+  }
+  const text = `${error.code ?? ''} ${error.message ?? ''}`
+  return /product_daily_sales/i.test(text)
+    && (error.code === '42P01' || error.code === 'PGRST205' || /schema cache|does not exist|could not find/i.test(text))
+}
+
+type DailySaleRecord = {
+  uuid: string
+  product_id: number
+  sale_daily_price: number
+  starts_at: string
+  ends_at: string
+}
+
+async function attachDailySales<T extends ProductQueryRow>(client: Client, rows: T[]): Promise<T[]> {
+  const ids = rows.map(row => row.id).filter(id => Number.isFinite(id))
+  if (!ids.length) {
+    return rows
+  }
+
+  const { data, error } = await client
+    .from('product_daily_sales')
+    .select('uuid, product_id, sale_daily_price, starts_at, ends_at')
+    .in('product_id', ids)
+    .order('starts_at', { ascending: true })
+
+  if (error) {
+    if (isMissingDailySalesTable(error)) {
+      return rows
+    }
+    throw new AppError('We could not load daily sales.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  const byProduct = new Map<number, DailySaleRecord[]>()
+  for (const sale of (data ?? []) as DailySaleRecord[]) {
+    const list = byProduct.get(sale.product_id) ?? []
+    list.push(sale)
+    byProduct.set(sale.product_id, list)
+  }
+
+  return rows.map((row) => {
+    const sales = byProduct.get(row.id) ?? []
+    if (!sales.length) {
+      return row
+    }
+    const windows: DailySaleWindow[] = sales.map(sale => ({
+      uuid: sale.uuid,
+      saleDailyPrice: Number(sale.sale_daily_price),
+      startsAt: sale.starts_at,
+      endsAt: sale.ends_at,
+    }))
+    const snapshot = snapshotDailySale(windows, Number(row.daily_price))
+    return {
+      ...row,
+      daily_sales: sales.map(sale => ({
+        uuid: sale.uuid,
+        sale_daily_price: sale.sale_daily_price,
+        starts_at: sale.starts_at,
+        ends_at: sale.ends_at,
+      })),
+      sale_daily_price: snapshot?.saleDailyPrice ?? null,
+      sale_starts_at: snapshot?.startsAt ?? null,
+      sale_ends_at: snapshot?.endsAt ?? null,
+    }
+  })
+}
+
+export async function replaceProductDailySales(
+  client: Client,
+  productId: number,
+  sales: Array<{ uuid?: string, saleDailyPrice: number, startsAt: string, endsAt: string }>,
+) {
+  const { error: clearError } = await client
+    .from('product_daily_sales')
+    .delete()
+    .eq('product_id', productId)
+
+  if (clearError) {
+    if (isMissingDailySalesTable(clearError)) {
+      if (sales.length > 1 || sales.some(sale => Date.parse(sale.startsAt) > Date.now() + 60_000)) {
+        throw new AppError(PRODUCT_DAILY_SALES_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: clearError })
+      }
+      return false
+    }
+    throw new AppError('We could not save those daily sales.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: clearError })
+  }
+
+  if (!sales.length) {
+    return true
+  }
+
+  const { error } = await client
+    .from('product_daily_sales')
+    .insert(sales.map(sale => ({
+      ...(sale.uuid ? { uuid: sale.uuid } : {}),
+      product_id: productId,
+      sale_daily_price: sale.saleDailyPrice,
+      starts_at: sale.startsAt,
+      ends_at: sale.endsAt,
+    })))
+
+  if (error) {
+    throw new AppError('We could not save those daily sales.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
+  }
+
+  return true
 }
 
 function saleFlagsNeedColumns(values: {
@@ -229,6 +352,8 @@ function saleFlagsNeedColumns(values: {
 export const PRODUCT_SALE_DISCOUNT_SETUP_MESSAGE = 'Paste the equipment sale discount SQL (20261210150000_product_sale_discount_options.sql) in Supabase to choose whether Less per day and the hourly discount still apply during a sale.'
 
 export const PRODUCT_HOURLY_SALE_SETUP_MESSAGE = 'Paste the equipment hourly sale SQL (20261210160000_product_sale_hourly_price.sql) in Supabase to set an hourly sale price.'
+
+export const PRODUCT_DAILY_SALES_SETUP_MESSAGE = 'Paste the daily sale schedule SQL (20261223190000_product_daily_sales.sql) in Supabase to schedule more daily sales with a start and end.'
 
 export async function listProducts(client: Client, filters: {
   search?: string
@@ -292,7 +417,7 @@ export async function listProducts(client: Client, filters: {
     throw new AppError('We could not load products.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return { rows: (data ?? []) as unknown as ProductQueryRow[], total: count ?? 0 }
+  return { rows: await attachDailySales(client, (data ?? []) as unknown as ProductQueryRow[]), total: count ?? 0 }
 }
 
 /** Every public product slug for the sitemap. Pages through the catalog so it is not capped at one request. */
@@ -402,7 +527,11 @@ export async function findProductByUuid(client: Client, uuid: string) {
     throw new AppError('We could not load that product.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return data as unknown as ProductQueryRow | null
+  if (!data) {
+    return null
+  }
+  const [row] = await attachDailySales(client, [data as unknown as ProductQueryRow])
+  return row ?? null
 }
 
 export async function findProductBySlug(client: Client, slug: string) {
@@ -448,7 +577,11 @@ export async function findProductBySlug(client: Client, slug: string) {
     throw new AppError('We could not load that product.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return data as unknown as ProductQueryRow | null
+  if (!data) {
+    return null
+  }
+  const [row] = await attachDailySales(client, [data as unknown as ProductQueryRow])
+  return row ?? null
 }
 
 export async function findProductIdByUuid(client: Client, uuid: string) {
@@ -500,6 +633,15 @@ export async function insertProduct(client: Client, values: Database['public']['
     .insert(writeValues)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingSaleStartColumn(error)) {
+    writeValues = withoutSaleStartColumn(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .insert(writeValues)
+      .select(PRODUCT_SELECT)
+      .single())
+  }
 
   if (isMissingSaleBadgeColumn(error)) {
     if (saleBadgeIsSet(values)) {
@@ -582,6 +724,16 @@ export async function updateProductByUuid(
     .eq('uuid', uuid)
     .select(PRODUCT_SELECT)
     .single()
+
+  if (isMissingSaleStartColumn(error)) {
+    writeValues = withoutSaleStartColumn(writeValues)
+    ;({ data, error } = await client
+      .from('products')
+      .update(writeValues)
+      .eq('uuid', uuid)
+      .select(PRODUCT_SELECT)
+      .single())
+  }
 
   if (isMissingSaleBadgeColumn(error)) {
     if (saleBadgeIsSet(values)) {

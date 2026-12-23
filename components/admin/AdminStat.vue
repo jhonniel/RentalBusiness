@@ -70,12 +70,13 @@ const TONES: Record<StatTone, string> = {
       class="min-w-0"
       :class="$slots.corner ? 'relative z-10 pointer-events-none' : ''"
     >
-      <p
-        class="truncate font-semibold tabular-nums tracking-tight"
-        :class="[wide ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl', valueTone === 'bad' ? 'text-red-600' : valueTone === 'good' ? 'text-emerald-700' : '']"
+      <AdminFitValue
+        :value="value"
+        :wide="wide"
+        :class="valueTone === 'bad' ? 'text-red-600' : valueTone === 'good' ? 'text-emerald-700' : ''"
       >
         <AdminCount :value="value" />
-      </p>
+      </AdminFitValue>
       <p
         v-if="hint"
         class="mt-1 text-xs"

@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { AvailabilityCalendar, AvailabilityResponse } from '../../types/availability'
+import type { AvailabilityCalendar, AvailabilityResponse, OwnAvailabilityHolds } from '../../types/availability'
 import type { Database } from '../../types/database.types'
 import {
   blockedDatesFromRanges,
+  datesCoveredByWindows,
   datesWithBookings,
   evaluateAvailability,
   mergeUnavailableDates,
@@ -14,10 +15,13 @@ import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone, inclusiveDayCount, isPastBusinessDate } from '../../utils/datetime'
 import { DEFAULT_PICKUP_TIME, businessDateTimeToUtc, resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
 import { isBookableProductStatus } from '../../utils/constants'
+import { isPriceFieldHidden, parseHiddenPriceFields } from '../../utils/price-visibility'
+import { productHourlySaleActive, saleDatesForWindows, saleDatesInWindow } from '../../utils/product-sale'
 import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { getBookedQuantity, listBlockedRanges, listOccupyingRanges } from '../repositories/availability.repository'
 import { findProductBySlug, findProductByUuid } from '../repositories/product.repository'
+import { listOwnDraftPendingRanges } from '../repositories/rental.repository'
 
 type Client = SupabaseClient<Database>
 
@@ -188,6 +192,75 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
     }),
     unavailableDates: dates,
     bookedDates: bookingsOnDates,
+    dailySaleDates: isPriceFieldHidden(parseHiddenPriceFields(row.hidden_price_fields), 'daily')
+      ? []
+      : (row.daily_sales?.length
+          ? saleDatesForWindows({
+              from,
+              to,
+              windows: row.daily_sales
+                .filter(sale => Number(sale.sale_daily_price) < Number(row.daily_price))
+                .map(sale => ({ startsAt: sale.starts_at, endsAt: sale.ends_at })),
+            })
+          : saleDatesInWindow({
+              from,
+              to,
+              saleEndsAt: row.sale_ends_at ?? null,
+              saleStartsAt: row.sale_starts_at ?? null,
+              saleActive: Boolean(row.sale_ends_at) && (row.sale_starts_at ? Date.parse(row.sale_starts_at) <= Date.now() : true) && Date.parse(row.sale_ends_at || '') > Date.now(),
+            })),
+    hourlySaleDates: saleDatesInWindow({
+      from,
+      to,
+      saleEndsAt: row.sale_hourly_ends_at ?? null,
+      saleActive: Boolean(row.hourly_enabled) && productHourlySaleActive(
+        row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price),
+        row.sale_hourly_price === null || row.sale_hourly_price === undefined
+          ? null
+          : Number(row.sale_hourly_price),
+        row.sale_hourly_ends_at ?? null,
+      ),
+    }),
     occupyingWindows,
+  }
+}
+
+export async function getOwnAvailabilityHolds(
+  client: Client,
+  customerId: number,
+  query: {
+    productUuid?: string
+    productSlug?: string
+    from?: string
+    to?: string
+  },
+): Promise<OwnAvailabilityHolds> {
+  const row = await loadActiveProduct(client, query.productUuid, query.productSlug)
+  const from = query.from || calendarDateInZone()
+  const to = query.to || addCalendarDays(from, 180)
+
+  if (inclusiveDayCount(from, to) > 366) {
+    throw new AppError('Choose a date window of 366 days or less.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
+
+  const ranges = await listOwnDraftPendingRanges(client, customerId, row.id)
+  return {
+    product: {
+      uuid: row.uuid,
+      slug: row.slug,
+      name: row.name,
+    },
+    from,
+    to,
+    dates: datesCoveredByWindows({
+      bookings: ranges.map(range => ({
+        startsOn: toCalendarDate(range.startsOn),
+        endsOn: toCalendarDate(range.endsOn),
+        pickupAt: range.pickupAt || undefined,
+        returnAt: range.returnAt || undefined,
+      })),
+      from,
+      to,
+    }),
   }
 }

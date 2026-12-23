@@ -16,7 +16,7 @@ import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
 import { amountToPay, isAdminRentalLate, paymentDepositHeld, paymentSaleEffect } from './rental'
 import { mainPaidPayment, rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
-import { rentalActualSale } from './rental-extension'
+import { extensionPaymentStatus, rentalActualSale } from './rental-extension'
 
 export interface AnalyticsPaymentRow {
   amount: number
@@ -75,6 +75,7 @@ export interface OpenMoneyRentalRow {
   depositAmount: number
   payments: BalancePaymentRow[]
   extensions?: BalanceExtensionRow[]
+  archivedAt?: string | null
 }
 
 const TODAY_OPS_STATUSES = [...BOOKED_RENTAL_STATUSES, ...OUT_RENTAL_STATUSES] as const
@@ -494,9 +495,47 @@ export function dashboardTodayOps(
   return { pickupsToday, returnsToday, awaitingPayment }
 }
 
-/** Rent still to collect on one booking: paid-booking balance due, or full rent while awaiting payment. */
+function paidExtensionUuids(payments: BalancePaymentRow[]) {
+  return new Set(payments.flatMap((payment) => {
+    if (payment.status !== 'paid' || paymentKind(payment.metadata) !== 'extension') {
+      return []
+    }
+    const uuid = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+      ? (payment.metadata as { extensionUuid?: unknown }).extensionUuid
+      : null
+    return typeof uuid === 'string' ? [uuid] : []
+  }))
+}
+
+/** Unpaid extensions billed after the booking payment. */
+function unpaidExtensionDue(rental: OpenMoneyRentalRow): number {
+  const main = mainPaidPayment(rental.payments)
+  if (!main) {
+    return 0
+  }
+
+  const paidUuids = paidExtensionUuids(rental.payments)
+  const total = (rental.extensions ?? [])
+    .filter(extension => !extension.cancelled_at && extensionPaymentStatus({
+      extensionCreatedAt: extension.created_at,
+      extensionUuid: extension.uuid,
+      mainPaidAt: main.paid_at,
+      paidExtensionUuids: paidUuids,
+    }) === 'unpaid')
+    .reduce((sum, extension) => sum + Math.round(Number(extension.added_amount) * 100), 0)
+
+  return total / 100
+}
+
+function rentalClosedForOpenMoney(rental: OpenMoneyRentalRow) {
+  return rental.status === 'draft'
+    || Boolean(rental.archivedAt)
+    || (CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)
+}
+
+/** Rent still to collect on one booking: pending or awaiting rent, a paid-booking balance, or an unpaid extension. */
 function openRentDue(rental: OpenMoneyRentalRow): number {
-  if ((CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)) {
+  if (rentalClosedForOpenMoney(rental)) {
     return 0
   }
 
@@ -508,25 +547,58 @@ function openRentDue(rental: OpenMoneyRentalRow): number {
     extensions: rental.extensions ?? [],
   })
   const balanceDue = balance?.balanceDue ?? 0
-  if (balanceDue > 0) {
-    return balanceDue
+  const waitingForFirstPayment = (rental.status === 'pending' || rental.status === 'awaiting_payment')
+    && !mainPaidPayment(rental.payments)
+  const bookingDue = balanceDue > 0
+    ? balanceDue
+    : waitingForFirstPayment
+      ? amountToPay({ totalAmount: rental.totalAmount })
+      : 0
+
+  return Math.round((bookingDue + unpaidExtensionDue(rental)) * 100) / 100
+}
+
+const DEPOSIT_CLOSED_STATUSES = ['draft', 'pending', 'awaiting_payment', 'completed', ...CANCELLED_RENTAL_STATUSES] as const
+
+function paymentDepositReleased(metadata: unknown) {
+  if (!metadata || typeof metadata !== 'object' || Array.isArray(metadata)) {
+    return false
+  }
+  const record = metadata as { depositReturnedAt?: unknown, nonRefundable?: unknown }
+  return Boolean(record.depositReturnedAt) || record.nonRefundable === true
+}
+
+/**
+ * Deposit still held on one booking.
+ * Payment Receive records rent only, so a paid open booking still holds the rental deposit
+ * until the booking is finished or that deposit is returned or kept as non-refundable.
+ */
+function rentalDepositHeld(rental: OpenMoneyRentalRow): number {
+  if (rental.archivedAt || (DEPOSIT_CLOSED_STATUSES as readonly string[]).includes(rental.status)) {
+    return 0
   }
 
-  // No paid booking payment yet — count rent due while the shop is waiting for payment.
-  if (rental.status === 'awaiting_payment' && !mainPaidPayment(rental.payments)) {
-    return amountToPay({ totalAmount: rental.totalAmount })
+  const main = mainPaidPayment(rental.payments)
+  if (!main || paymentDepositReleased(main.metadata)) {
+    return 0
   }
 
-  return 0
+  const fromPayment = paymentDepositHeld(main.metadata)
+  if (fromPayment > 0) {
+    return fromPayment
+  }
+
+  return Math.max(0, Number(rental.depositAmount) || 0)
 }
 
 /** Unpaid rent balances and deposits the shop still holds. */
 export function dashboardOpenMoney(
   rentals: OpenMoneyRentalRow[],
-  payments: AnalyticsPaymentRow[],
 ): DashboardOpenMoney {
   let unpaidRentBalance = 0
   let unpaidRentBookings = 0
+  let depositsHeld = 0
+  let depositsHeldCount = 0
 
   for (const rental of rentals) {
     const due = openRentDue(rental)
@@ -534,15 +606,8 @@ export function dashboardOpenMoney(
       unpaidRentBookings += 1
       unpaidRentBalance = Math.round((unpaidRentBalance + due) * 100) / 100
     }
-  }
 
-  let depositsHeld = 0
-  let depositsHeldCount = 0
-  for (const payment of payments) {
-    if (payment.status !== 'paid') {
-      continue
-    }
-    const held = paymentDepositHeld(payment.metadata)
+    const held = rentalDepositHeld(rental)
     if (held > 0) {
       depositsHeldCount += 1
       depositsHeld = Math.round((depositsHeld + held) * 100) / 100

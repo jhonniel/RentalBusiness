@@ -26,6 +26,8 @@ import { buildReceiptPdf } from '../utils/receipt-pdf'
 import { signatureHasInk } from '../utils/waiver-pdf'
 import { logger } from '../utils/logger'
 import { sendTemplatedEmail } from './email.service'
+import { notifyCustomer } from './notification.service'
+import { notificationDedupeKey } from '../../utils/notification'
 
 type Client = SupabaseClient<Database>
 
@@ -447,7 +449,10 @@ export async function sendOwnReceiptCopy(event: H3Event, client: Client, identif
   return { status: 'sent' as const }
 }
 
-export async function sendRentalReminder(event: H3Event, input: RentalReminderInput) {
+export async function sendRentalReminder(
+  event: H3Event,
+  input: Omit<RentalReminderInput, 'type'> & { type: 'pickup' | 'return' | 'returnToday' | 'late' },
+) {
   const admin = getSupabaseAdminClient()
   const identifier = input.rentalUuid || input.rentalCode || ''
   const rentalRow = isUuid(identifier)
@@ -467,26 +472,79 @@ export async function sendRentalReminder(event: H3Event, input: RentalReminderIn
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const email = await customerEmail(admin, profile.user_id)
-  if (!email) {
-    throw new AppError('That customer does not have an email address.', 409, ERROR_CODES.CONFLICT)
+  const pickupWhen = rental.pickupAt || rental.startsOn
+  const returnWhen = rental.returnAt || rental.endsOn
+  const notice = input.type === 'pickup'
+    ? {
+        type: 'rental.reminder.pickup',
+        title: 'Pickup reminder',
+        body: `Your rental ${rental.code} starts on ${pickupWhen}. Please bring a valid ID and your signed waiver.`,
+      }
+    : input.type === 'late'
+      ? {
+          type: 'rental.reminder.late',
+          title: 'Late return',
+          body: `Your rental ${rental.code} is past its return time. Please return the equipment. A late fee applies until the shop receives it.`,
+        }
+      : input.type === 'returnToday'
+        ? {
+            type: 'rental.reminder.return.today',
+            title: 'Return today',
+            body: `Your rental ${rental.code} is due back today at ${returnWhen}. Return the equipment on time. If you keep it after that time, a late fee will apply.`,
+          }
+        : {
+            type: 'rental.reminder.return',
+            title: 'Return reminder',
+            body: `Your rental ${rental.code} is due back on ${returnWhen}. Return the equipment on time. If you keep it after that time, a late fee will apply.`,
+          }
+
+  await notifyCustomer(admin, {
+    recipientId: identity.customer_id,
+    type: notice.type,
+    title: notice.title,
+    body: notice.body,
+    rentalUuid: rental.uuid,
+    rentalCode: rental.code,
+    dedupeKey: notificationDedupeKey([notice.type, rental.uuid, rental.startsOn, rental.endsOn]),
+  })
+
+  const email = profile.user_id ? await customerEmail(admin, profile.user_id) : null
+  const deliverTo = email && !isPlaceholderBookingEmail(email) ? email : null
+  if (!deliverTo) {
+    await recordAudit(event, admin, {
+      action: 'email.reminder',
+      entity: 'rental_requests',
+      entityId: rental.uuid,
+      next: { type: input.type, status: 'skipped' },
+    })
+    return {
+      rental: { uuid: rental.uuid, code: rental.code },
+      type: input.type,
+      status: 'skipped' as const,
+    }
   }
 
   const customerName = [profile.first_name, profile.last_name].filter(Boolean).join(' ') || 'Customer'
   const template = input.type === 'pickup'
     ? EMAIL_TEMPLATES.RENTAL_REMINDER_PICKUP
-    : EMAIL_TEMPLATES.RENTAL_REMINDER_RETURN
+    : input.type === 'late'
+      ? EMAIL_TEMPLATES.RENTAL_REMINDER_LATE
+      : input.type === 'returnToday'
+        ? EMAIL_TEMPLATES.RENTAL_REMINDER_RETURN_TODAY
+        : EMAIL_TEMPLATES.RENTAL_REMINDER_RETURN
   const message = rentalReminderEmail({
     type: input.type,
     customerName,
     rentalCode: rental.code,
     startsOn: rental.startsOn,
     endsOn: rental.endsOn,
+    pickupAt: rental.pickupAt,
+    returnAt: rental.returnAt,
     rentalUrl: `${siteOrigin()}/rentals/${rental.code}`,
   })
 
   const result = await sendTemplatedEmail(admin, {
-    to: email,
+    to: deliverTo,
     template,
     entityKey: `${rental.uuid}:${rental.startsOn}:${rental.endsOn}`,
     subject: message.subject,

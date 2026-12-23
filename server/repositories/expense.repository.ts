@@ -161,6 +161,37 @@ export async function listCommissionExpenses(client: Client) {
   return data ?? []
 }
 
+export async function listCommissionExpensesForCommissioner(client: Client, commissionerId: number) {
+  const { data, error } = await client
+    .from('expenses')
+    .select(`
+      uuid,
+      amount,
+      status,
+      incurred_on,
+      updated_at,
+      rental:rental_requests!expenses_rental_id_fkey!inner (
+        uuid,
+        code,
+        status,
+        commissioner_id,
+        pickup_at,
+        return_at,
+        rental_items ( quantity, products ( name ) )
+      )
+    `)
+    .eq('category', 'commission')
+    .in('status', ['pending', 'paid'])
+    .eq('rental.commissioner_id', commissionerId)
+    .order('incurred_on', { ascending: false })
+
+  if (error) {
+    throw new AppError('We could not load commissions.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
 export async function findCommissionExpense(client: Client, uuid: string) {
   const { data, error } = await client
     .from('expenses')

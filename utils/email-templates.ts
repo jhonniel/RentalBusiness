@@ -475,22 +475,31 @@ export function rentalConfirmedEmail(input: {
 }
 
 export function rentalReminderEmail(input: {
-  type: 'pickup' | 'return'
+  type: 'pickup' | 'return' | 'returnToday' | 'late'
   customerName: string
   rentalCode: string
   startsOn: string
   endsOn: string
+  pickupAt?: string | null
+  returnAt?: string | null
   rentalUrl: string
 }) {
-  const date = input.type === 'pickup'
-    ? formatBusinessDate(input.startsOn)
-    : formatBusinessDate(input.endsOn)
+  const pickupWhen = input.pickupAt ? formatBusinessDateTime(input.pickupAt) : formatBusinessDate(input.startsOn)
+  const returnWhen = input.returnAt ? formatBusinessDateTime(input.returnAt) : formatBusinessDate(input.endsOn)
   const heading = input.type === 'pickup'
     ? `Pickup reminder for ${input.rentalCode}`
-    : `Return reminder for ${input.rentalCode}`
+    : input.type === 'late'
+      ? `Late return for ${input.rentalCode}`
+      : input.type === 'returnToday'
+        ? `Return today for ${input.rentalCode}`
+        : `Return reminder for ${input.rentalCode}`
   const copy = input.type === 'pickup'
-    ? `Your rental ${input.rentalCode} starts on ${date}. Please bring a valid ID and your signed waiver.`
-    : `Your rental ${input.rentalCode} is due back on ${date}. Late returns may incur fees.`
+    ? `Your rental ${input.rentalCode} starts on ${pickupWhen}. Please bring a valid ID and your signed waiver.`
+    : input.type === 'late'
+      ? `Your rental ${input.rentalCode} was due back on ${returnWhen} and is now late. Please return the equipment. A late fee applies until the shop receives it.`
+      : input.type === 'returnToday'
+        ? `Your rental ${input.rentalCode} is due back today at ${returnWhen}. Please return the equipment on time. If you keep it after that time, a late fee will apply.`
+        : `Your rental ${input.rentalCode} is due back on ${returnWhen}. Please return the equipment on time. If you keep it after that time, a late fee will apply.`
 
   const html = layout(heading, `
     <p style="margin:0 0 16px;font-size:16px;">Hi ${escapeHtml(input.customerName)},</p>

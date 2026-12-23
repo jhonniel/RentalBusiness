@@ -6,7 +6,7 @@ import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
 import { ADMIN_RENTAL_GROUPS, RENTAL_STATUSES } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
-import { isAdminRentalLate } from '~/utils/rental'
+import { adminRentalBadgeStatus, isAdminRentalLate } from '~/utils/rental'
 import { formatPickupClock } from '~/utils/rental-window'
 import { canModifyAdminRental, canOpenAdminContinue } from '~/utils/waiver-invite'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
@@ -47,7 +47,7 @@ const tiles = computed<RentalTile[]>(() => [
   { key: 'active', kind: 'group', label: 'Active', value: kpis.value?.activeRentals, hint: 'Out with customers', icon: 'i-lucide-activity' },
   { key: 'overdue', kind: 'status', label: 'Overdue', value: kpis.value?.overdueRentals, hint: 'Past the return time', icon: 'i-lucide-alarm-clock' },
   { key: 'done', kind: 'group', label: 'Done', value: kpis.value?.doneRentals, hint: 'Returned and completed', icon: 'i-lucide-circle-check' },
-  { key: 'cancelled', kind: 'group', label: 'Cancelled', value: kpis.value?.cancelledRentals, hint: 'Cancelled or rejected', icon: 'i-lucide-circle-x' },
+  { key: 'cancelled', kind: 'group', label: 'Cancelled', value: kpis.value?.cancelledRentals, hint: 'Cancelled, rejected, or archived', icon: 'i-lucide-circle-x' },
 ])
 
 function isTileOn(tile: RentalTile) {
@@ -382,7 +382,7 @@ async function removeRental(uuid: string) {
                     v-if="groupTag(rental)"
                     :status="groupTag(rental)"
                   />
-                  <StatusBadge :status="rental.status" />
+                  <StatusBadge :status="adminRentalBadgeStatus(rental)" />
                 </span>
               </div>
 
@@ -441,7 +441,7 @@ async function removeRental(uuid: string) {
                 v-if="groupTag(rental)"
                 :status="groupTag(rental)"
               />
-              <StatusBadge :status="rental.status" />
+              <StatusBadge :status="adminRentalBadgeStatus(rental)" />
             </span>
           </NuxtLink>
 

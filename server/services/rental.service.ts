@@ -143,6 +143,8 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
           ? null
           : Number(product.sale_daily_price),
         product.sale_ends_at ?? null,
+        Date.now(),
+        product.sale_starts_at ?? null,
       )
   let exceptRentalId: number | undefined
   let retainUuids: string[] | undefined
@@ -328,16 +330,25 @@ export async function createRental(
   return rental
 }
 
-export async function listOwnRentals(client: Client, query: { status?: import('../../utils/constants').RentalStatus, page: number, pageSize: number }) {
+export async function listOwnRentals(
+  client: Client,
+  query: { status?: import('../../utils/constants').RentalStatus, page: number, pageSize: number },
+  event?: H3Event,
+) {
+  if (event) {
+    await expireUnconfirmedRentals(event).catch(() => undefined)
+  }
+
   const from = (query.page - 1) * query.pageSize
   const { rows, total } = await listRentals(client, {
     status: query.status,
     from,
     to: from + query.pageSize - 1,
+    hideArchived: true,
   })
 
   return {
-    items: rows.map(toPublicRental),
+    items: rows.filter(row => !(row as { archived_at?: string | null }).archived_at).map(toPublicRental),
     page: query.page,
     pageSize: query.pageSize,
     total,
@@ -350,14 +361,18 @@ export async function getCustomerBadgeStatus(customerId: number) {
   return customerBadgesFromStatuses(statuses.get(customerId))
 }
 
-export async function getOwnRental(client: Client, identifier: string) {
+export async function getOwnRental(client: Client, identifier: string, event?: H3Event) {
+  if (event) {
+    await expireUnconfirmedRentals(event).catch(() => undefined)
+  }
+
   const row = isUuid(identifier)
     ? await findRentalByUuid(client, identifier)
     : isRentalCode(identifier)
       ? await findRentalByCode(client, identifier)
       : null
 
-  if (!row) {
+  if (!row || (row as { archived_at?: string | null }).archived_at) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 

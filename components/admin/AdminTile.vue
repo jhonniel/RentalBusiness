@@ -22,11 +22,11 @@ const props = withDefaults(defineProps<{
 
 const SIZES: Record<TileSize, string> = {
   stat: 'col-span-1',
-  third: 'col-span-2 lg:col-span-2 xl:col-span-2',
-  half: 'col-span-2 lg:col-span-2 xl:col-span-3',
-  wide: 'col-span-2 lg:col-span-4 xl:col-span-4',
-  full: 'col-span-2 lg:col-span-4 xl:col-span-6',
-  hero: 'col-span-2 lg:col-span-2 xl:col-span-2 lg:row-span-2',
+  third: 'col-span-2 lg:col-span-2 2xl:col-span-2',
+  half: 'col-span-2 lg:col-span-2 2xl:col-span-3',
+  wide: 'col-span-2 lg:col-span-4 2xl:col-span-4',
+  full: 'col-span-2 lg:col-span-4 2xl:col-span-6',
+  hero: 'col-span-2 lg:col-span-2 2xl:col-span-2 lg:row-span-2',
 }
 
 const TONES: Record<TileTone, string> = {

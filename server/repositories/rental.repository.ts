@@ -33,6 +33,7 @@ const RENTAL_SELECT = `
   total_amount,
   notes,
   created_at,
+  archived_at,
   commissioner_id,
   commission_per_day,
   commission_amount,
@@ -112,16 +113,32 @@ const RENTAL_SELECT = `
   )
 `
 
-const RENTAL_SELECT_BASE = RENTAL_SELECT.replace(/\n\s*booked_on_sale,/, '\n')
+let includeBookedOnSale = true
+let includeArchivedAt = true
 let activeRentalSelect = RENTAL_SELECT
 
-function isMissingBookedOnSaleColumn(error: { code?: string, message?: string } | null) {
+function isMissingColumn(error: { code?: string, message?: string } | null, column: string) {
   if (!error) {
     return false
   }
   const text = `${error.code ?? ''} ${error.message ?? ''}`
-  return /booked_on_sale/i.test(text)
+  return new RegExp(column, 'i').test(text)
     && (error.code === '42703' || error.code === 'PGRST204' || /column|schema cache/i.test(text))
+}
+
+function isMissingBookedOnSaleColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, 'booked_on_sale')
+}
+
+function rentalSelectFor(includeSale: boolean, includeArchive: boolean) {
+  let select = RENTAL_SELECT
+  if (!includeSale) {
+    select = select.replace(/\n\s*booked_on_sale,/, '\n')
+  }
+  if (!includeArchive) {
+    select = select.replace(/\n\s*archived_at,/, '\n')
+  }
+  return select
 }
 
 function rentalSelectClause() {
@@ -129,30 +146,34 @@ function rentalSelectClause() {
 }
 
 let rentalSelectReady: Promise<void> | null = null
-let lastBookedOnSaleProbeAt = 0
-const BOOKED_ON_SALE_REPROBE_MS = 15_000
+let lastSelectProbeAt = 0
+const SELECT_REPROBE_MS = 15_000
 
-/** Probe once; if the column was missing, re-check later so pasting the SQL mid-session recovers. */
+/** Probe once; if a column was missing, re-check later so pasting the SQL mid-session recovers. */
 async function ensureRentalSelect(client: Client) {
   if (
-    activeRentalSelect === RENTAL_SELECT_BASE
-    && Date.now() - lastBookedOnSaleProbeAt >= BOOKED_ON_SALE_REPROBE_MS
+    (!includeBookedOnSale || !includeArchivedAt)
+    && Date.now() - lastSelectProbeAt >= SELECT_REPROBE_MS
   ) {
     rentalSelectReady = null
   }
   if (!rentalSelectReady) {
-    lastBookedOnSaleProbeAt = Date.now()
+    lastSelectProbeAt = Date.now()
     rentalSelectReady = (async () => {
-      const { error } = await client.from('rental_items').select('booked_on_sale').limit(1)
-      if (isMissingBookedOnSaleColumn(error)) {
-        activeRentalSelect = RENTAL_SELECT_BASE
-      }
-      else if (!error) {
-        activeRentalSelect = RENTAL_SELECT
-      }
+      const [{ error: saleError }, { error: archiveError }] = await Promise.all([
+        client.from('rental_items').select('booked_on_sale').limit(1),
+        client.from('rental_requests').select('archived_at').limit(1),
+      ])
+      includeBookedOnSale = !isMissingBookedOnSaleColumn(saleError)
+      includeArchivedAt = !isMissingColumn(archiveError, 'archived_at')
+      activeRentalSelect = rentalSelectFor(includeBookedOnSale, includeArchivedAt)
     })()
   }
   await rentalSelectReady
+}
+
+export function rentalArchiveColumnReady() {
+  return includeArchivedAt
 }
 
 const CALENDAR_SELECT = `
@@ -191,7 +212,7 @@ export async function insertRentalRequest(client: Client, values: Database['publ
 
 export async function insertRentalItem(client: Client, values: Database['public']['Tables']['rental_items']['Insert']) {
   await ensureRentalSelect(client)
-  const payload = activeRentalSelect === RENTAL_SELECT_BASE
+  const payload = !includeBookedOnSale
     ? (({ booked_on_sale: _bookedOnSale, ...rest }) => rest)(values)
     : values
 
@@ -399,7 +420,7 @@ export async function updateRentalItemByRentalId(
           hourly_price: values.billingUnit === 'hour' ? values.hourlyPrice ?? null : null,
         }
       : {}),
-    ...(values.bookedOnSale === undefined || activeRentalSelect === RENTAL_SELECT_BASE
+    ...(values.bookedOnSale === undefined || !includeBookedOnSale
       ? {}
       : { booked_on_sale: values.bookedOnSale }),
   }
@@ -424,6 +445,27 @@ export async function updateRentalStatus(client: Client, uuid: string, status: R
 
   if (error || !data) {
     throw new AppError('We could not update that rental.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
+  }
+
+  return withAddonItems(client, data)
+}
+
+export async function archiveRentalRequest(client: Client, uuid: string) {
+  await ensureRentalSelect(client)
+  const archivedAt = new Date().toISOString()
+  const payload = includeArchivedAt
+    ? { status: 'cancelled' as const, archived_at: archivedAt }
+    : { status: 'cancelled' as const }
+  const { data, error } = await client
+    .from('rental_requests')
+    .update(payload)
+    .eq('uuid', uuid)
+    .in('status', ['draft', 'pending'])
+    .select(rentalSelectClause())
+    .single()
+
+  if (error || !data) {
+    throw new AppError('We could not archive that rental.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
   return withAddonItems(client, data)
@@ -566,6 +608,7 @@ export async function listRentals(client: Client, filters: {
   sort?: 'recent' | 'admin'
   from: number
   to: number
+  hideArchived?: boolean
 }) {
   await ensureRentalSelect(client)
   let query = client
@@ -619,6 +662,10 @@ export async function listRentals(client: Client, filters: {
       : query.ilike('code', `%${filters.search}%`)
   }
 
+  if (filters.hideArchived && includeArchivedAt) {
+    query = query.is('archived_at', null)
+  }
+
   const { data, error, count } = await query
 
   if (error) {
@@ -632,7 +679,7 @@ export async function listPendingRentalIdentities(client: Client) {
   const { data, error } = await client
     .from('rental_requests')
     .select('id, uuid, code, status, customer_id, commissioner_id, updated_at')
-    .eq('status', 'pending')
+    .in('status', ['draft', 'pending'])
     .order('updated_at', { ascending: true })
     .limit(200)
 
@@ -763,4 +810,29 @@ export async function findCalendarRentalsByCode(client: Client, search: string) 
   }
 
   return data ?? []
+}
+
+/** Own draft and pending windows for one kit. Used by the signed-in Check availability calendar. */
+export async function listOwnDraftPendingRanges(
+  client: Client,
+  customerId: number,
+  productId: number,
+) {
+  const { data, error } = await client
+    .from('rental_requests')
+    .select('starts_on, ends_on, pickup_at, return_at, rental_items!inner(product_id)')
+    .eq('customer_id', customerId)
+    .in('status', ['draft', 'pending'])
+    .eq('rental_items.product_id', productId)
+
+  if (error) {
+    throw new AppError('We could not load your bookings for those dates.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return (data ?? []).map(row => ({
+    startsOn: row.starts_on,
+    endsOn: row.ends_on,
+    pickupAt: row.pickup_at,
+    returnAt: row.return_at,
+  }))
 }

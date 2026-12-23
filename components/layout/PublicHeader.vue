@@ -80,6 +80,7 @@ function submitSearch() {
         </UPopover>
 
         <template v-if="isAuthenticated">
+          <AccountNotificationBell />
           <NuxtLink
             :to="homePath"
             class="inline-flex items-center gap-2 rounded-full border border-[#12201a]/15 py-1 pr-3 pl-1 text-sm text-[#12201a] hover:bg-[#f3f5f4]"
@@ -121,21 +122,23 @@ function submitSearch() {
         </template>
       </div>
 
-      <UButton
-        class="lg:hidden"
-        color="neutral"
-        variant="ghost"
-        square
-        :aria-expanded="mobileOpen"
-        aria-controls="mobile-nav"
-        aria-label="Open menu"
-        @click="mobileOpen = true"
-      >
+      <div class="flex items-center gap-1 lg:hidden">
+        <AccountNotificationBell v-if="isAuthenticated" />
+        <UButton
+          color="neutral"
+          variant="ghost"
+          square
+          :aria-expanded="mobileOpen"
+          aria-controls="mobile-nav"
+          aria-label="Open menu"
+          @click="mobileOpen = true"
+        >
         <UIcon
           name="i-lucide-menu"
           class="size-5"
         />
       </UButton>
+      </div>
     </div>
 
     <USlideover

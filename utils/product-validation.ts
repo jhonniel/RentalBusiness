@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DEFAULT_PICKUP_TIME, MAX_RENTAL_HOURS, MIN_RENTAL_HOURS, isPastBusinessDateTime, isPickupTime } from './rental-window'
 import { EQUIPMENT_STATUSES, PRICE_FIELD_KEYS, PRODUCT_STATUSES } from './constants'
 import { calendarDateInZone, isPastBusinessDate } from './datetime'
-import { parseSaleEndsAt } from './product-sale'
+import { dailySaleWindowsOverlap, parseSaleEndsAt, snapshotDailySale, type DailySaleWindow } from './product-sale'
 
 const money = z.coerce.number().finite().min(0, 'Amount cannot be negative.')
 const optionalMoney = z.preprocess(
@@ -26,6 +26,13 @@ export const productImageUpdateSchema = z.object({
 
 export type ProductImageUpdateInput = z.infer<typeof productImageUpdateSchema>
 
+function legacyDailySaleStart(endsAt: string | null) {
+  if (endsAt && Date.parse(endsAt) <= Date.now()) {
+    return new Date(Date.parse(endsAt) - 60_000).toISOString()
+  }
+  return new Date().toISOString()
+}
+
 export const productInputSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
   categoryUuid: z.string().uuid('Choose a category.'),
@@ -33,10 +40,20 @@ export const productInputSchema = z.object({
   shortDescription: z.string().trim().max(280).default(''),
   dailyPrice: money,
   saleDailyPrice: optionalMoney.default(null),
+  saleStartsAt: z.preprocess(
+    value => value === '' || value === null || value === undefined ? null : value,
+    z.string().trim().max(40).nullable(),
+  ).default(null),
   saleEndsAt: z.preprocess(
     value => value === '' || value === null || value === undefined ? null : value,
     z.string().trim().max(40).nullable(),
   ).default(null),
+  dailySales: z.array(z.object({
+    uuid: z.string().uuid().optional(),
+    saleDailyPrice: money,
+    startsAt: z.string().trim().min(1, 'Choose when the daily sale starts.').max(40),
+    endsAt: z.string().trim().min(1, 'Choose when the daily sale ends.').max(40),
+  }).strict()).max(12, 'Schedule at most 12 daily sales.').optional(),
   saleBadge: z.preprocess(
     value => value === '' || value === null || value === undefined ? null : value,
     z.string().trim().max(24, 'Keep the badge under 24 characters.').nullable(),
@@ -97,18 +114,64 @@ export const productInputSchema = z.object({
 }).refine(data => data.hourlyDiscount !== 'hours' || data.hourlyLessHours >= 1, {
   message: 'Enter how many hours to take off.',
   path: ['hourlyLessHours'],
-}).refine(data => data.saleDailyPrice === null || Boolean(data.saleEndsAt), {
+}).refine(data => Boolean(data.dailySales) || data.saleDailyPrice === null || Boolean(data.saleEndsAt), {
   message: 'Choose when the sale ends.',
   path: ['saleEndsAt'],
-}).refine(data => data.saleDailyPrice !== null || data.saleEndsAt === null, {
+}).refine(data => Boolean(data.dailySales) || data.saleDailyPrice !== null || data.saleEndsAt === null, {
   message: 'Enter a sale price lower than the daily price.',
   path: ['saleDailyPrice'],
-}).refine(data => data.saleDailyPrice === null || data.saleDailyPrice < data.dailyPrice, {
+}).refine(data => Boolean(data.dailySales) || data.saleDailyPrice === null || data.saleDailyPrice < data.dailyPrice, {
   message: 'Sale price must be lower than the daily price.',
   path: ['saleDailyPrice'],
-}).refine(data => data.saleEndsAt === null || parseSaleEndsAt(data.saleEndsAt) !== null, {
+}).refine(data => Boolean(data.dailySales) || data.saleEndsAt === null || parseSaleEndsAt(data.saleEndsAt) !== null, {
   message: 'Choose a valid sale end date and time.',
   path: ['saleEndsAt'],
+}).refine(data => Boolean(data.dailySales) || data.saleStartsAt === null || parseSaleEndsAt(data.saleStartsAt) !== null, {
+  message: 'Choose a valid sale start date and time.',
+  path: ['saleStartsAt'],
+}).refine((data) => {
+  if (!data.dailySales) {
+    return true
+  }
+  return data.dailySales.every(sale => sale.saleDailyPrice < data.dailyPrice)
+}, {
+  message: 'Sale price must be lower than the daily price.',
+  path: ['dailySales'],
+}).refine((data) => {
+  if (!data.dailySales) {
+    return true
+  }
+  return data.dailySales.every(sale => parseSaleEndsAt(sale.startsAt) && parseSaleEndsAt(sale.endsAt))
+}, {
+  message: 'Choose a valid daily sale start and end.',
+  path: ['dailySales'],
+}).refine((data) => {
+  if (!data.dailySales) {
+    return true
+  }
+  return data.dailySales.every((sale) => {
+    const starts = parseSaleEndsAt(sale.startsAt)
+    const ends = parseSaleEndsAt(sale.endsAt)
+    return Boolean(starts && ends && Date.parse(ends) > Date.parse(starts))
+  })
+}, {
+  message: 'Daily sale end must be after the start.',
+  path: ['dailySales'],
+}).refine((data) => {
+  if (!data.dailySales || data.dailySales.length < 2) {
+    return true
+  }
+  const windows = data.dailySales.map(sale => ({
+    saleDailyPrice: sale.saleDailyPrice,
+    startsAt: parseSaleEndsAt(sale.startsAt) || '',
+    endsAt: parseSaleEndsAt(sale.endsAt) || '',
+  }))
+  return windows.every((sale, index) => windows.every((other, otherIndex) => (
+    index >= otherIndex || !dailySaleWindowsOverlap(sale, other)
+  )))
+}, {
+  message: 'Daily sales cannot overlap. Give each sale its own start and end.',
+  path: ['dailySales'],
 }).refine(data => data.saleHourlyPrice === null || Boolean(data.saleHourlyEndsAt), {
   message: 'Choose when the hourly sale ends.',
   path: ['saleHourlyEndsAt'],
@@ -124,14 +187,33 @@ export const productInputSchema = z.object({
 }).refine(data => data.saleHourlyEndsAt === null || parseSaleEndsAt(data.saleHourlyEndsAt) !== null, {
   message: 'Choose a valid hourly sale end date and time.',
   path: ['saleHourlyEndsAt'],
-}).transform(data => ({
-  ...data,
-  saleDailyPrice: data.saleDailyPrice,
-  saleEndsAt: data.saleDailyPrice === null ? null : parseSaleEndsAt(data.saleEndsAt),
-  saleBadge: data.saleBadge ? data.saleBadge.trim() || null : null,
-  saleHourlyPrice: data.saleHourlyPrice,
-  saleHourlyEndsAt: data.saleHourlyPrice === null ? null : parseSaleEndsAt(data.saleHourlyEndsAt),
-}))
+}).transform((data) => {
+  const dailySales: Array<DailySaleWindow & { uuid?: string }> = data.dailySales
+    ? data.dailySales.map(sale => ({
+        uuid: sale.uuid,
+        saleDailyPrice: sale.saleDailyPrice,
+        startsAt: parseSaleEndsAt(sale.startsAt) || '',
+        endsAt: parseSaleEndsAt(sale.endsAt) || '',
+      }))
+    : data.saleDailyPrice === null
+      ? []
+      : [{
+          saleDailyPrice: data.saleDailyPrice,
+          startsAt: parseSaleEndsAt(data.saleStartsAt) || legacyDailySaleStart(parseSaleEndsAt(data.saleEndsAt)),
+          endsAt: parseSaleEndsAt(data.saleEndsAt) || '',
+        }]
+  const snapshot = snapshotDailySale(dailySales, data.dailyPrice)
+  return {
+    ...data,
+    dailySales,
+    saleDailyPrice: snapshot?.saleDailyPrice ?? null,
+    saleStartsAt: snapshot?.startsAt ?? null,
+    saleEndsAt: snapshot?.endsAt ?? null,
+    saleBadge: data.saleBadge ? data.saleBadge.trim() || null : null,
+    saleHourlyPrice: data.saleHourlyPrice,
+    saleHourlyEndsAt: data.saleHourlyPrice === null ? null : parseSaleEndsAt(data.saleHourlyEndsAt),
+  }
+})
 
 export const productListQuerySchema = z.object({
   search: z.string().trim().max(80).optional(),
@@ -206,6 +288,19 @@ export const availabilityQuerySchema = z.object({
 }).refine(data => !isPastBusinessDateTime(data.startsOn, data.pickupTime), {
   message: 'Choose a later pickup time.',
   path: ['pickupTime'],
+})
+
+export const availabilityHoldsQuerySchema = z.object({
+  productUuid: z.string().uuid().optional(),
+  productSlug: z.string().trim().max(80).regex(/^[a-z0-9-]+$/, 'Choose a valid product.').optional(),
+  from: z.string().date().optional(),
+  to: z.string().date().optional(),
+}).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
+  message: 'Choose a product.',
+  path: ['productUuid'],
+}).refine(data => !data.from || !data.to || data.from <= data.to, {
+  message: 'End date must be on or after the start date.',
+  path: ['to'],
 })
 
 export const availabilityCalendarQuerySchema = z.object({

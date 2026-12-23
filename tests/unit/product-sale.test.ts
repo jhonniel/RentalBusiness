@@ -10,8 +10,11 @@ import {
   normalizeSaleBadge,
   normalizeSaleBadgeInput,
   parseSaleEndsAt,
+  pickActiveDailySale,
   productHourlySaleActive,
   productSaleActive,
+  saleDatesForWindows,
+  saleDatesInWindow,
   utcIsoToManilaLocal,
 } from '../../utils/product-sale'
 import { toCatalogProduct, toPublicProduct } from '../../utils/catalog'
@@ -48,6 +51,48 @@ describe('equipment sale price', () => {
     expect(effectiveProductDailyPrice(2500, 1999, ends, during)).toBe(1999)
     expect(productSaleActive(2500, 1999, ends, after)).toBe(false)
     expect(effectiveProductDailyPrice(2500, 1999, ends, after)).toBe(2500)
+  })
+
+  it('waits for the daily sale start, then charges that sale until it ends', () => {
+    const starts = '2026-12-30T02:00:00.000Z'
+    expect(productSaleActive(2500, 1999, ends, Date.parse('2026-12-30T01:00:00.000Z'), starts)).toBe(false)
+    expect(productSaleActive(2500, 1999, ends, during, starts)).toBe(true)
+    expect(pickActiveDailySale([
+      { saleDailyPrice: 1899, startsAt: '2026-12-20T00:00:00.000Z', endsAt: '2026-12-22T00:00:00.000Z' },
+      { saleDailyPrice: 1799, startsAt: starts, endsAt: ends },
+    ], 2500, during)?.saleDailyPrice).toBe(1799)
+  })
+
+  it('lists Asia/Manila days for each scheduled daily sale window', () => {
+    expect(saleDatesForWindows({
+      from: '2026-12-23',
+      to: '2026-12-31',
+      windows: [
+        { startsAt: '2026-12-24T16:00:00.000Z', endsAt: '2026-12-26T02:00:00.000Z' },
+        { startsAt: '2026-12-28T00:00:00.000Z', endsAt: '2026-12-29T16:00:00.000Z' },
+      ],
+    })).toEqual(['2026-12-25', '2026-12-26', '2026-12-28', '2026-12-29'])
+  })
+
+  it('lists Asia/Manila days a sale still covers in a date window', () => {
+    expect(saleDatesInWindow({
+      from: '2026-12-23',
+      to: '2026-12-31',
+      saleEndsAt: '2026-12-25T02:00:00.000Z',
+      saleActive: true,
+    })).toEqual(['2026-12-23', '2026-12-24', '2026-12-25'])
+    expect(saleDatesInWindow({
+      from: '2026-12-23',
+      to: '2026-12-31',
+      saleEndsAt: '2026-12-25T16:00:00.000Z',
+      saleActive: true,
+    })).toEqual(['2026-12-23', '2026-12-24', '2026-12-25'])
+    expect(saleDatesInWindow({
+      from: '2026-12-23',
+      to: '2026-12-31',
+      saleEndsAt: '2026-12-25T02:00:00.000Z',
+      saleActive: false,
+    })).toEqual([])
   })
 
   it('ignores a sale that is not lower than the real price', () => {
@@ -249,6 +294,33 @@ describe('equipment sale price', () => {
     expect(catalog.onSale).toBe(false)
     expect(catalog.originalDailyPrice).toBeNull()
     expect(catalog.saleEndsAt).toBeNull()
+  })
+
+  it('accepts more than one daily sale with its own start and end', () => {
+    const parsed = productInputSchema.parse({
+      name: 'Sony A7 IV',
+      categoryUuid: '11111111-1111-4111-8111-111111111111',
+      dailyPrice: 2500,
+      dailySales: [
+        { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00' },
+        { saleDailyPrice: 1899, startsAt: '2026-12-28T08:00', endsAt: '2026-12-30T18:00' },
+      ],
+    })
+    expect(parsed.dailySales).toHaveLength(2)
+    expect(parsed.dailySales[0]?.startsAt).toBe('2026-12-24T00:00:00.000Z')
+    expect(parsed.dailySales[1]?.saleDailyPrice).toBe(1899)
+  })
+
+  it('rejects overlapping daily sales', () => {
+    expect(productInputSchema.safeParse({
+      name: 'Sony A7 IV',
+      categoryUuid: '11111111-1111-4111-8111-111111111111',
+      dailyPrice: 2500,
+      dailySales: [
+        { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00' },
+        { saleDailyPrice: 1899, startsAt: '2026-12-26T12:00', endsAt: '2026-12-28T18:00' },
+      ],
+    }).success).toBe(false)
   })
 
   it('accepts a lower sale price with an end time and stores that time in UTC', () => {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import type { CommissionerCommissionsResponse } from '~/types/commission'
 import type { CommissionerPromoQrLink } from '~/types/notification'
 import type { PublicRental } from '~/types/rental'
 import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
+import { commissionerPayoutLabel } from '~/utils/commission'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { commissionerBookingUrl, commissionerShareToken } from '~/utils/commissioner-referral'
 
@@ -21,6 +23,7 @@ const { profile } = useAuth()
 const config = useRuntimeConfig()
 const { data, error, pending } = await useFetch<{ items: PublicRental[] }>('/api/commissioner/rentals')
 const { data: promoQrs } = await useFetch<{ items: CommissionerPromoQrLink[] }>('/api/commissioner/promo-qrs')
+const { data: commissions } = await useFetch<CommissionerCommissionsResponse>('/api/commissioner/commissions')
 
 const bookingLink = computed(() => {
   const person = profile.value
@@ -83,16 +86,16 @@ function clientName(rental: PublicRental) {
 
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-3">
-      <div>
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div class="min-w-0">
         <p class="text-xs font-medium uppercase tracking-[0.22em] text-lumen-700">
           Commissioner
         </p>
         <h1 class="mt-2 text-2xl font-medium text-stone-900">
           Bookings
         </h1>
-        <p class="mt-1 text-sm text-stone-600">
-          Equipment you booked for a client stays on the calendar until you or the shop cancels it. The shop still confirms the booking.
+        <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-600">
+          Equipment booked for a client stays on the calendar until you or the shop cancels it. The shop still confirms the booking.
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -105,6 +108,13 @@ function clientName(rental: PublicRental) {
         >
           Copy booking link
         </UButton>
+        <UButton
+          to="/commissioner/commissions"
+          color="neutral"
+          variant="outline"
+        >
+          View commissions
+        </UButton>
         <UButton to="/commissioner/bookings/new">
           New booking
         </UButton>
@@ -112,17 +122,70 @@ function clientName(rental: PublicRental) {
     </div>
 
     <div
+      v-if="commissions"
+      class="grid gap-3 sm:grid-cols-3"
+    >
+      <NuxtLink
+        to="/commissioner/commissions"
+        class="rounded-xl border border-stone-200 bg-white px-4 py-4 hover:bg-stone-50"
+      >
+        <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+          Unclaimed
+        </p>
+        <p class="mt-2 text-xl font-medium text-stone-900">
+          {{ formatMoney(commissions.unclaimedAmount) }}
+        </p>
+      </NuxtLink>
+      <NuxtLink
+        to="/commissioner/commissions"
+        class="rounded-xl border border-stone-200 bg-white px-4 py-4 hover:bg-stone-50"
+      >
+        <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+          Collected
+        </p>
+        <p class="mt-2 text-xl font-medium text-stone-900">
+          {{ formatMoney(commissions.collectedAmount) }}
+        </p>
+      </NuxtLink>
+      <NuxtLink
+        to="/commissioner/commissions"
+        class="rounded-xl border border-stone-200 bg-white px-4 py-4 hover:bg-stone-50"
+      >
+        <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+          Waiting
+        </p>
+        <p class="mt-2 text-xl font-medium text-stone-900">
+          {{ formatMoney(commissions.waitingAmount) }}
+        </p>
+      </NuxtLink>
+    </div>
+
+    <div
       v-if="bookingLink"
       class="rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm text-stone-600"
     >
-      <p class="font-medium text-stone-900">
-        Your customer booking link
-      </p>
-      <p class="mt-1 break-all font-mono text-xs text-stone-500">
-        {{ bookingLink }}
-      </p>
+      <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+        <div class="min-w-0">
+          <p class="font-medium text-stone-900">
+            Your customer booking link
+          </p>
+          <p class="mt-1 break-all font-mono text-xs text-stone-500">
+            {{ bookingLink }}
+          </p>
+        </div>
+        <UButton
+          size="xs"
+          color="neutral"
+          variant="soft"
+          icon="i-lucide-copy"
+          class="shrink-0"
+          @click="copyBookingLink"
+        >
+          Copy
+        </UButton>
+      </div>
       <p class="mt-2">
-        When a customer books through this link, the shop sees you as the commissioner for that booking. The shop can still change the assignment later.
+        When a customer books through this link, the shop sees you as the commissioner for that booking.
       </p>
     </div>
 
@@ -209,7 +272,7 @@ function clientName(rental: PublicRental) {
       >
         <NuxtLink
           :to="`/commissioner/bookings/${rental.code}`"
-          class="grid gap-3 px-4 py-4 hover:bg-stone-50 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
+          class="flex flex-col gap-3 px-4 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
         >
           <div class="min-w-0">
             <p class="flex min-w-0 items-center gap-2 font-medium text-stone-900">
@@ -221,13 +284,20 @@ function clientName(rental: PublicRental) {
             </p>
             <p class="mt-1 text-sm text-stone-500">
               {{ rental.code }} · {{ clientName(rental) }}
-              · {{ formatBusinessDateTime(rental.pickupAt) }} – {{ formatBusinessDateTime(rental.returnAt) }}
+            </p>
+            <p class="mt-0.5 text-sm text-stone-500">
+              {{ formatBusinessDateTime(rental.pickupAt) }} – {{ formatBusinessDateTime(rental.returnAt) }}
             </p>
           </div>
-          <div class="flex items-center gap-3">
-            <p class="text-sm text-stone-700">
-              {{ formatMoney(rental.commissionAmount || 0) }}
-            </p>
+          <div class="flex shrink-0 items-center justify-between gap-3 sm:justify-end">
+            <div class="text-left sm:text-right">
+              <p class="text-sm font-medium text-stone-900">
+                {{ formatMoney(rental.commissionAmount || 0) }}
+              </p>
+              <p class="text-xs text-stone-500">
+                {{ commissionerPayoutLabel(rental.commissionStatus, rental.status) }}
+              </p>
+            </div>
             <StatusBadge :status="rental.status" />
           </div>
         </NuxtLink>

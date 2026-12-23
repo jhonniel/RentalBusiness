@@ -1964,7 +1964,7 @@ export async function confirmAdminRental(event: H3Event, client: Client, profile
   await insertNotification(client, {
     recipient_id: identity.customer_id,
     type: fullyCovered ? 'rental.approved' : 'rental.confirmed',
-    title: fullyCovered ? 'Booking confirmed' : 'Booking confirmed',
+    title: fullyCovered ? 'Rental approved' : 'Booking confirmed',
     body: fullyCovered
       ? `Your rental ${rental.code} is confirmed and will be prepared for pickup.`
       : `The shop confirmed rental ${rental.code}. You can pay the down payment now.`,
@@ -2024,6 +2024,15 @@ export async function approveAdminRental(event: H3Event, client: Client, profile
     title: 'Rental approved',
     body: `Your rental ${rental.code} is approved and will be prepared for pickup.`,
     metadata: { rentalUuid: rental.uuid, rentalCode: rental.code },
+  })
+
+  await notifyCustomerBookingConfirmed(client, rental, {
+    needsPayment: false,
+  }).catch((error) => {
+    logger.warn('Booking approval email was not sent', {
+      rentalUuid: rental.uuid,
+      cause: error instanceof Error ? error.message : String(error),
+    })
   })
 
   const next = toShopRental(row)

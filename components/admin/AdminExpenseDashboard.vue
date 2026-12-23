@@ -84,7 +84,7 @@ const statusItems = computed<ReportBarItem[]>(() => summary.value
 
     <div
       v-if="loading && !report"
-      class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6"
+      class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 2xl:grid-cols-6"
       role="status"
       aria-busy="true"
     >
@@ -97,7 +97,7 @@ const statusItems = computed<ReportBarItem[]>(() => summary.value
     </div>
 
     <template v-else-if="report">
-      <div class="grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:grid-cols-6">
+      <div class="grid grid-flow-row-dense grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 2xl:grid-cols-6">
         <component
           :is="card.to ? NuxtLinkComponent : 'article'"
           v-for="(card, index) in cards"
@@ -113,12 +113,11 @@ const statusItems = computed<ReportBarItem[]>(() => summary.value
           >
             {{ card.label }}
           </p>
-          <p
-            class="truncate font-semibold tabular-nums tracking-tight"
-            :class="index === 0 ? 'text-3xl sm:text-4xl' : ['text-xl sm:text-2xl', card.tone || 'text-stone-900']"
-          >
-            {{ card.value }}
-          </p>
+          <AdminFitValue
+            :value="card.value"
+            :wide="index === 0"
+            :class="index === 0 ? '' : (card.tone || 'text-stone-900')"
+          />
           <p
             v-if="card.hint"
             class="-mt-2 text-xs"
