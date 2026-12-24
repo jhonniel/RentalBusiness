@@ -9,6 +9,8 @@ import {
   manilaLocalToUtcIso,
   normalizeSaleBadge,
   normalizeSaleBadgeInput,
+  dailySaleStartError,
+  earliestNewDailySaleStartLocal,
   parseSaleEndsAt,
   pickActiveDailySale,
   productHourlySaleActive,
@@ -302,13 +304,67 @@ describe('equipment sale price', () => {
       categoryUuid: '11111111-1111-4111-8111-111111111111',
       dailyPrice: 2500,
       dailySales: [
-        { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00' },
-        { saleDailyPrice: 1899, startsAt: '2026-12-28T08:00', endsAt: '2026-12-30T18:00' },
+        { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00', saleBadge: 'Promo' },
+        { saleDailyPrice: 1899, startsAt: '2026-12-28T08:00', endsAt: '2026-12-30T18:00', saleBadge: 'Hot' },
       ],
     })
     expect(parsed.dailySales).toHaveLength(2)
     expect(parsed.dailySales[0]?.startsAt).toBe('2026-12-24T00:00:00.000Z')
     expect(parsed.dailySales[1]?.saleDailyPrice).toBe(1899)
+    expect(parsed.dailySales[0]?.saleBadge).toBe('Promo')
+    expect(parsed.dailySales[1]?.saleBadge).toBe('Hot')
+  })
+
+  it('shows the active daily sale badge on the catalog', () => {
+    const catalog = toCatalogProduct({
+      uuid: '22222222-2222-4222-8222-222222222222',
+      slug: 'sony-a7-iv',
+      sku: 'CAM-A7IV',
+      name: 'Sony A7 IV',
+      description: 'Full-frame body',
+      short_description: 'Hybrid stills and video',
+      daily_price: 2500,
+      weekly_price: 14000,
+      monthly_price: null,
+      deposit_amount: 10000,
+      late_fee: 500,
+      replacement_value: 180000,
+      quantity: 3,
+      reserved_quantity: 0,
+      rented_quantity: 1,
+      damaged_quantity: 0,
+      maintenance_quantity: 0,
+      lost_quantity: 0,
+      available_quantity: 2,
+      status: 'active',
+      condition: 'excellent',
+      specifications: {},
+      included_accessories: [],
+      rental_rules: null,
+      model_path: null,
+      is_featured: true,
+      sale_badge: 'Sale',
+      daily_sales: [
+        {
+          uuid: '33333333-3333-4333-8333-333333333333',
+          sale_daily_price: 1999,
+          starts_at: '2020-01-01T00:00:00.000Z',
+          ends_at: '2099-01-01T00:00:00.000Z',
+          sale_badge: 'Hot',
+        },
+      ],
+      product_categories: {
+        uuid: '11111111-1111-4111-8111-111111111111',
+        slug: 'cameras',
+        name: 'Cameras',
+        description: null,
+        sort_order: 1,
+        is_active: true,
+      },
+    }, [], '')
+
+    expect(catalog.onSale).toBe(true)
+    expect(catalog.saleBadge).toBe('Hot')
   })
 
   it('rejects overlapping daily sales', () => {
@@ -319,6 +375,51 @@ describe('equipment sale price', () => {
       dailySales: [
         { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00' },
         { saleDailyPrice: 1899, startsAt: '2026-12-26T12:00', endsAt: '2026-12-28T18:00' },
+      ],
+    }).success).toBe(false)
+  })
+
+  it('rejects a new daily sale start in the past and on a day that already has a sale running', () => {
+    const now = Date.parse('2026-12-24T08:00:00.000Z')
+    const running = {
+      uuid: '11111111-1111-4111-8111-111111111111',
+      saleDailyPrice: 1999,
+      startsAt: '2026-12-21T10:04:00.000Z',
+      endsAt: '2026-12-25T02:00:00.000Z',
+    }
+
+    expect(dailySaleStartError([
+      running,
+      { saleDailyPrice: 1899, startsAt: '2026-12-23T08:00', endsAt: '2026-12-28T18:00' },
+    ], [running], now)).toBe('Choose a daily sale start that has not passed.')
+
+    expect(dailySaleStartError([
+      running,
+      { saleDailyPrice: 1899, startsAt: '2026-12-24T16:00', endsAt: '2026-12-28T18:00' },
+    ], [running], now)).toBe('A daily sale cannot start on a day that already has a daily sale running.')
+
+    expect(dailySaleStartError([
+      running,
+      { saleDailyPrice: 1899, startsAt: '2026-12-25T10:01', endsAt: '2026-12-28T18:00' },
+    ], [running], now)).toBe('A daily sale cannot start on a day that already has a daily sale running.')
+
+    expect(dailySaleStartError([
+      running,
+      { saleDailyPrice: 1899, startsAt: '2026-12-26T00:00', endsAt: '2026-12-28T18:00' },
+    ], [running], now)).toBeNull()
+
+    expect(dailySaleStartError([running], [running], now)).toBeNull()
+    expect(earliestNewDailySaleStartLocal([running], now)).toBe('2026-12-26T00:00')
+  })
+
+  it('rejects a daily sale that starts when another daily sale ends', () => {
+    expect(productInputSchema.safeParse({
+      name: 'Sony A7 IV',
+      categoryUuid: '11111111-1111-4111-8111-111111111111',
+      dailyPrice: 2500,
+      dailySales: [
+        { saleDailyPrice: 1999, startsAt: '2026-12-24T08:00', endsAt: '2026-12-26T18:00' },
+        { saleDailyPrice: 1899, startsAt: '2026-12-26T18:00', endsAt: '2026-12-28T18:00' },
       ],
     }).success).toBe(false)
   })

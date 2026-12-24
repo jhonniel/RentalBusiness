@@ -529,11 +529,13 @@ function unpaidExtensionDue(rental: OpenMoneyRentalRow): number {
 
 function rentalClosedForOpenMoney(rental: OpenMoneyRentalRow) {
   return rental.status === 'draft'
+    || rental.status === 'pending'
+    || rental.status === 'completed'
     || Boolean(rental.archivedAt)
     || (CANCELLED_RENTAL_STATUSES as readonly string[]).includes(rental.status)
 }
 
-/** Rent still to collect on one booking: pending or awaiting rent, a paid-booking balance, or an unpaid extension. */
+/** Rent still to collect on one booking: awaiting payment, a paid-booking balance, or an unpaid extension. */
 function openRentDue(rental: OpenMoneyRentalRow): number {
   if (rentalClosedForOpenMoney(rental)) {
     return 0
@@ -547,7 +549,7 @@ function openRentDue(rental: OpenMoneyRentalRow): number {
     extensions: rental.extensions ?? [],
   })
   const balanceDue = balance?.balanceDue ?? 0
-  const waitingForFirstPayment = (rental.status === 'pending' || rental.status === 'awaiting_payment')
+  const waitingForFirstPayment = rental.status === 'awaiting_payment'
     && !mainPaidPayment(rental.payments)
   const bookingDue = balanceDue > 0
     ? balanceDue
@@ -573,7 +575,7 @@ function paymentDepositReleased(metadata: unknown) {
  * Payment Receive records rent only, so a paid open booking still holds the rental deposit
  * until the booking is finished or that deposit is returned or kept as non-refundable.
  */
-function rentalDepositHeld(rental: OpenMoneyRentalRow): number {
+export function rentalDepositHeld(rental: OpenMoneyRentalRow): number {
   if (rental.archivedAt || (DEPOSIT_CLOSED_STATUSES as readonly string[]).includes(rental.status)) {
     return 0
   }

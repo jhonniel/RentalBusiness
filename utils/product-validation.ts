@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DEFAULT_PICKUP_TIME, MAX_RENTAL_HOURS, MIN_RENTAL_HOURS, isPastBusinessDateTime, isPickupTime } from './rental-window'
 import { EQUIPMENT_STATUSES, PRICE_FIELD_KEYS, PRODUCT_STATUSES } from './constants'
 import { calendarDateInZone, isPastBusinessDate } from './datetime'
-import { dailySaleWindowsOverlap, parseSaleEndsAt, snapshotDailySale, type DailySaleWindow } from './product-sale'
+import { dailySaleWindowsOverlap, normalizeSaleBadgeInput, parseSaleEndsAt, snapshotDailySale, type DailySaleWindow } from './product-sale'
 
 const money = z.coerce.number().finite().min(0, 'Amount cannot be negative.')
 const optionalMoney = z.preprocess(
@@ -53,6 +53,10 @@ export const productInputSchema = z.object({
     saleDailyPrice: money,
     startsAt: z.string().trim().min(1, 'Choose when the daily sale starts.').max(40),
     endsAt: z.string().trim().min(1, 'Choose when the daily sale ends.').max(40),
+    saleBadge: z.preprocess(
+      value => value === '' || value === null || value === undefined ? null : value,
+      z.string().trim().max(24, 'Keep the badge under 24 characters.').nullable(),
+    ).optional(),
   }).strict()).max(12, 'Schedule at most 12 daily sales.').optional(),
   saleBadge: z.preprocess(
     value => value === '' || value === null || value === undefined ? null : value,
@@ -170,7 +174,7 @@ export const productInputSchema = z.object({
     index >= otherIndex || !dailySaleWindowsOverlap(sale, other)
   )))
 }, {
-  message: 'Daily sales cannot overlap. Give each sale its own start and end.',
+  message: 'Daily sales cannot overlap, and a sale cannot start at the end of another sale. Leave a gap between them.',
   path: ['dailySales'],
 }).refine(data => data.saleHourlyPrice === null || Boolean(data.saleHourlyEndsAt), {
   message: 'Choose when the hourly sale ends.',
@@ -194,6 +198,7 @@ export const productInputSchema = z.object({
         saleDailyPrice: sale.saleDailyPrice,
         startsAt: parseSaleEndsAt(sale.startsAt) || '',
         endsAt: parseSaleEndsAt(sale.endsAt) || '',
+        saleBadge: normalizeSaleBadgeInput(sale.saleBadge),
       }))
     : data.saleDailyPrice === null
       ? []
@@ -201,6 +206,7 @@ export const productInputSchema = z.object({
           saleDailyPrice: data.saleDailyPrice,
           startsAt: parseSaleEndsAt(data.saleStartsAt) || legacyDailySaleStart(parseSaleEndsAt(data.saleEndsAt)),
           endsAt: parseSaleEndsAt(data.saleEndsAt) || '',
+          saleBadge: normalizeSaleBadgeInput(data.saleBadge),
         }]
   const snapshot = snapshotDailySale(dailySales, data.dailyPrice)
   return {

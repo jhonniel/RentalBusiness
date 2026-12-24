@@ -23,6 +23,7 @@ export interface DailySaleWindow {
   saleDailyPrice: number
   startsAt: string
   endsAt: string
+  saleBadge?: string | null
 }
 
 export function productSaleActive(
@@ -67,6 +68,7 @@ export function pickActiveDailySale(
   ))
 }
 
+/** True when two daily sales overlap or one starts at the same time the other ends. */
 export function dailySaleWindowsOverlap(left: DailySaleWindow, right: DailySaleWindow) {
   const leftStart = Date.parse(left.startsAt)
   const leftEnd = Date.parse(left.endsAt)
@@ -75,7 +77,110 @@ export function dailySaleWindowsOverlap(left: DailySaleWindow, right: DailySaleW
   if (![leftStart, leftEnd, rightStart, rightEnd].every(Number.isFinite)) {
     return false
   }
-  return leftStart < rightEnd && rightStart < leftEnd
+  return leftStart <= rightEnd && rightStart <= leftEnd
+}
+
+function dailySaleInstant(value: string) {
+  return parseSaleEndsAt(value)
+}
+
+function sameDailySaleMinute(left: string, right: string) {
+  const leftIso = dailySaleInstant(left)
+  const rightIso = dailySaleInstant(right)
+  return Boolean(leftIso && rightIso && utcIsoToManilaLocal(leftIso) === utcIsoToManilaLocal(rightIso))
+}
+
+function dailySaleMinutePassed(startsAt: string, now: number) {
+  const start = dailySaleInstant(startsAt)
+  return Boolean(start && utcIsoToManilaLocal(start) < utcIsoToManilaLocal(new Date(now).toISOString()))
+}
+
+function dailySaleWindowRunning(sale: Pick<DailySaleWindow, 'startsAt' | 'endsAt'>, now: number) {
+  const starts = Date.parse(dailySaleInstant(sale.startsAt) || '')
+  const ends = Date.parse(dailySaleInstant(sale.endsAt) || '')
+  return Number.isFinite(starts) && Number.isFinite(ends) && starts <= now && ends > now
+}
+
+function dailySaleCoversDay(sale: Pick<DailySaleWindow, 'startsAt' | 'endsAt'>, day: string) {
+  const startsAt = dailySaleInstant(sale.startsAt)
+  const endsAt = dailySaleInstant(sale.endsAt)
+  if (!startsAt || !endsAt) {
+    return false
+  }
+  return saleDatesForWindows({
+    from: day,
+    to: day,
+    windows: [{ startsAt, endsAt }],
+  }).includes(day)
+}
+
+function keptDailySaleStart(
+  sale: Pick<DailySaleWindow, 'uuid' | 'startsAt'>,
+  existing: Array<Pick<DailySaleWindow, 'uuid' | 'startsAt'>>,
+) {
+  return existing.some(row => (
+    sameDailySaleMinute(sale.startsAt, row.startsAt)
+    && (!sale.uuid || !row.uuid || row.uuid === sale.uuid)
+  ))
+}
+
+/**
+ * New or changed daily sale starts must be now or later, and cannot fall on a day
+ * that already has another daily sale running. An unchanged saved start may stay.
+ */
+export function dailySaleStartError(
+  sales: Array<Pick<DailySaleWindow, 'uuid' | 'startsAt' | 'endsAt'>>,
+  existing: Array<Pick<DailySaleWindow, 'uuid' | 'startsAt'>> = [],
+  now = Date.now(),
+) {
+  for (const sale of sales) {
+    if (keptDailySaleStart(sale, existing)) {
+      continue
+    }
+    if (dailySaleMinutePassed(sale.startsAt, now)) {
+      return 'Choose a daily sale start that has not passed.'
+    }
+    const start = dailySaleInstant(sale.startsAt)
+    if (!start) {
+      continue
+    }
+    const day = calendarDateInZone(start)
+    const blocked = sales.some(other => (
+      other !== sale
+      && dailySaleWindowRunning(other, now)
+      && dailySaleCoversDay(other, day)
+    ))
+    if (blocked) {
+      return 'A daily sale cannot start on a day that already has a daily sale running.'
+    }
+  }
+  return null
+}
+
+/** Earliest Asia/Manila `datetime-local` a new daily sale may start. */
+export function earliestNewDailySaleStartLocal(
+  sales: Array<Pick<DailySaleWindow, 'startsAt' | 'endsAt'>>,
+  now = Date.now(),
+) {
+  let min = utcIsoToManilaLocal(new Date(now).toISOString())
+  const today = calendarDateInZone(new Date(now))
+  const running = sales.filter(sale => dailySaleWindowRunning(sale, now)).flatMap((sale) => {
+    const startsAt = dailySaleInstant(sale.startsAt)
+    const endsAt = dailySaleInstant(sale.endsAt)
+    return startsAt && endsAt ? [{ startsAt, endsAt }] : []
+  })
+  const last = saleDatesForWindows({
+    from: today,
+    to: '9999-12-31',
+    windows: running,
+  }).at(-1)
+  if (last) {
+    const next = `${addCalendarDays(last, 1)}T00:00`
+    if (next > min) {
+      min = next
+    }
+  }
+  return min
 }
 
 export function snapshotDailySale(

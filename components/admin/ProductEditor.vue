@@ -6,7 +6,7 @@ import { fieldErrors } from '~/utils/auth-validation'
 import { isPriceFieldHidden } from '~/utils/price-visibility'
 import { weeklyPriceFromDaily } from '~/utils/pricing'
 import { productInputSchema } from '~/utils/product-validation'
-import { DEFAULT_SALE_BADGE, utcIsoToManilaLocal } from '~/utils/product-sale'
+import { dailySaleStartError, DEFAULT_SALE_BADGE, earliestNewDailySaleStartLocal, utcIsoToManilaLocal } from '~/utils/product-sale'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { slugify } from '~/utils/slug'
 
@@ -47,6 +47,7 @@ const form = reactive({
             saleDailyPrice: props.product.saleDailyPrice,
             startsAt: props.product.saleStartsAt || new Date().toISOString(),
             endsAt: props.product.saleEndsAt,
+            saleBadge: props.product.saleBadge,
           }]
         : [])
   ).map(sale => ({
@@ -54,6 +55,9 @@ const form = reactive({
     saleDailyPrice: sale.saleDailyPrice,
     startsAt: utcIsoToManilaLocal(sale.startsAt),
     endsAt: utcIsoToManilaLocal(sale.endsAt),
+    saleBadge: sale.saleBadge && sale.saleBadge !== DEFAULT_SALE_BADGE
+      ? sale.saleBadge
+      : '',
   })),
   saleBadge: props.product?.saleBadge && props.product.saleBadge !== DEFAULT_SALE_BADGE
     ? props.product.saleBadge
@@ -121,17 +125,18 @@ const calculatedSaleWeekly = computed(() => {
   )
 })
 
-function manilaNowLocal() {
-  return utcIsoToManilaLocal(new Date().toISOString())
-}
-
 function addDailySale() {
   form.dailySales.push({
     uuid: '',
     saleDailyPrice: '',
-    startsAt: manilaNowLocal(),
+    startsAt: earliestNewDailySaleStartLocal(form.dailySales),
     endsAt: '',
+    saleBadge: '',
   })
+}
+
+function dailySaleStartMin(sale: { uuid: string }, index: number) {
+  return sale.uuid ? undefined : earliestNewDailySaleStartLocal(form.dailySales.filter((_, saleIndex) => saleIndex !== index))
 }
 
 function removeDailySale(index: number) {
@@ -176,6 +181,7 @@ async function onSubmit() {
         saleDailyPrice: sale.saleDailyPrice,
         startsAt: sale.startsAt,
         endsAt: sale.endsAt,
+        saleBadge: sale.saleBadge === '' ? null : sale.saleBadge,
       })),
     saleBadge: form.saleBadge === '' ? null : form.saleBadge,
     saleHourlyPrice: form.hourlyEnabled && form.saleHourlyPrice !== '' ? form.saleHourlyPrice : null,
@@ -199,6 +205,20 @@ async function onSubmit() {
   if (!parsed.success) {
     errors.value = fieldErrors(parsed.error)
     formError.value = parsed.error.issues[0]?.message || 'Please check the submitted information.'
+    return
+  }
+
+  const startError = dailySaleStartError(
+    parsed.data.dailySales,
+    props.product?.dailySales?.length
+      ? props.product.dailySales
+      : (props.product?.saleStartsAt
+          ? [{ startsAt: props.product.saleStartsAt }]
+          : []),
+  )
+  if (startError) {
+    errors.value = { dailySales: startError }
+    formError.value = startError
     return
   }
 
@@ -410,7 +430,7 @@ async function onSubmit() {
           Daily sale
         </h4>
         <p class="mt-1 text-xs text-stone-500">
-          Schedule one or more daily sales. Each sale has its own price, start, and end. The hourly sale is separate. While a daily sale is on, the catalog crosses out the real daily price and daily bookings use that sale price. Between sales, and after the last end, the real daily price is charged again. Sales cannot overlap. Times are Asia/Manila.
+          Schedule one or more daily sales. Each sale has its own price, start, and end. The hourly sale is separate. While a daily sale is on, the catalog crosses out the real daily price and daily bookings use that sale price. Between sales, and after the last end, the real daily price is charged again. Sales cannot overlap, and a sale cannot start at the end of another sale. A new start cannot be in the past, and it cannot fall on a day that already has a daily sale running. Times are Asia/Manila.
         </p>
         <div
           v-for="(sale, index) in form.dailySales"
@@ -448,6 +468,7 @@ async function onSubmit() {
               <UInput
                 v-model="sale.startsAt"
                 type="datetime-local"
+                :min="dailySaleStartMin(sale, index)"
                 :disabled="pending"
               />
             </label>
@@ -460,6 +481,18 @@ async function onSubmit() {
               />
             </label>
           </div>
+          <label class="mt-3 block text-sm sm:max-w-xs">
+            <span class="mb-1.5 block text-stone-700">Sale badge text</span>
+            <UInput
+              v-model="sale.saleBadge"
+              maxlength="24"
+              placeholder="Sale"
+              :disabled="pending"
+            />
+            <span class="mt-1 block text-xs text-stone-500">
+              Shown on the storefront while this daily sale is on. Leave blank for Sale.
+            </span>
+          </label>
         </div>
         <p
           v-if="errors.dailySales"
@@ -478,22 +511,6 @@ async function onSubmit() {
         >
           Add daily sale
         </UButton>
-        <label class="mt-3 block text-sm sm:max-w-xs">
-          <span class="mb-1.5 block text-stone-700">Sale badge text</span>
-          <UInput
-            v-model="form.saleBadge"
-            maxlength="24"
-            placeholder="Sale"
-            :disabled="pending"
-          />
-          <span class="mt-1 block text-xs text-stone-500">
-            Shown on the storefront when a daily or hourly sale is on (for example Promo, Hot, or 20% off). Leave blank for Sale.
-          </span>
-          <span
-            v-if="errors.saleBadge"
-            class="mt-1 block text-xs text-red-700"
-          >{{ errors.saleBadge }}</span>
-        </label>
         <label class="mt-3 flex items-start gap-2 text-sm text-stone-700">
           <input
             v-model="form.saleKeepLongStayLess"
@@ -619,6 +636,22 @@ async function onSubmit() {
               >{{ errors.saleHourlyEndsAt }}</span>
             </label>
           </div>
+          <label class="mt-3 block text-sm sm:max-w-xs">
+            <span class="mb-1.5 block text-stone-700">Sale badge text</span>
+            <UInput
+              v-model="form.saleBadge"
+              maxlength="24"
+              placeholder="Sale"
+              :disabled="pending || !form.hourlyEnabled"
+            />
+            <span class="mt-1 block text-xs text-stone-500">
+              Shown on the storefront when the hourly sale is on and no daily sale is on. Leave blank for Sale.
+            </span>
+            <span
+              v-if="errors.saleBadge"
+              class="mt-1 block text-xs text-red-700"
+            >{{ errors.saleBadge }}</span>
+          </label>
           <label class="mt-3 flex items-start gap-2 text-sm text-stone-700">
             <input
               v-model="form.saleKeepHourlyDiscount"

@@ -22,6 +22,7 @@ export interface PublicDailySale {
   saleDailyPrice: number
   startsAt: string
   endsAt: string
+  saleBadge: string | null
 }
 
 export interface PublicProduct {

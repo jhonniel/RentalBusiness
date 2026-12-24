@@ -240,7 +240,7 @@ describe('dashboard open money', () => {
     })
   })
 
-  it('counts rent due on pending bookings and unpaid extensions', () => {
+  it('counts unpaid extensions and leaves bookings still waiting for approval out of unpaid rent', () => {
     const result = dashboardOpenMoney(
       [
         {
@@ -271,8 +271,8 @@ describe('dashboard open money', () => {
     )
 
     expect(result).toMatchObject({
-      unpaidRentBalance: 4193,
-      unpaidRentBookings: 2,
+      unpaidRentBalance: 2995,
+      unpaidRentBookings: 1,
       depositsHeld: 500,
       depositsHeldCount: 1,
     })
@@ -326,7 +326,7 @@ describe('dashboard open money', () => {
     })
   })
 
-  it('leaves draft, cancelled, and archived bookings out of unpaid rent', () => {
+  it('leaves draft, pending, cancelled, and archived bookings out of unpaid rent', () => {
     const result = dashboardOpenMoney([
       {
         status: 'draft',
@@ -354,11 +354,29 @@ describe('dashboard open money', () => {
         depositAmount: 500,
         payments: [],
       },
+      {
+        status: 'completed',
+        totalAmount: 1797,
+        depositAmount: 500,
+        payments: [{
+          amount: 569.05,
+          status: 'paid',
+          paid_at: '2026-12-20T02:00:00.000Z',
+          created_at: '2026-12-20T02:00:00.000Z',
+          metadata: { includesDeposit: false, depositAmount: 0 },
+        }],
+        extensions: [{
+          uuid: '44444444-4444-4444-8444-444444444444',
+          added_amount: 1227.95,
+          created_at: '2026-12-22T02:00:00.000Z',
+          cancelled_at: null,
+        }],
+      },
     ])
 
     expect(result).toMatchObject({
-      unpaidRentBalance: 599,
-      unpaidRentBookings: 1,
+      unpaidRentBalance: 0,
+      unpaidRentBookings: 0,
       depositsHeld: 0,
       depositsHeldCount: 0,
     })

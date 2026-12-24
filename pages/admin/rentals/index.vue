@@ -412,6 +412,12 @@ async function removeRental(uuid: string) {
                 Balance unpaid · {{ formatMoney(rental.paymentBalance.balanceDue) }}
               </p>
               <p
+                v-if="(rental.pendingExtensionAmount ?? 0) > 0"
+                class="text-xs font-medium text-amber-800"
+              >
+                Extension unpaid · {{ formatMoney(rental.pendingExtensionAmount ?? 0) }}
+              </p>
+              <p
                 v-else-if="rental.paymentBalance && rental.paymentBalance.refundDue > 0"
                 class="text-xs font-medium text-sky-800"
               >

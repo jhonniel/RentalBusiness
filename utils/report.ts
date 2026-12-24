@@ -20,8 +20,10 @@ import { calendarDateInZone, inclusiveDayCount, overlapDayCount } from './dateti
 import { addCalendarDays } from './expense'
 import { rentableCapacity } from './availability'
 import { rentalOccupiesInventory } from './rental-status'
-import { isRefundPayment } from './payment'
+import { rentalDepositHeld } from './analytics'
+import { isRefundPayment, paymentKind } from './payment'
 import { paymentDepositHeld, paymentSaleEffect } from './rental'
+import type { BalancePaymentRow } from './rental-balance'
 import { toCsv } from './csv'
 
 export const REPORT_RANGE_MAX_DAYS = 366
@@ -33,14 +35,18 @@ export interface ReportPaymentRow {
   status: PaymentStatus
   payment_method: string | null
   paid_at: string | null
+  created_at?: string
   metadata?: unknown
-  rental_requests?: {
-    uuid: string
-    code: string
-  } | {
-    uuid: string
-    code: string
-  }[] | null
+  rental_requests?: ReportPaymentRental | ReportPaymentRental[] | null
+}
+
+export interface ReportPaymentRental {
+  uuid: string
+  code: string
+  status?: string
+  deposit_amount?: number | string | null
+  archived_at?: string | null
+  payment_transactions?: BalancePaymentRow[] | BalancePaymentRow | null
 }
 
 export interface ReportExpenseRow {
@@ -113,7 +119,25 @@ export function inCalendarRange(value: string, startsOn: string, endsOn: string)
   return value >= startsOn && value <= endsOn
 }
 
+function rentalPayments(rental: ReportPaymentRental | null, payment: ReportPaymentRow): BalancePaymentRow[] {
+  const nested = rental?.payment_transactions
+  if (Array.isArray(nested) && nested.length) {
+    return nested
+  }
+  if (nested && !Array.isArray(nested)) {
+    return [nested]
+  }
+  return [{
+    amount: payment.amount,
+    status: payment.status,
+    paid_at: payment.paid_at,
+    created_at: payment.created_at ?? payment.paid_at ?? '',
+    metadata: payment.metadata,
+  }]
+}
+
 export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, endsOn: string): SalesReportRow[] {
+  const countedRentals = new Set<string>()
   return payments.flatMap((payment) => {
     const refund = isRefundPayment(payment)
     if ((payment.status !== 'paid' && !refund) || !payment.paid_at) {
@@ -126,7 +150,23 @@ export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, ends
     }
 
     const rental = first(payment.rental_requests)
-    const depositHeld = refund ? 0 : paymentDepositHeld(payment.metadata)
+    let depositHeld = refund ? 0 : paymentDepositHeld(payment.metadata)
+    if (
+      !refund
+      && rental?.uuid
+      && rental.status
+      && paymentKind(payment.metadata) === 'booking'
+      && !countedRentals.has(rental.uuid)
+    ) {
+      depositHeld = rentalDepositHeld({
+        status: rental.status,
+        totalAmount: 0,
+        depositAmount: Number(rental.deposit_amount ?? 0) || 0,
+        payments: rentalPayments(rental, payment),
+        archivedAt: rental.archived_at ?? null,
+      })
+      countedRentals.add(rental.uuid)
+    }
     return [{
       uuid: payment.uuid,
       paidOn,

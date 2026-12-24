@@ -184,7 +184,7 @@ Admin **Settings → Main device QR** manages promo slides for `/devices/lookup`
 
 ## Phase 51 — Custom storefront sale badge (completed)
 
-Admins can set the red catalog badge text per product (Daily sale → Sale badge text), for example Promo, Hot, or 20% off. Blank keeps `Sale`. Column `products.sale_badge`. Shown on product cards and the product page while a daily or hourly sale is on. Paste `supabase/migrations/20261213130000_product_sale_badge.sql`.
+Admins can set the red catalog badge text per product, for example Promo, Hot, or 20% off. Blank keeps `Sale`. Each daily sale has its own Sale badge text (`product_daily_sales.sale_badge`). The hourly sale uses `products.sale_badge` when no daily sale is on. Shown on product cards and the product page while a daily or hourly sale is on. Paste `supabase/migrations/20261213130000_product_sale_badge.sql` and `supabase/migrations/20261224160000_product_daily_sale_badge.sql`.
 
 ## Phase 50 — Main device QR page style (completed)
 
@@ -294,7 +294,7 @@ Needs `supabase/migrations/20261213120000_promo_qr_seasonal_styles.sql` (widens 
 Admin → Dashboard adds three blocks from `GET /api/admin/analytics`:
 
 - **Today** — pickups today, returns today, and `awaiting_payment` count (Asia/Manila).
-- **Open money** — unpaid rent on pending and awaiting-payment bookings, unpaid extension amounts, paid-booking balances, leaving out draft, cancelled, rejected, and archived bookings, and deposits still held on paid open bookings until the rental is finished.
+- **Open money** — unpaid rent on bookings awaiting payment, unpaid extension amounts, and paid-booking balances, leaving out draft, pending approval, completed, cancelled, rejected, and archived bookings, and deposits still held on paid open bookings until the rental is finished.
 - **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right. Each listed item includes live `availableQuantity` (capacity minus those holds) beside the booked total.
 
 Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
@@ -369,9 +369,13 @@ On signed-in Check availability, a day that is still inside the kit’s sale win
 
 Customer pickup-time lists show only times that have not passed yet in Asia/Manila. A time that is already past is left out of the dropdown. If today has no remaining shop times, the list says no pickup times are left and asks for a later date. Admin continue still lists a past shop time so the booking can be corrected. No new SQL.
 
+## Phase 61 — Weekly database backup email (completed)
+
+Once a week the daily cron builds a SQL dump of the public tables and emails that `.sql` file to `jryrentals@gmail.com`. The dump includes row inserts. Schema stays in `supabase/migrations`. Auth passwords and Storage files are not in the file. The cron response returns counts only. The same backup is not sent again until 7 days have passed (`settings.database_backup`). Manual run: `GET` or `POST /api/cron/database-backup` with the cron secret. No new SQL.
+
 ## Phase 60 — Scheduled daily sales (completed)
 
-An admin can schedule more than one daily sale on equipment from the product editor. Each sale has its own sale price, Asia/Manila start, and Asia/Manila end. Sales on the same kit cannot overlap. While a sale window is open, the catalog crosses out the real daily price and daily quotes, bookings, and extension days charge that sale price. Before the start, between sales, and after the end, the real daily price applies. Hourly sale stays separate and still uses its own end time. Check availability shows SALE on days covered by any scheduled daily sale. Needs `supabase/migrations/20261223190000_product_daily_sales.sql`. Until that SQL is pasted, one daily sale can still be saved with an end time, and saving more than one sale or a future start is refused with a message naming that file.
+An admin can schedule more than one daily sale on equipment from the product editor. Each sale has its own sale price, Asia/Manila start, Asia/Manila end, and Sale badge text. Sales on the same kit cannot overlap, and a sale cannot start at the same time another sale ends. A new or changed start cannot be in the past, and it cannot fall on a day that already has a daily sale running. An existing sale keeps its saved start when the product is edited. While a sale window is open, the catalog crosses out the real daily price and daily quotes, bookings, and extension days charge that sale price. Before the start, between sales, and after the end, the real daily price applies. Hourly sale stays separate and still uses its own end time. Check availability shows SALE on days covered by any scheduled daily sale. Needs `supabase/migrations/20261223190000_product_daily_sales.sql`. Each daily sale badge needs `supabase/migrations/20261224160000_product_daily_sale_badge.sql`. Until that SQL is pasted, one daily sale can still be saved with an end time, and saving more than one sale or a future start is refused with a message naming that file. Until the badge SQL is pasted, daily sales still use the product sale badge. While a daily sale is on, the catalog shows that sale’s badge.
 
 ## Phase 59 — Archive stale draft and pending bookings (completed)
 

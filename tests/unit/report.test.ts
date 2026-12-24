@@ -57,6 +57,61 @@ describe('report rows', () => {
       },
     ], '2026-09-13', '2026-09-13')
 
+    expect(sales).toHaveLength(1)
+
+    const held = toSalesRows([
+      {
+        uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        amount: 569.05,
+        currency: 'PHP',
+        status: 'paid',
+        payment_method: 'bank',
+        paid_at: '2026-12-20T02:00:00.000Z',
+        created_at: '2026-12-20T02:00:00.000Z',
+        metadata: { includesDeposit: false, depositAmount: 0 },
+        rental_requests: {
+          uuid: '77777777-7777-4777-8777-777777777777',
+          code: 'JRY-20261220-00001',
+          status: 'approved',
+          deposit_amount: 500,
+          archived_at: null,
+          payment_transactions: [{
+            amount: 569.05,
+            status: 'paid',
+            paid_at: '2026-12-20T02:00:00.000Z',
+            created_at: '2026-12-20T02:00:00.000Z',
+            metadata: { includesDeposit: false, depositAmount: 0 },
+          }],
+        },
+      },
+      {
+        uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        amount: 599,
+        currency: 'PHP',
+        status: 'paid',
+        payment_method: 'bank',
+        paid_at: '2026-12-21T02:00:00.000Z',
+        created_at: '2026-12-21T02:00:00.000Z',
+        metadata: { kind: 'extension', includesDeposit: false },
+        rental_requests: {
+          uuid: '77777777-7777-4777-8777-777777777777',
+          code: 'JRY-20261220-00001',
+          status: 'approved',
+          deposit_amount: 500,
+          archived_at: null,
+          payment_transactions: [{
+            amount: 569.05,
+            status: 'paid',
+            paid_at: '2026-12-20T02:00:00.000Z',
+            created_at: '2026-12-20T02:00:00.000Z',
+            metadata: { includesDeposit: false, depositAmount: 0 },
+          }],
+        },
+      },
+    ], '2026-12-01', '2026-12-31')
+
+    expect(held.map(row => row.depositHeld)).toEqual([500, 0])
+
     const expenses = toExpenseRows([
       {
         uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',

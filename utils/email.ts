@@ -14,6 +14,7 @@ export const EMAIL_TEMPLATES = {
   RENTAL_FEEDBACK_REQUEST: 'rental.feedback.request',
   RENTAL_THANK_YOU: 'rental.thank_you',
   FEEDBACK_REWARD: 'rental.feedback.reward',
+  DATABASE_BACKUP: 'database.backup',
 } as const
 
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[keyof typeof EMAIL_TEMPLATES]

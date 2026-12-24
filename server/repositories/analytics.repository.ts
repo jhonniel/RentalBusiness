@@ -120,7 +120,7 @@ function isMissingArchivedAt(error: { code?: string, message?: string } | null) 
   return Boolean(error && /archived_at/i.test(`${error.code ?? ''} ${error.message ?? ''}`))
 }
 
-/** Bookings that can still owe rent (includes pending, awaiting payment, unpaid extensions, and paid bookings with a balance). Draft, cancelled, rejected, and archived rows stay out. */
+/** Bookings that can still owe rent or hold a deposit. Draft, pending, completed, cancelled, rejected, and archived rows stay out of unpaid rent. */
 export async function listOpenMoneyRentals(client: Client) {
   let { data, error } = await client
     .from('rental_requests')

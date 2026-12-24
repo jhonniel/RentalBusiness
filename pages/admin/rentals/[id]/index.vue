@@ -622,8 +622,10 @@ const balanceToPay = computed(() => {
   if (!rental.value) {
     return 0
   }
-  if ((rental.value.paymentBalance?.balanceDue ?? 0) > 0) {
-    return rental.value.paymentBalance!.balanceDue
+  const extensionDue = Math.max(0, rental.value.pendingExtensionAmount ?? 0)
+  const balanceDue = Math.max(0, rental.value.paymentBalance?.balanceDue ?? 0)
+  if (balanceDue > 0 || extensionDue > 0) {
+    return Math.round((balanceDue + extensionDue) * 100) / 100
   }
   if (hasPaidPayment.value) {
     return 0

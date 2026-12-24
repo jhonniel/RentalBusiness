@@ -15,6 +15,7 @@ import {
   withLiveAvailableQuantity,
 } from '../../utils/catalog'
 import { weeklyPriceFromDaily } from '../../utils/pricing'
+import { dailySaleStartError } from '../../utils/product-sale'
 import { isUuid, normalizeSku, slugify } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -253,6 +254,21 @@ export async function saveProduct(
   const existing = await listProducts(client, { from: 0, to: 499 })
   const others = existing.rows.filter(row => row.uuid !== uuid)
   const previous = uuid ? await findProductByUuid(client, uuid) : null
+  const previousSales = previous && 'daily_sales' in previous && Array.isArray(previous.daily_sales)
+    ? previous.daily_sales
+    : []
+  const existingSales = previousSales.length
+    ? previousSales.map(sale => ({
+        uuid: sale.uuid,
+        startsAt: sale.starts_at,
+      }))
+    : (previous?.sale_starts_at
+        ? [{ startsAt: previous.sale_starts_at }]
+        : [])
+  const startError = dailySaleStartError(input.dailySales, existingSales)
+  if (startError) {
+    throw new AppError(startError, 422, ERROR_CODES.VALIDATION_ERROR)
+  }
   const slug = uniqueSlug(input.name, others.map(row => row.slug))
   const sku = previous?.sku || uniqueSku(input.name, others.map(row => row.sku))
   const values = toProductWrite(input, category.id, slug, sku)

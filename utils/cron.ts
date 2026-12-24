@@ -1,4 +1,5 @@
 import type { RecurringExpenseStatus, RentalStatus } from './constants'
+import { DATABASE_BACKUP_DAYS } from './database-backup'
 import { addCalendarDays } from './expense'
 
 export const CRON_CATCH_UP_LIMIT = 24
@@ -6,7 +7,6 @@ export const UNCONFIRMED_REQUEST_HOURS = 24
 export const UNCONFIRMED_REQUEST_MS = UNCONFIRMED_REQUEST_HOURS * 60 * 60 * 1000
 export const SUPABASE_KEEP_ALIVE_DAYS = 3
 export const SUPABASE_KEEP_ALIVE_SETTING = 'supabase_keep_alive'
-
 export function extractCronSecret(
   authorization?: string | null,
   cronHeader?: string | null,
@@ -63,6 +63,14 @@ export function isSupabaseKeepAliveDue(today: string, lastPingedOn?: string | nu
   }
 
   return addCalendarDays(lastPingedOn, SUPABASE_KEEP_ALIVE_DAYS) <= today
+}
+
+export function isDatabaseBackupDue(today: string, lastSentOn?: string | null): boolean {
+  if (!lastSentOn) {
+    return true
+  }
+
+  return addCalendarDays(lastSentOn, DATABASE_BACKUP_DAYS) <= today
 }
 
 export function isUnconfirmedRequestExpired(

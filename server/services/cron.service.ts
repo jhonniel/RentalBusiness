@@ -31,6 +31,7 @@ import {
 import { cancelOpenPaymentsByRentalId } from '../repositories/payment.repository'
 import { postAdminOccurrence, recordSkippedRecurringStart } from './expense.service'
 import { sendRentalReminder } from './receipt.service'
+import { sendWeeklyDatabaseBackup } from './database-backup.service'
 
 function jobDate(today?: string) {
   return today || calendarDateInZone()
@@ -301,6 +302,7 @@ export async function runDailyJobs(event: H3Event, today = jobDate()) {
     { name: 'expire-pending', run: () => expireUnconfirmedRentals(event) },
     { name: 'reminders', run: () => runReminderJob(event, today) },
     { name: 'overdue', run: () => runOverdueJob(event, today) },
+    { name: 'database-backup', run: () => sendWeeklyDatabaseBackup(today) },
   ] as const
 
   const results = []

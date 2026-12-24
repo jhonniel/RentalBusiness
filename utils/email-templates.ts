@@ -788,3 +788,26 @@ export function rentalSubmittedStaffEmail(input: {
     html,
   }
 }
+
+export function databaseBackupEmail(input: {
+  asOf: string
+  filename: string
+  tableCount: number
+  rowCount: number
+}) {
+  const html = layout(`${APP_NAME} weekly database backup`, `
+    <p style="margin:0 0 16px;font-size:16px;">The weekly database backup is attached.</p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      File <strong>${escapeHtml(input.filename)}</strong> for ${escapeHtml(input.asOf)} (Asia/Manila).
+      It has ${input.rowCount} row(s) from ${input.tableCount} table(s).
+    </p>
+    <p style="margin:0;color:#57534e;line-height:1.6;">
+      This SQL file contains customer records. Keep it private. Storage photos and Auth passwords are not in the file.
+    </p>
+  `)
+
+  return {
+    subject: `${APP_NAME} weekly database backup ${input.asOf}`,
+    html,
+  }
+}

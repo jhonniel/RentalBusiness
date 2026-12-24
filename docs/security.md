@@ -267,6 +267,7 @@ Admins may access operations data through policies that check `profiles.role = '
 - Compare uses a length-checked timing-safe match in `server/utils/cron-secret.ts`; query-string secrets are not accepted
 - Recurring expense posting is idempotent on `(recurring_expense_id, occurs_on)`
 - Reminder emails are idempotent on `(template, payload_hash)`
+- The weekly database backup is built on the server with the service-role client, emailed only to `jryrentals@gmail.com`, and never returned by the cron response. The SQL file contains customer records. Auth passwords and Storage files are not included. The same backup is not emailed again until 7 days have passed (`settings.database_backup`)
 - Overdue detection only moves `active` → `overdue` and writes status history plus a customer notification and late-return email
 - Booking received, confirmation, pickup/return reminders, and late-return notices are written for the booking customer only. Reminder notifications reuse a `dedupeKey` so the same notice is not stored twice
 - Draft or pending bookings older than 24 hours become `cancelled`, `archived_at` is set, and those dates are freed. Customers cannot select archived rows. Admins still read them and see the Archived label

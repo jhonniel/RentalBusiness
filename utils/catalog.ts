@@ -44,6 +44,7 @@ export interface ProductRow {
     sale_daily_price: number | string
     starts_at: string
     ends_at: string
+    sale_badge?: string | null
   }> | null
   sale_badge?: string | null
   sale_keep_long_stay_less?: boolean | null
@@ -211,12 +212,18 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     saleDailyPrice: Number(sale.sale_daily_price),
     startsAt: sale.starts_at,
     endsAt: sale.ends_at,
+    saleBadge: sale.sale_badge === undefined
+      ? (row.sale_badge?.trim() || null)
+      : (sale.sale_badge?.trim() || null),
   }))
   const activeSale = pickActiveDailySale(dailySales, dailyPrice)
   const saleDailyPrice = activeSale ? activeSale.saleDailyPrice : saleDailyPriceOf(row)
   const saleStartsAt = activeSale ? activeSale.startsAt : (row.sale_starts_at ?? null)
   const saleEndsAt = activeSale ? activeSale.endsAt : (row.sale_ends_at ?? null)
   const saleActive = productSaleActive(dailyPrice, saleDailyPrice, saleEndsAt, Date.now(), saleStartsAt)
+  const saleBadge = saleActive && activeSale
+    ? normalizeSaleBadge(activeSale.saleBadge)
+    : normalizeSaleBadge(row.sale_badge)
   const hourlyPrice = row.hourly_price === null || row.hourly_price === undefined ? null : Number(row.hourly_price)
   const saleHourlyPrice = row.sale_hourly_price === null || row.sale_hourly_price === undefined
     ? null
@@ -237,7 +244,7 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     saleEndsAt,
     saleActive,
     dailySales,
-    saleBadge: normalizeSaleBadge(row.sale_badge),
+    saleBadge,
     effectiveDailyPrice: effectiveProductDailyPrice(dailyPrice, saleDailyPrice, saleEndsAt, Date.now(), saleStartsAt),
     saleKeepLongStayLess: row.sale_keep_long_stay_less !== false,
     saleKeepHourlyDiscount: row.sale_keep_hourly_discount !== false,

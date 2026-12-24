@@ -232,6 +232,7 @@ export async function listAdminRentals(client: Client, query: {
         feedback: canSendFeedback(rental.status)
           ? feedbackSummary(feedback.get(row.id))
           : null,
+        pendingExtensionAmount: unpaidExtensionAmount(payments, rentalExtensions),
         actualSale: rentalActualSale({
           totalAmount: rental.totalAmount,
           commissionAmount: rental.commissioner ? rental.commissionAmount ?? 0 : 0,
@@ -588,6 +589,34 @@ async function confirmedRentalEnd(client: Client, rental: { endsOn: string }, re
   }
 
   return confirmedEndFrom(rental, rows, await extensionPaymentContext(client, rentalId))
+}
+
+function unpaidExtensionAmount(
+  payments: Array<{ amount: number | string, status: string, paid_at: string | null, created_at: string, metadata?: unknown }>,
+  extensions: Array<{ uuid: string, added_amount: number | string, created_at: string, cancelled_at?: string | null }>,
+) {
+  const main = mainPaidPayment(payments)
+  if (!main) {
+    return 0
+  }
+
+  const paidUuids = new Set(payments.flatMap((payment) => {
+    const metadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+      ? payment.metadata as { extensionUuid?: unknown }
+      : {}
+    return payment.status === 'paid' && paymentKind(payment.metadata) === 'extension' && typeof metadata.extensionUuid === 'string'
+      ? [metadata.extensionUuid]
+      : []
+  }))
+
+  return extensions
+    .filter(extension => !extension.cancelled_at && extensionPaymentStatus({
+      extensionCreatedAt: extension.created_at,
+      extensionUuid: extension.uuid,
+      mainPaidAt: main.paid_at,
+      paidExtensionUuids: paidUuids,
+    }) === 'unpaid')
+    .reduce((sum, extension) => sum + Math.round(Number(extension.added_amount) * 100), 0) / 100
 }
 
 function confirmedEndFrom(

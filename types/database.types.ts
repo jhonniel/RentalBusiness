@@ -301,6 +301,7 @@ export interface Database {
           sale_daily_price: number
           starts_at: string
           ends_at: string
+          sale_badge: string | null
           created_at: string
           updated_at: string
         }
@@ -310,11 +311,13 @@ export interface Database {
           sale_daily_price: number
           starts_at: string
           ends_at: string
+          sale_badge?: string | null
         }
         Update: {
           sale_daily_price?: number
           starts_at?: string
           ends_at?: string
+          sale_badge?: string | null
         }
         Relationships: [
           {

@@ -246,6 +246,11 @@ type DailySaleRecord = {
   sale_daily_price: number
   starts_at: string
   ends_at: string
+  sale_badge?: string | null
+}
+
+function isMissingDailySaleBadgeColumn(error: { code?: string, message?: string } | null) {
+  return isMissingColumn(error, /sale_badge/)
 }
 
 async function attachDailySales<T extends ProductQueryRow>(client: Client, rows: T[]): Promise<T[]> {
@@ -254,11 +259,19 @@ async function attachDailySales<T extends ProductQueryRow>(client: Client, rows:
     return rows
   }
 
-  const { data, error } = await client
+  let { data, error } = await client
     .from('product_daily_sales')
-    .select('uuid, product_id, sale_daily_price, starts_at, ends_at')
+    .select('uuid, product_id, sale_daily_price, starts_at, ends_at, sale_badge')
     .in('product_id', ids)
     .order('starts_at', { ascending: true })
+
+  if (error && isMissingDailySaleBadgeColumn(error)) {
+    ;({ data, error } = await client
+      .from('product_daily_sales')
+      .select('uuid, product_id, sale_daily_price, starts_at, ends_at')
+      .in('product_id', ids)
+      .order('starts_at', { ascending: true }))
+  }
 
   if (error) {
     if (isMissingDailySalesTable(error)) {
@@ -284,6 +297,7 @@ async function attachDailySales<T extends ProductQueryRow>(client: Client, rows:
       saleDailyPrice: Number(sale.sale_daily_price),
       startsAt: sale.starts_at,
       endsAt: sale.ends_at,
+      ...(sale.sale_badge !== undefined ? { saleBadge: sale.sale_badge } : {}),
     }))
     const snapshot = snapshotDailySale(windows, Number(row.daily_price))
     return {
@@ -293,6 +307,7 @@ async function attachDailySales<T extends ProductQueryRow>(client: Client, rows:
         sale_daily_price: sale.sale_daily_price,
         starts_at: sale.starts_at,
         ends_at: sale.ends_at,
+        ...(sale.sale_badge !== undefined ? { sale_badge: sale.sale_badge } : {}),
       })),
       sale_daily_price: snapshot?.saleDailyPrice ?? null,
       sale_starts_at: snapshot?.startsAt ?? null,
@@ -304,7 +319,7 @@ async function attachDailySales<T extends ProductQueryRow>(client: Client, rows:
 export async function replaceProductDailySales(
   client: Client,
   productId: number,
-  sales: Array<{ uuid?: string, saleDailyPrice: number, startsAt: string, endsAt: string }>,
+  sales: Array<{ uuid?: string, saleDailyPrice: number, startsAt: string, endsAt: string, saleBadge?: string | null }>,
 ) {
   const { error: clearError } = await client
     .from('product_daily_sales')
@@ -325,15 +340,23 @@ export async function replaceProductDailySales(
     return true
   }
 
-  const { error } = await client
+  const rows = sales.map(sale => ({
+    ...(sale.uuid ? { uuid: sale.uuid } : {}),
+    product_id: productId,
+    sale_daily_price: sale.saleDailyPrice,
+    starts_at: sale.startsAt,
+    ends_at: sale.endsAt,
+    sale_badge: sale.saleBadge ?? null,
+  }))
+  let { error } = await client
     .from('product_daily_sales')
-    .insert(sales.map(sale => ({
-      ...(sale.uuid ? { uuid: sale.uuid } : {}),
-      product_id: productId,
-      sale_daily_price: sale.saleDailyPrice,
-      starts_at: sale.startsAt,
-      ends_at: sale.endsAt,
-    })))
+    .insert(rows)
+
+  if (error && isMissingDailySaleBadgeColumn(error)) {
+    ;({ error } = await client
+      .from('product_daily_sales')
+      .insert(rows.map(({ sale_badge: _saleBadge, ...sale }) => sale)))
+  }
 
   if (error) {
     throw new AppError('We could not save those daily sales.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })

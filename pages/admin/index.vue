@@ -278,7 +278,7 @@ const promoBars = computed(() => {
         size="third"
         title="Open money"
         icon="i-lucide-banknote"
-        description="Rent still to collect on pending bookings, unpaid balances, and extensions, plus deposits still held. Draft, cancelled, and archived bookings stay out of Unpaid rent."
+        description="Rent still to collect on confirmed bookings awaiting payment, unpaid balances, and extensions, plus deposits still held. Draft, pending approval, completed, cancelled, and archived bookings stay out of Unpaid rent."
         to="/admin/rentals"
       >
         <div class="space-y-2">
