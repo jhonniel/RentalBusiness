@@ -12,6 +12,8 @@ export interface PublicAddon {
   status: AddonStatus
   imageUrl: string | null
   updatedAt: string | null
+  /** Partner add-on uuid when this item is bound into a pair. */
+  boundAddonUuid: string | null
 }
 
 export interface PublicAddonOffer {
@@ -22,6 +24,7 @@ export interface PublicAddonOffer {
   available: number
   bookable: boolean
   imageUrl: string | null
+  boundAddonUuid?: string | null
 }
 
 export interface PublicRentalAddonItem {
@@ -29,6 +32,7 @@ export interface PublicRentalAddonItem {
   quantity: number
   unitPrice: number
   lineTotal: number
+  boundAddonUuid?: string | null
   addon: {
     uuid: string
     name: string
@@ -41,6 +45,15 @@ export interface PublicRentalAddonItem {
 export interface AdminAddonListResponse {
   items: PublicAddon[]
   ready: boolean
+  bindingsReady: boolean
+}
+
+export interface AddonOfferGroup {
+  key: string
+  members: PublicAddonOffer[]
+  unitPrice: number
+  available: number
+  bookable: boolean
 }
 
 export interface RentalAddonSelection {
@@ -57,4 +70,5 @@ export interface RentalAddonQuoteLine {
   unitPrice: number
   lineTotal: number
   available: number
+  boundAddonUuid?: string | null
 }

@@ -2,18 +2,23 @@ import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
 import type { AdminAddonListResponse, PublicAddon, PublicAddonOffer, RentalAddonQuoteLine, RentalAddonSelection } from '../../types/addon'
-import type { AddonInput } from '../../utils/addon-validation'
+import type { AddonBindInput, AddonInput } from '../../utils/addon-validation'
 import { STORAGE_BUCKETS } from '../../utils/storage'
-import { quoteAddonLine, sumAddonQuoteLines, toPublicAddon, toPublicAddonOffer } from '../../utils/addon'
+import { expandAddonSelections, expandBoundAddonUuids, quoteAddonLine, sumAddonQuoteLines, toPublicAddon, toPublicAddonOffer } from '../../utils/addon'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
 import {
+  ADDON_BINDINGS_SETUP_MESSAGE,
+  addonBindingsReady,
   archiveAddon,
+  boundAddonUuidMap,
   createAddon,
+  deleteAddonBindingForAddonId,
   deleteRentalAddonItemsByRentalId,
   findAddonByUuid,
   findAddonsByUuids,
+  insertAddonBinding,
   insertRentalAddonItem,
   listAddons,
   listLinkedAddonUuidsForProduct,
@@ -39,9 +44,14 @@ function asPublic(row: Parameters<typeof toPublicAddon>[0]) {
 
 export async function getAdminAddons(client: Client): Promise<AdminAddonListResponse> {
   const rows = await listAddons(client, { includeArchived: true })
-  return rows === null
-    ? { items: [], ready: false }
-    : { items: rows.map(asPublic), ready: true }
+  if (rows === null) {
+    return { items: [], ready: false, bindingsReady: false }
+  }
+  return {
+    items: rows.map(asPublic),
+    ready: true,
+    bindingsReady: await addonBindingsReady(client),
+  }
 }
 
 export async function saveAddon(event: H3Event, client: Client, input: AddonInput, uuid?: string) {
@@ -51,7 +61,10 @@ export async function saveAddon(event: H3Event, client: Client, input: AddonInpu
   }
 
   const row = uuid ? await updateAddon(client, uuid, input) : await createAddon(client, input)
-  const next = asPublic(row)
+  if (uuid && input.status === 'archived' && row.id) {
+    await deleteAddonBindingForAddonId(client, Number(row.id))
+  }
+  const next = asPublic(uuid && input.status === 'archived' ? { ...row, bound_addon_uuid: null } : row)
 
   await recordAudit(event, client, {
     action: uuid ? 'addon.update' : 'addon.create',
@@ -70,8 +83,11 @@ export async function archiveAddonByUuid(event: H3Event, client: Client, uuid: s
     throw new AppError('Add-on not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
+  if (previous.id) {
+    await deleteAddonBindingForAddonId(client, Number(previous.id))
+  }
   const row = await archiveAddon(client, uuid)
-  const next = asPublic(row)
+  const next = asPublic({ ...row, bound_addon_uuid: null })
 
   await recordAudit(event, client, {
     action: 'addon.archive',
@@ -160,15 +176,100 @@ export async function getProductAddonOffers(
   productId: number,
   options: { bookableOnly?: boolean } = {},
 ): Promise<PublicAddonOffer[]> {
-  const rows = await listLinkedAddonsForProduct(client, productId, options)
+  const rows = await listLinkedAddonsForProduct(client, productId, {
+    bookableOnly: false,
+    exceptRentalId: undefined,
+  })
   if (rows === null) {
     return []
   }
-  return rows.map(row => toPublicAddonOffer(row, supabaseUrl()))
+  const offers = rows.map(row => toPublicAddonOffer(row, supabaseUrl()))
+  if (!options.bookableOnly) {
+    return offers
+  }
+  return offers.filter((offer) => {
+    const partner = offer.boundAddonUuid
+      ? offers.find(item => item.uuid === offer.boundAddonUuid)
+      : null
+    if (!offer.bookable) {
+      return false
+    }
+    if (partner && !partner.bookable) {
+      return false
+    }
+    return true
+  })
+}
+
+export async function bindAddons(event: H3Event, client: Client, input: AddonBindInput) {
+  if (!(await addonBindingsReady(client))) {
+    throw new AppError(ADDON_BINDINGS_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT)
+  }
+
+  const [left, right] = await Promise.all([
+    findAddonByUuid(client, input.addonUuid),
+    findAddonByUuid(client, input.boundAddonUuid),
+  ])
+  if (!left || !right) {
+    throw new AppError('Add-on not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  if (left.status !== 'active' || right.status !== 'active') {
+    throw new AppError('Bind two active add-ons.', 400, ERROR_CODES.VALIDATION_ERROR)
+  }
+  if (!left.id || !right.id) {
+    throw new AppError('Add-on not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  if (left.bound_addon_uuid || right.bound_addon_uuid) {
+    throw new AppError('Each add-on can belong to only one pair. Unbind it first.', 409, ERROR_CODES.CONFLICT)
+  }
+
+  const lowId = Math.min(Number(left.id), Number(right.id))
+  const highId = Math.max(Number(left.id), Number(right.id))
+  await insertAddonBinding(client, lowId, highId)
+
+  const nextLeft = asPublic((await findAddonByUuid(client, left.uuid))!)
+  const nextRight = asPublic((await findAddonByUuid(client, right.uuid))!)
+
+  await recordAudit(event, client, {
+    action: 'addon.bind',
+    entity: 'addons',
+    entityId: left.uuid,
+    next: { addonUuid: left.uuid, boundAddonUuid: right.uuid } as unknown as Json,
+  })
+
+  return { items: [nextLeft, nextRight] }
+}
+
+export async function unbindAddonByUuid(event: H3Event, client: Client, uuid: string) {
+  if (!(await addonBindingsReady(client))) {
+    throw new AppError(ADDON_BINDINGS_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT)
+  }
+
+  const current = await findAddonByUuid(client, uuid)
+  if (!current?.id) {
+    throw new AppError('Add-on not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  if (!current.bound_addon_uuid) {
+    throw new AppError('That add-on is not bound.', 400, ERROR_CODES.VALIDATION_ERROR)
+  }
+
+  const partnerUuid = current.bound_addon_uuid
+  await deleteAddonBindingForAddonId(client, Number(current.id))
+
+  await recordAudit(event, client, {
+    action: 'addon.unbind',
+    entity: 'addons',
+    entityId: uuid,
+    previous: { addonUuid: uuid, boundAddonUuid: partnerUuid } as unknown as Json,
+  })
+
+  const next = asPublic((await findAddonByUuid(client, uuid))!)
+  return next
 }
 
 export async function getProductLinkedAddonUuids(client: Client, productId: number): Promise<string[]> {
-  return (await listLinkedAddonUuidsForProduct(client, productId)) ?? []
+  const linked = (await listLinkedAddonUuidsForProduct(client, productId)) ?? []
+  return expandBoundAddonUuids(linked, await boundAddonUuidMap(client))
 }
 
 export async function setProductAddonLinks(
@@ -221,10 +322,29 @@ export async function quoteSelectedAddons(
     }
   }
 
+  const boundByUuid = await boundAddonUuidMap(client)
+  for (const row of byUuid.values()) {
+    if (row.bound_addon_uuid) {
+      boundByUuid.set(row.uuid, row.bound_addon_uuid)
+    }
+  }
+  const expandedSelections = expandAddonSelections(selections, boundByUuid, options.retainUuids ?? [])
+  const missingExpanded = expandedSelections
+    .map(selection => selection.uuid)
+    .filter(uuid => !byUuid.has(uuid))
+  if (missingExpanded.length) {
+    const rows = await findAddonsByUuids(client, missingExpanded, {
+      exceptRentalId: options.exceptRentalId,
+    })
+    for (const row of rows) {
+      byUuid.set(row.uuid, row)
+    }
+  }
+
   const seen = new Set<string>()
   const lines: RentalAddonQuoteLine[] = []
 
-  for (const selection of selections) {
+  for (const selection of expandedSelections) {
     if (seen.has(selection.uuid)) {
       throw new AppError('Each add-on can only be selected once.', 400, ERROR_CODES.VALIDATION_ERROR)
     }
@@ -235,7 +355,8 @@ export async function quoteSelectedAddons(
     if (!addon || addon.status !== 'active') {
       throw new AppError('That add-on is not available on this kit.', 409, ERROR_CODES.CONFLICT)
     }
-    if (!kept && (!linkedUuids.has(addon.uuid) || !addon.bookable)) {
+    const partnerLinked = Boolean(addon.bound_addon_uuid && linkedUuids.has(addon.bound_addon_uuid))
+    if (!kept && ((!linkedUuids.has(addon.uuid) && !partnerLinked) || !addon.bookable)) {
       throw new AppError('That add-on is not available on this kit.', 409, ERROR_CODES.CONFLICT)
     }
 
@@ -263,6 +384,7 @@ export async function quoteSelectedAddons(
       unitPrice: priced.unitPrice,
       lineTotal: priced.lineTotal,
       available,
+      boundAddonUuid: addon.bound_addon_uuid ?? null,
     })
   }
 

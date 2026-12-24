@@ -448,6 +448,40 @@ export interface Database {
         }
         Relationships: []
       }
+      addon_bindings: {
+        Row: {
+          id: number
+          uuid: string
+          addon_low_id: number
+          addon_high_id: number
+          created_at: string
+        }
+        Insert: {
+          uuid?: string
+          addon_low_id: number
+          addon_high_id: number
+        }
+        Update: {
+          addon_low_id?: number
+          addon_high_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'addon_bindings_addon_low_id_fkey'
+            columns: ['addon_low_id']
+            isOneToOne: true
+            referencedRelation: 'addons'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'addon_bindings_addon_high_id_fkey'
+            columns: ['addon_high_id']
+            isOneToOne: true
+            referencedRelation: 'addons'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       product_addon_links: {
         Row: {
           product_id: number

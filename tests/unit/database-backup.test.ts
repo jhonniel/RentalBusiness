@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  DATABASE_BACKUP_TABLES,
   buildDatabaseBackupSql,
   databaseBackupFilename,
   sqlInsert,
@@ -53,5 +54,14 @@ describe('weekly database backup', () => {
     expect(message.subject).toContain('weekly database backup 2026-12-24')
     expect(message.html).toContain('jry-rentals-backup-2026-12-24.sql')
     expect(message.html).not.toContain('INSERT INTO')
+  })
+
+  it('includes add-on pair bindings after the add-on catalog', () => {
+    expect(DATABASE_BACKUP_TABLES.indexOf('addon_bindings')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('addons'),
+    )
+    expect(DATABASE_BACKUP_TABLES.indexOf('product_addon_links')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('addon_bindings'),
+    )
   })
 })

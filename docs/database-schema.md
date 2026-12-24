@@ -146,9 +146,14 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - Simple stock: available = quantity − qty on open rentals (`draft` + inventory-occupying statuses). Not date-windowed.
 - SQL helpers: `addon_held_quantity(addon_id)`, `addon_available_quantity(addon_id)`
 
+**addon_bindings**
+
+- `id`, `uuid`, `addon_low_id`, `addon_high_id`, `created_at`
+- Pair of catalog add-ons that rent together. `addon_low_id < addon_high_id`. Each add-on is in at most one pair. Booking still writes one `rental_addon_items` line per add-on. Combined price is the sum of the two catalog prices. Needs `20261224170000_addon_bindings.sql`. Until that SQL is pasted, add-ons still rent one by one.
+
 **product_addon_links**
 
-- `(product_id, addon_id)` primary key — which kits offer which add-ons
+- `(product_id, addon_id)` primary key — which kits offer which add-ons. Linking one member of a bound pair links the partner.
 
 **rental_addon_items**
 

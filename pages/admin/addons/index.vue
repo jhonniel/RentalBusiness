@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AdminAddonListResponse, PublicAddon } from '~/types/addon'
-import { addonInputSchema } from '~/utils/addon-validation'
+import { addonInputSchema, addonBindSchema } from '~/utils/addon-validation'
+import { addonGroupName, groupBoundCatalogItems } from '~/utils/addon'
 
 definePageMeta({
   layout: 'admin',
@@ -17,7 +18,11 @@ const { formatMoney } = useCurrency()
 const { data, error, pending, refresh } = await useFetch<AdminAddonListResponse>('/api/admin/addons')
 const unavailable = computed(() => error.value?.statusCode === 503)
 const ready = computed(() => data.value?.ready ?? false)
+const bindingsReady = computed(() => data.value?.bindingsReady ?? false)
 const items = computed(() => data.value?.items ?? [])
+const catalogGroups = computed(() => groupBoundCatalogItems(items.value))
+const bindChoices = computed(() => items.value.filter(item => item.status === 'active' && !item.boundAddonUuid))
+const bindTarget = ref<Record<string, string>>({})
 
 const form = reactive({
   name: '',
@@ -186,6 +191,47 @@ async function toggleBookable(addon: PublicAddon) {
   }
 }
 
+function partnerOf(addon: PublicAddon) {
+  return items.value.find(item => item.uuid === addon.boundAddonUuid) ?? null
+}
+
+async function bindAddon(addon: PublicAddon) {
+  const boundAddonUuid = bindTarget.value[addon.uuid]
+  const parsed = addonBindSchema.safeParse({ addonUuid: addon.uuid, boundAddonUuid })
+  if (!parsed.success) {
+    toast.add({ title: parsed.error.issues[0]?.message || 'Choose the add-on to bind with.', color: 'error' })
+    return
+  }
+  busyUuid.value = addon.uuid
+  try {
+    await $fetch('/api/admin/addons/bind', { method: 'POST', body: parsed.data })
+    toast.add({ title: 'Add-ons bound', color: 'success' })
+    bindTarget.value = { ...bindTarget.value, [addon.uuid]: '' }
+    await refresh()
+  }
+  catch (error) {
+    toast.add({ title: errorMessage(error, 'We could not bind those add-ons.'), color: 'error' })
+  }
+  finally {
+    busyUuid.value = null
+  }
+}
+
+async function unbindAddon(addon: PublicAddon) {
+  busyUuid.value = addon.uuid
+  try {
+    await $fetch(`/api/admin/addons/${addon.uuid}/unbind`, { method: 'POST' })
+    toast.add({ title: 'Add-ons unbound', color: 'success' })
+    await refresh()
+  }
+  catch (error) {
+    toast.add({ title: errorMessage(error, 'We could not unbind those add-ons.'), color: 'error' })
+  }
+  finally {
+    busyUuid.value = null
+  }
+}
+
 async function archive() {
   const addon = pendingArchiveAddon.value
   if (!addon) {
@@ -216,7 +262,7 @@ async function archive() {
     <AdminPageHeader
       eyebrow="Catalog"
       title="Add-ons"
-      description="Paid extras customers can request with a kit. Set stock and turn booking on or off."
+      description="Paid extras customers can request with a kit. Bind two add-ons so they rent together as one group with a combined price."
     />
 
     <AdminNotice
@@ -253,6 +299,12 @@ async function archive() {
         v-if="data && !ready"
         title="Paste the add-ons SQL to start editing"
         description="Run supabase/migrations/20261121140000_product_addons.sql and 20261122130000_addon_images.sql in the Supabase SQL editor, then bind add-ons on each product."
+      />
+
+      <AdminNotice
+        v-if="ready && data && !bindingsReady"
+        title="Paste the add-on binding SQL to group two add-ons"
+        description="Run supabase/migrations/20261224170000_addon_bindings.sql in the Supabase SQL editor. Until then, add-ons still rent one by one."
       />
 
       <div class="grid gap-6 xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:items-start">
@@ -386,7 +438,7 @@ async function archive() {
               Catalog
             </h3>
             <p class="mt-1 text-sm text-stone-600">
-              Bind these to kits on the product edit page.
+              Bind a pair here so they rent together. Then link the group to kits on the product edit page.
             </p>
           </div>
           <div
@@ -400,59 +452,120 @@ async function archive() {
             class="divide-y divide-stone-100"
           >
             <li
-              v-for="addon in items"
-              :key="addon.uuid"
-              class="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+              v-for="group in catalogGroups"
+              :key="group.key"
+              class="space-y-4 px-5 py-4"
             >
-              <div class="flex min-w-0 items-start gap-3">
-                <AddonImageThumb
-                  :name="addon.name"
-                  :image-url="addon.imageUrl"
-                />
-                <div class="min-w-0">
-                <p class="font-medium text-stone-900">
-                  {{ addon.name }}
-                </p>
-                <p class="mt-1 text-sm text-stone-600">
-                  {{ formatMoney(addon.unitPrice) }}
-                  · {{ addon.available }} available of {{ addon.quantity }}
-                  · {{ addon.bookable ? 'On bookings' : 'Off bookings' }}
-                  · {{ addon.status === 'archived' ? 'Archived' : 'Active' }}
-                </p>
-                </div>
+              <div
+                v-if="group.members.length > 1"
+                class="rounded-lg bg-stone-50 px-3 py-2 text-sm text-stone-700"
+              >
+                Bound group · {{ addonGroupName(group.members) }}
+                · {{ formatMoney(group.members.reduce((sum, member) => sum + member.unitPrice, 0)) }} combined
               </div>
-              <div class="flex flex-wrap gap-2">
-                <UButton
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  :disabled="busyUuid === addon.uuid || !ready"
-                  @click="startEdit(addon)"
-                >
-                  Edit
-                </UButton>
-                <UButton
-                  v-if="addon.status === 'active'"
-                  size="sm"
-                  color="neutral"
-                  variant="outline"
-                  :loading="busyUuid === addon.uuid"
-                  :disabled="!ready"
-                  @click="toggleBookable(addon)"
-                >
-                  {{ addon.bookable ? 'Turn off' : 'Turn on' }}
-                </UButton>
-                <UButton
-                  v-if="addon.status === 'active'"
-                  size="sm"
-                  color="neutral"
-                  variant="ghost"
-                  :loading="busyUuid === addon.uuid"
-                  :disabled="!ready"
-                  @click="askArchive(addon)"
-                >
-                  Archive
-                </UButton>
+              <div
+                v-for="addon in group.members"
+                :key="addon.uuid"
+                class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between"
+              >
+                <div class="flex min-w-0 items-start gap-3">
+                  <AddonImageThumb
+                    :name="addon.name"
+                    :image-url="addon.imageUrl"
+                  />
+                  <div class="min-w-0">
+                    <p class="font-medium text-stone-900">
+                      {{ addon.name }}
+                    </p>
+                    <p class="mt-1 text-sm text-stone-600">
+                      {{ formatMoney(addon.unitPrice) }}
+                      · {{ addon.available }} available of {{ addon.quantity }}
+                      · {{ addon.bookable ? 'On bookings' : 'Off bookings' }}
+                      · {{ addon.status === 'archived' ? 'Archived' : 'Active' }}
+                    </p>
+                    <p
+                      v-if="partnerOf(addon)"
+                      class="mt-1 text-xs text-stone-500"
+                    >
+                      Rents with {{ partnerOf(addon)?.name }}
+                    </p>
+                    <div
+                      v-if="bindingsReady && addon.status === 'active' && !addon.boundAddonUuid && bindChoices.filter(item => item.uuid !== addon.uuid).length"
+                      class="mt-3 flex flex-wrap items-center gap-2"
+                    >
+                      <select
+                        v-model="bindTarget[addon.uuid]"
+                        class="rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
+                        :disabled="busyUuid === addon.uuid"
+                      >
+                        <option value="">
+                          Bind with…
+                        </option>
+                        <option
+                          v-for="choice in bindChoices.filter(item => item.uuid !== addon.uuid)"
+                          :key="choice.uuid"
+                          :value="choice.uuid"
+                        >
+                          {{ choice.name }}
+                        </option>
+                      </select>
+                      <UButton
+                        size="sm"
+                        color="neutral"
+                        variant="outline"
+                        :loading="busyUuid === addon.uuid"
+                        :disabled="!bindTarget[addon.uuid]"
+                        @click="bindAddon(addon)"
+                      >
+                        Bind
+                      </UButton>
+                    </div>
+                  </div>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <UButton
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    :disabled="busyUuid === addon.uuid || !ready"
+                    @click="startEdit(addon)"
+                  >
+                    Edit
+                  </UButton>
+                  <UButton
+                    v-if="addon.status === 'active'"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    :loading="busyUuid === addon.uuid"
+                    :disabled="!ready"
+                    @click="toggleBookable(addon)"
+                  >
+                    {{ addon.bookable ? 'Turn off' : 'Turn on' }}
+                  </UButton>
+                  <UButton
+                    v-if="bindingsReady && addon.boundAddonUuid"
+                    size="sm"
+                    color="neutral"
+                    variant="outline"
+                    :loading="busyUuid === addon.uuid"
+                    :disabled="!ready"
+                    @click="unbindAddon(addon)"
+                  >
+                    Unbind
+                  </UButton>
+                  <UButton
+                    v-if="addon.status === 'active'"
+                    size="sm"
+                    color="neutral"
+                    variant="ghost"
+                    :loading="busyUuid === addon.uuid"
+                    :disabled="!ready"
+                    @click="askArchive(addon)"
+                  >
+                    Archive
+                  </UButton>
+                </div>
               </div>
             </li>
           </ul>

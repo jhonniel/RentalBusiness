@@ -369,6 +369,10 @@ On signed-in Check availability, a day that is still inside the kit’s sale win
 
 Customer pickup-time lists show only times that have not passed yet in Asia/Manila. A time that is already past is left out of the dropdown. If today has no remaining shop times, the list says no pickup times are left and asks for a later date. Admin continue still lists a past shop time so the booking can be corrected. No new SQL.
 
+## Phase 62 — Bind two add-ons as one group (completed)
+
+An admin can bind two catalog add-ons on `/admin/addons`. Each add-on belongs to only one pair. A bound pair shows as one group with both names and the combined catalog price. Linking one member on a kit links the partner. Booking the group rents both items. The booking still stores one `rental_addon_items` line per add-on so stock stays per item. Archive unbinds the pair. Needs `supabase/migrations/20261224170000_addon_bindings.sql`. Until that SQL is pasted, add-ons still rent one by one, and bind returns 409 naming that file.
+
 ## Phase 61 — Weekly database backup email (completed)
 
 Once a week the daily cron builds a SQL dump of the public tables and emails that `.sql` file to `jryrentals@gmail.com`. The dump includes row inserts. Schema stays in `supabase/migrations`. Auth passwords and Storage files are not in the file. The cron response returns counts only. The same backup is not sent again until 7 days have passed (`settings.database_backup`). Manual run: `GET` or `POST /api/cron/database-backup` with the cron secret. No new SQL.

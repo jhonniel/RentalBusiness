@@ -9,6 +9,7 @@ import { productInputSchema } from '~/utils/product-validation'
 import { dailySaleStartError, DEFAULT_SALE_BADGE, earliestNewDailySaleStartLocal, utcIsoToManilaLocal } from '~/utils/product-sale'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { slugify } from '~/utils/slug'
+import { addonGroupName, groupBoundCatalogItems } from '~/utils/addon'
 
 const props = defineProps<{
   product?: PublicProduct
@@ -27,7 +28,37 @@ const formError = ref('')
 const errors = ref<Record<string, string>>({})
 const { data: addonCatalog } = await useFetch<AdminAddonListResponse>('/api/admin/addons')
 const addonChoices = computed(() => (addonCatalog.value?.items ?? []).filter(item => item.status === 'active'))
+const addonChoiceGroups = computed(() => groupBoundCatalogItems(addonChoices.value))
 const selectedAddonUuids = ref<string[]>([...(props.product?.addonUuids ?? [])])
+
+function isAddonGroupSelected(members: Array<{ uuid: string }>) {
+  return members.some(member => selectedAddonUuids.value.includes(member.uuid))
+}
+
+function toggleAddonGroup(members: Array<{ uuid: string }>, checked: boolean) {
+  const next = new Set(selectedAddonUuids.value)
+  for (const member of members) {
+    if (checked) {
+      next.add(member.uuid)
+    }
+    else {
+      next.delete(member.uuid)
+    }
+  }
+  selectedAddonUuids.value = [...next]
+}
+
+function addonGroupPrice(members: Array<{ unitPrice: number }>) {
+  return members.reduce((sum, member) => sum + member.unitPrice, 0)
+}
+
+function addonGroupAvailable(members: Array<{ available: number }>) {
+  return Math.min(...members.map(member => member.available))
+}
+
+function addonGroupBookable(members: Array<{ bookable: boolean }>) {
+  return members.every(member => member.bookable)
+}
 
 watch(() => props.product?.addonUuids, (value) => {
   selectedAddonUuids.value = [...(value ?? [])]
@@ -880,25 +911,31 @@ async function onSubmit() {
         class="mt-4 space-y-2"
       >
         <li
-          v-for="addon in addonChoices"
-          :key="addon.uuid"
+          v-for="group in addonChoiceGroups"
+          :key="group.key"
         >
           <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-stone-200 px-3 py-2 text-sm">
             <input
-              v-model="selectedAddonUuids"
               type="checkbox"
               class="mt-1"
-              :value="addon.uuid"
+              :checked="isAddonGroupSelected(group.members)"
               :disabled="pending"
+              @change="toggleAddonGroup(group.members, ($event.target as HTMLInputElement).checked)"
             >
             <span class="min-w-0">
               <span class="block font-medium text-stone-900">
-                {{ addon.name }}
+                {{ addonGroupName(group.members) }}
               </span>
               <span class="mt-0.5 block text-stone-600">
-                {{ formatMoney(addon.unitPrice) }}
-                · {{ addon.available }} available
-                · {{ addon.bookable ? 'On bookings' : 'Off bookings' }}
+                {{ formatMoney(addonGroupPrice(group.members)) }}
+                · {{ addonGroupAvailable(group.members) }} available
+                · {{ addonGroupBookable(group.members) ? 'On bookings' : 'Off bookings' }}
+              </span>
+              <span
+                v-if="group.members.length > 1"
+                class="mt-0.5 block text-xs text-stone-500"
+              >
+                These add-ons rent together.
               </span>
             </span>
           </label>

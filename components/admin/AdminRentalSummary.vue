@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { RentalPaymentChange, RentalQuote } from '~/types/rental'
+import { groupAddonQuoteLines } from '~/utils/addon'
 
 const props = defineProps<{
   quote: RentalQuote & { commissionAmount?: number, paymentChange?: RentalPaymentChange | null }
@@ -38,8 +39,8 @@ const depositChange = computed(() => payment.value
         <dd>−{{ formatMoney(quote.lessAmount) }}</dd>
       </div>
       <div
-        v-for="addon in quote.addons ?? []"
-        :key="addon.uuid"
+        v-for="addon in groupAddonQuoteLines(quote.addons ?? [])"
+        :key="addon.key"
         class="flex justify-between gap-4"
       >
         <dt class="text-stone-500">

@@ -12,6 +12,7 @@ import {
   rememberCommissionerReferral,
   resolveCommissionerReferral,
 } from '~/utils/commissioner-referral'
+import { addonGroupName, groupAddonOffers, groupAddonQuoteLines } from '~/utils/addon'
 
 definePageMeta({
   layout: 'account',
@@ -85,28 +86,33 @@ const { data: product, error: productError } = await useFetch<CatalogProduct>(
 )
 
 const addonOffers = computed(() => product.value?.addons ?? [])
+const addonGroups = computed(() => groupAddonOffers(addonOffers.value))
 const addonSelections = computed(() => Object.entries(selectedAddons.value)
   .filter(([, quantity]) => quantity > 0)
   .map(([uuid, quantity]) => ({ uuid, quantity })))
 
 watch(addonOffers, (offers) => {
   const next: Record<string, number> = {}
-  for (const offer of offers) {
-    const checked = (selectedAddons.value[offer.uuid] ?? 0) > 0
-    next[offer.uuid] = checked && offer.bookable && offer.available > 0 ? 1 : 0
+  for (const group of groupAddonOffers(offers)) {
+    const checked = group.members.some(offer => (selectedAddons.value[offer.uuid] ?? 0) > 0)
+    const canTake = checked && group.bookable && group.available > 0
+    for (const offer of group.members) {
+      next[offer.uuid] = canTake ? 1 : 0
+    }
   }
   selectedAddons.value = next
 }, { immediate: true })
 
-function isAddonChecked(uuid: string) {
-  return (selectedAddons.value[uuid] ?? 0) > 0
+function isAddonGroupChecked(members: Array<{ uuid: string }>) {
+  return members.some(member => (selectedAddons.value[member.uuid] ?? 0) > 0)
 }
 
-function setAddonChecked(uuid: string, checked: boolean, available: number) {
-  selectedAddons.value = {
-    ...selectedAddons.value,
-    [uuid]: checked && available > 0 ? 1 : 0,
+function setAddonGroupChecked(members: Array<{ uuid: string }>, checked: boolean, available: number) {
+  const next = { ...selectedAddons.value }
+  for (const member of members) {
+    next[member.uuid] = checked && available > 0 ? 1 : 0
   }
+  selectedAddons.value = next
 }
 
 const unavailable = computed(() => productError.value?.statusCode === 503)
@@ -475,48 +481,59 @@ async function onSubmit() {
           </div>
           <ul class="mt-5 space-y-2">
             <li
-              v-for="addon in addonOffers"
-              :key="addon.uuid"
+              v-for="group in addonGroups"
+              :key="group.key"
             >
               <label
                 class="flex cursor-pointer items-start gap-3 rounded-xl border border-[#12201a]/10 px-3.5 py-3 text-sm"
-                :class="(!addon.bookable || addon.available < 1) ? 'cursor-not-allowed opacity-60' : ''"
+                :class="(!group.bookable || group.available < 1) ? 'cursor-not-allowed opacity-60' : ''"
               >
                 <input
                   type="checkbox"
                   class="mt-1"
-                  :checked="isAddonChecked(addon.uuid)"
-                  :disabled="pending || !addon.bookable || addon.available < 1"
-                  @change="setAddonChecked(addon.uuid, ($event.target as HTMLInputElement).checked, addon.available)"
+                  :checked="isAddonGroupChecked(group.members)"
+                  :disabled="pending || !group.bookable || group.available < 1"
+                  @change="setAddonGroupChecked(group.members, ($event.target as HTMLInputElement).checked, group.available)"
                 >
                 <span class="flex min-w-0 items-start gap-2">
-                  <AddonImageThumb
-                    :name="addon.name"
-                    :image-url="addon.imageUrl"
-                  />
+                  <span class="flex shrink-0 -space-x-2">
+                    <AddonImageThumb
+                      v-for="member in group.members"
+                      :key="member.uuid"
+                      :name="member.name"
+                      :image-url="member.imageUrl"
+                    />
+                  </span>
                   <span class="min-w-0">
                   <span class="block font-medium text-[#12201a]">
-                    {{ addon.name }}
+                    {{ addonGroupName(group.members) }}
                   </span>
                   <span
-                    v-if="addon.unitPrice > 0 || !addon.bookable || addon.available < 1"
+                    v-if="group.unitPrice > 0 || !group.bookable || group.available < 1"
                     class="mt-0.5 block text-[#5b6b64]"
                   >
-                    <template v-if="addon.unitPrice > 0">
-                      {{ formatMoney(addon.unitPrice) }}
+                    <template v-if="group.unitPrice > 0">
+                      {{ formatMoney(group.unitPrice) }}
                     </template>
-                    <template v-if="!addon.bookable || addon.available < 1">
-                      <template v-if="addon.unitPrice > 0">
+                    <template v-if="!group.bookable || group.available < 1">
+                      <template v-if="group.unitPrice > 0">
                         ·
                       </template>
                       Not available
                     </template>
                   </span>
                   <span
-                    v-if="addon.description"
+                    v-if="group.members.length > 1"
                     class="mt-1 block text-xs leading-5 text-[#5b6b64]"
                   >
-                    {{ addon.description }}
+                    These add-ons rent together.
+                  </span>
+                  <span
+                    v-for="member in group.members.filter(item => item.description)"
+                    :key="`${member.uuid}-description`"
+                    class="mt-1 block text-xs leading-5 text-[#5b6b64]"
+                  >
+                    {{ member.description }}
                   </span>
                   </span>
                 </span>
@@ -693,8 +710,8 @@ async function onSubmit() {
                 </dd>
               </div>
               <div
-                v-for="addon in quote.addons ?? []"
-                :key="addon.uuid"
+                v-for="addon in groupAddonQuoteLines(quote.addons ?? [])"
+                :key="addon.key"
                 class="flex justify-between gap-4"
               >
                 <dt class="text-[#5b6b64]">

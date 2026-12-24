@@ -681,4 +681,17 @@ describe('product add-ons', () => {
     expect(addonImages).toContain('addon_images_public_read')
     expect(addonImages).toContain('addon_images_admin_write')
   })
+
+  it('stores bound add-on pairs with forced RLS', () => {
+    const bindings = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261224170000_addon_bindings.sql'),
+      'utf8',
+    )
+    expect(bindings).toContain('create table if not exists public.addon_bindings')
+    expect(bindings).toContain('addon_bindings_pair_order_check')
+    expect(bindings).toContain('addon_bindings_low_unique')
+    expect(bindings).toContain('addon_bindings_high_unique')
+    expect(bindings).toContain('force row level security')
+    expect(bindings).toContain('addon_bindings_admin_write')
+  })
 })

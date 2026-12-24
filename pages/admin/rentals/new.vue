@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicProduct } from '~/types/catalog'
 import type { PublicAddonOffer } from '~/types/addon'
+import { bookableAddonOffers, groupAddonQuoteLines } from '~/utils/addon'
 import type { PublicRental, RentalQuote } from '~/types/rental'
 import { fieldErrors } from '~/utils/auth-validation'
 import { identityUploadFormData } from '~/utils/browser-image'
@@ -195,7 +196,7 @@ async function chooseProduct(product: PublicProduct) {
   addonOffers.value = []
   try {
     const detail = await $fetch<PublicProduct>(`/api/admin/products/${product.uuid}`)
-    addonOffers.value = (detail.addons ?? []).filter(offer => offer.bookable)
+    addonOffers.value = bookableAddonOffers(detail.addons ?? [])
     const next: Record<string, number> = {}
     const nextFree: Record<string, boolean> = {}
     for (const offer of addonOffers.value) {
@@ -965,8 +966,8 @@ async function onSubmit() {
               <dd>−{{ formatMoney(quote.lessAmount) }}</dd>
             </div>
             <div
-              v-for="addon in quote.addons ?? []"
-              :key="addon.uuid"
+              v-for="addon in groupAddonQuoteLines(quote.addons ?? [])"
+              :key="addon.key"
               class="flex justify-between gap-4"
             >
               <dt class="text-stone-500">

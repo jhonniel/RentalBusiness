@@ -7,6 +7,7 @@ export const DATABASE_BACKUP_TABLES = [
   'product_daily_sales',
   'product_price_history',
   'addons',
+  'addon_bindings',
   'product_addon_links',
   'equipment_assets',
   'product_blocked_dates',

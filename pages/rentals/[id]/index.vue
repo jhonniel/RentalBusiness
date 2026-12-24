@@ -6,6 +6,7 @@ import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime
 import { canCustomerPayRental, canSubmitRentalRequest, customerRentalNextLabel, customerRentalNextPath } from '~/utils/rental'
 import { productVisual } from '~/utils/storefront'
 import { FACEBOOK_MESSENGER_URL } from '~/utils/constants'
+import { groupRentalAddonItems } from '~/utils/addon'
 
 definePageMeta({
   layout: 'account',
@@ -37,6 +38,7 @@ useSiteMeta({
   path: `/rentals/${identifier.value}`,
 })
 
+const addonGroups = computed(() => groupRentalAddonItems(rental.value?.addons ?? []))
 const canCancel = computed(() => ['draft', 'pending', 'awaiting_payment'].includes(rental.value?.status ?? ''))
 const canSignWaiver = computed(() => ['draft', 'pending'].includes(rental.value?.status ?? '') && !rental.value?.waiver)
 const canUploadIdentity = computed(() =>
@@ -358,18 +360,22 @@ async function cancelRental() {
                 <span class="shrink-0 text-[#5c6a64]">Qty {{ item.quantity }}</span>
               </li>
               <li
-                v-for="item in rental.addons"
-                :key="item.uuid"
+                v-for="group in addonGroups"
+                :key="group.key"
                 class="flex items-center justify-between gap-3 rounded-xl border border-[#12201a]/8 px-4 py-3 text-sm"
               >
                 <span class="flex min-w-0 items-center gap-2 font-medium break-words text-[#12201a]">
-                  <AddonImageThumb
-                    :name="item.addon.name"
-                    :image-url="item.addon.imageUrl"
-                  />
-                  <span>{{ item.addon.name }}</span>
+                  <span class="flex shrink-0 -space-x-2">
+                    <AddonImageThumb
+                      v-for="item in group.items"
+                      :key="item.uuid"
+                      :name="item.addon.name"
+                      :image-url="item.addon.imageUrl"
+                    />
+                  </span>
+                  <span>{{ group.name }}</span>
                 </span>
-                <span class="shrink-0 text-[#5c6a64]">Qty {{ item.quantity }}</span>
+                <span class="shrink-0 text-[#5c6a64]">Qty {{ group.quantity }}</span>
               </li>
             </ul>
             <p

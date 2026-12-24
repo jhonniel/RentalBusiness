@@ -18,6 +18,16 @@ export const productAddonLinksSchema = z.object({
   addonUuids: z.array(z.string().uuid()).max(100),
 }).strict()
 
+export const addonBindSchema = z.object({
+  addonUuid: z.string().uuid('Choose an add-on.'),
+  boundAddonUuid: z.string().uuid('Choose the add-on to bind with.'),
+}).strict().refine(data => data.addonUuid !== data.boundAddonUuid, {
+  message: 'Bind two different add-ons.',
+  path: ['boundAddonUuid'],
+})
+
+export type AddonBindInput = z.infer<typeof addonBindSchema>
+
 export type ProductAddonLinksInput = z.infer<typeof productAddonLinksSchema>
 
 export const rentalAddonSelectionSchema = z.object({

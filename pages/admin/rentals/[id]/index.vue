@@ -12,6 +12,7 @@ import { renderWaiverBody } from '~/utils/waiver'
 import { personDisplayName } from '~/utils/person'
 import { canAssignAdminCommissioner, canModifyAdminRental, canOpenAdminContinue, canResetAdminWaiver, canSendWaiverInvite } from '~/utils/waiver-invite'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
+import { groupRentalAddonItems } from '~/utils/addon'
 
 definePageMeta({
   layout: 'admin',
@@ -43,6 +44,7 @@ const cancelReason = ref('')
 const { data: rental, error, refresh } = await useFetch<PublicRental>(
   () => `/api/admin/rentals/${identifier.value}`,
 )
+const addonGroups = computed(() => groupRentalAddonItems(rental.value?.addons ?? []))
 const { data: commissioners } = await useFetch<AdminSystemUser[]>('/api/admin/commissioners')
 const {
   data: rentalDevices,
@@ -1891,18 +1893,22 @@ async function removeRental() {
                 <span>{{ formatMoney(item.lineTotal) }}</span>
               </li>
               <li
-                v-for="item in rental.addons"
-                :key="item.uuid"
+                v-for="group in addonGroups"
+                :key="group.key"
                 class="flex justify-between gap-4 py-3 text-sm"
               >
                 <span class="flex min-w-0 items-center gap-2">
-                  <AddonImageThumb
-                    :name="item.addon.name"
-                    :image-url="item.addon.imageUrl"
-                  />
-                  <span>{{ item.addon.name }} × {{ item.quantity }}</span>
+                  <span class="flex shrink-0 -space-x-2">
+                    <AddonImageThumb
+                      v-for="item in group.items"
+                      :key="item.uuid"
+                      :name="item.addon.name"
+                      :image-url="item.addon.imageUrl"
+                    />
+                  </span>
+                  <span>{{ group.name }} × {{ group.quantity }}</span>
                 </span>
-                <span v-if="item.lineTotal > 0">{{ formatMoney(item.lineTotal) }}</span>
+                <span v-if="group.lineTotal > 0">{{ formatMoney(group.lineTotal) }}</span>
                 <span
                   v-else
                   class="text-stone-400"
