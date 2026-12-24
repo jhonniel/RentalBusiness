@@ -25,6 +25,23 @@ const visibleUnclaimed = computed(() => (data.value?.unclaimed ?? []).filter(ite
 const visibleCollected = computed(() => (data.value?.collected ?? []).filter(item => !filter.value || item.commissioner.uuid === filter.value))
 const totalUnclaimed = computed(() => visibleUnclaimed.value.reduce((sum, item) => sum + item.amount, 0))
 const totalCollected = computed(() => visibleCollected.value.reduce((sum, item) => sum + item.amount, 0))
+const commissionerRows = computed(() => {
+  const summary = new Map((data.value?.summary ?? []).map(person => [person.uuid, person]))
+  return (data.value?.rankings ?? [])
+    .map((rank) => {
+      const current = summary.get(rank.uuid)
+      return {
+        uuid: rank.uuid,
+        firstName: rank.firstName,
+        lastName: rank.lastName,
+        unclaimedAmount: current?.unclaimedAmount ?? 0,
+        collectedAmount: current?.collectedAmount ?? 0,
+        unclaimedCount: current?.unclaimedCount ?? 0,
+        promoQrs: current?.promoQrs ?? [],
+      }
+    })
+    .filter(person => !filter.value || person.uuid === filter.value)
+})
 
 const compactMoney = new Intl.NumberFormat('en-PH', {
   style: 'currency',
@@ -137,7 +154,7 @@ async function collect(item: AdminCommission) {
       <AdminStat
         icon="i-lucide-users"
         label="Commissioners"
-        :value="String(data.rankings?.length ?? data.summary.length)"
+        :value="String(data.rankings?.length ?? 0)"
         to="/admin/customers"
       />
 
@@ -220,7 +237,7 @@ async function collect(item: AdminCommission) {
                 All commissioners
               </option>
               <option
-                v-for="person in data.summary"
+                v-for="person in data.rankings"
                 :key="person.uuid"
                 :value="person.uuid"
               >
@@ -230,44 +247,66 @@ async function collect(item: AdminCommission) {
           </label>
         </div>
 
-        <ul
-          v-if="data.summary.length"
-          class="mt-4 divide-y divide-stone-100"
+        <div
+          v-if="commissionerRows.length"
+          class="mt-4 overflow-x-auto"
         >
-          <li
-            v-for="person in data.summary"
-            :key="person.uuid"
-            class="flex flex-col gap-1 py-3 text-sm sm:flex-row sm:items-start sm:justify-between"
-          >
-            <div class="min-w-0">
-              <span class="font-medium text-stone-900">{{ personName(person) }}</span>
-              <p
-                v-if="person.promoQrs?.length"
-                class="mt-1 text-xs text-stone-500"
+          <table class="min-w-full text-left text-sm">
+            <thead class="text-xs uppercase tracking-wide text-stone-500">
+              <tr class="border-b border-stone-100">
+                <th class="py-2 pr-4 font-medium">
+                  Commissioner
+                </th>
+                <th class="py-2 pr-4 font-medium">
+                  Unclaimed
+                </th>
+                <th class="py-2 font-medium">
+                  Collected
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-stone-100">
+              <tr
+                v-for="person in commissionerRows"
+                :key="person.uuid"
               >
-                <span
-                  v-for="(promo, index) in person.promoQrs"
-                  :key="promo.uuid"
-                >{{ index ? ' · ' : '' }}<NuxtLink
-                  :to="`/promo/${promo.code}`"
-                  class="text-lumen-700 hover:text-lumen-800"
-                  target="_blank"
-                >{{ promo.name }}</NuxtLink><template v-if="!promo.isActive"> (disabled)</template></span>
-              </p>
-            </div>
-            <span class="flex flex-wrap gap-x-4 gap-y-1 text-stone-600">
-              <span>Unclaimed <span class="font-medium text-stone-900">{{ formatMoney(person.unclaimedAmount) }}</span>
-                <template v-if="person.unclaimedCount"> · {{ person.unclaimedCount }} booking{{ person.unclaimedCount === 1 ? '' : 's' }}</template>
-              </span>
-              <span>Collected {{ formatMoney(person.collectedAmount) }}</span>
-            </span>
-          </li>
-        </ul>
+                <td class="py-3 pr-4 align-top">
+                  <p class="font-medium text-stone-900">
+                    {{ personName(person) }}
+                  </p>
+                  <p
+                    v-if="person.promoQrs.length"
+                    class="mt-1 text-xs text-stone-500"
+                  >
+                    <span
+                      v-for="(promo, index) in person.promoQrs"
+                      :key="promo.uuid"
+                    >{{ index ? ' · ' : '' }}<NuxtLink
+                      :to="`/promo/${promo.code}`"
+                      class="text-lumen-700 hover:text-lumen-800"
+                      target="_blank"
+                    >{{ promo.name }}</NuxtLink><template v-if="!promo.isActive"> (disabled)</template></span>
+                  </p>
+                </td>
+                <td class="py-3 pr-4 align-top tabular-nums text-stone-900">
+                  {{ formatMoney(person.unclaimedAmount) }}
+                  <span
+                    v-if="person.unclaimedCount"
+                    class="block text-xs text-stone-500"
+                  >{{ person.unclaimedCount }} booking{{ person.unclaimedCount === 1 ? '' : 's' }}</span>
+                </td>
+                <td class="py-3 align-top tabular-nums text-stone-900">
+                  {{ formatMoney(person.collectedAmount) }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <p
           v-else
           class="mt-4 text-sm text-stone-500"
         >
-          No commissions yet. They appear after a commissioner booking is approved.
+          No commissioners yet. Promote a customer from the Customers page.
         </p>
       </section>
 
@@ -285,7 +324,7 @@ async function collect(item: AdminCommission) {
           <li
             v-for="item in visibleUnclaimed"
             :key="item.uuid"
-            class="flex flex-col gap-3 py-4 text-sm lg:flex-row lg:items-center lg:justify-between"
+            class="flex flex-col gap-3 py-4 text-sm xl:flex-row xl:items-center xl:justify-between"
           >
             <div class="min-w-0 space-y-0.5">
               <p class="font-medium text-stone-900">
@@ -376,7 +415,7 @@ async function collect(item: AdminCommission) {
                 Collected {{ item.collectedAt ? formatBusinessDateTime(item.collectedAt) : '' }}
               </p>
             </div>
-            <span class="text-stone-900">{{ formatMoney(item.amount) }}</span>
+            <span class="shrink-0 tabular-nums text-stone-900">{{ formatMoney(item.amount) }}</span>
           </li>
         </ul>
         <p

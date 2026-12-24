@@ -50,15 +50,18 @@ async function cancelBooking() {
     pending.value = false
   }
 }
-
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-xl space-y-6">
+  <div class="mx-auto w-full max-w-3xl space-y-6">
     <NuxtLink
       to="/commissioner"
-      class="text-sm text-stone-500 hover:text-stone-800"
+      class="inline-flex items-center gap-1 text-sm text-stone-500 hover:text-stone-800"
     >
+      <UIcon
+        name="i-lucide-arrow-left"
+        class="size-4"
+      />
       Back to bookings
     </NuxtLink>
 
@@ -74,33 +77,53 @@ async function cancelBooking() {
           <p class="text-xs font-medium uppercase tracking-[0.22em] text-lumen-700">
             {{ rental.code }}
           </p>
-          <h1 class="mt-2 text-2xl font-medium text-stone-900">
+          <h1 class="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
             {{ rental.items[0]?.product.name || 'Equipment' }}
           </h1>
         </div>
         <StatusBadge :status="rental.status" />
       </div>
 
-      <dl class="grid gap-3 rounded-xl border border-stone-200 bg-white p-5 text-sm">
-        <div class="flex justify-between gap-4">
-          <dt class="text-stone-500">Client</dt>
-          <dd>{{ clientName(rental) }}</dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-stone-500">Pickup</dt>
-          <dd>{{ formatBusinessDateTime(rental.pickupAt) }}</dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-stone-500">Return</dt>
-          <dd>{{ formatBusinessDateTime(rental.returnAt) }}</dd>
-        </div>
-        <div class="flex justify-between gap-4">
-          <dt class="text-stone-500">Commission</dt>
-          <dd class="text-right">
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="rounded-2xl border border-transparent bg-[#12201a] px-5 py-4 text-white">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-white/60">
+            Your commission
+          </p>
+          <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight">
             {{ formatMoney(rental.commissionAmount || 0) }}
-            <span class="mt-0.5 block text-xs text-stone-500">
-              {{ commissionerPayoutLabel(rental.commissionStatus, rental.status) }}
-            </span>
+          </p>
+          <p class="mt-1 text-xs text-white/60">
+            {{ commissionerPayoutLabel(rental.commissionStatus, rental.status) }}
+          </p>
+        </div>
+        <div class="rounded-2xl border border-stone-200 bg-white px-5 py-4">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
+            Client
+          </p>
+          <p class="mt-2 text-lg font-medium text-stone-900">
+            {{ clientName(rental) }}
+          </p>
+          <p class="mt-1 text-sm text-stone-500">
+            Quantity {{ rental.items[0]?.quantity || 1 }}
+          </p>
+        </div>
+      </div>
+
+      <dl class="grid gap-4 rounded-2xl border border-stone-200 bg-white p-5 text-sm sm:grid-cols-2">
+        <div>
+          <dt class="text-stone-500">
+            Pickup
+          </dt>
+          <dd class="mt-1 font-medium text-stone-900">
+            {{ formatBusinessDateTime(rental.pickupAt) }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-stone-500">
+            Return
+          </dt>
+          <dd class="mt-1 font-medium text-stone-900">
+            {{ formatBusinessDateTime(rental.returnAt) }}
           </dd>
         </div>
       </dl>

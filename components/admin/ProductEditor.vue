@@ -45,13 +45,14 @@ const form = reactive({
         ? [{
             uuid: '',
             saleDailyPrice: props.product.saleDailyPrice,
-            startsAt: props.product.saleStartsAt || new Date().toISOString(),
+            startsAt: props.product.saleStartsAt || '',
             endsAt: props.product.saleEndsAt,
             saleBadge: props.product.saleBadge,
           }]
         : [])
   ).map(sale => ({
     uuid: sale.uuid || '',
+    persisted: true,
     saleDailyPrice: sale.saleDailyPrice,
     startsAt: utcIsoToManilaLocal(sale.startsAt),
     endsAt: utcIsoToManilaLocal(sale.endsAt),
@@ -128,6 +129,7 @@ const calculatedSaleWeekly = computed(() => {
 function addDailySale() {
   form.dailySales.push({
     uuid: '',
+    persisted: false,
     saleDailyPrice: '',
     startsAt: earliestNewDailySaleStartLocal(form.dailySales),
     endsAt: '',
@@ -135,8 +137,8 @@ function addDailySale() {
   })
 }
 
-function dailySaleStartMin(sale: { uuid: string }, index: number) {
-  return sale.uuid ? undefined : earliestNewDailySaleStartLocal(form.dailySales.filter((_, saleIndex) => saleIndex !== index))
+function dailySaleStartMin(sale: { persisted: boolean }, index: number) {
+  return sale.persisted ? undefined : earliestNewDailySaleStartLocal(form.dailySales.filter((_, saleIndex) => saleIndex !== index))
 }
 
 function removeDailySale(index: number) {

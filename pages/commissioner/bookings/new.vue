@@ -151,12 +151,12 @@ async function copyLink() {
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-xl space-y-6">
+  <div class="mx-auto w-full max-w-3xl space-y-6">
     <div>
       <p class="text-xs font-medium uppercase tracking-[0.22em] text-lumen-700">
         Commissioner
       </p>
-      <h1 class="mt-2 text-2xl font-medium text-stone-900">
+      <h1 class="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
         New booking
       </h1>
       <p class="mt-1 text-sm leading-6 text-stone-600">
@@ -166,7 +166,7 @@ async function copyLink() {
 
     <section
       v-if="created"
-      class="rounded-xl border border-stone-200 bg-white p-5"
+      class="rounded-2xl border border-stone-200 bg-white p-5"
     >
       <h2 class="font-medium text-stone-900">
         {{ created.code }} is booked
@@ -197,7 +197,7 @@ async function copyLink() {
 
     <form
       v-else
-      class="space-y-5 rounded-xl border border-stone-200 bg-white p-5"
+      class="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6"
       @submit.prevent="onSubmit"
     >
       <label class="block text-sm">
@@ -322,10 +322,10 @@ async function copyLink() {
 
       <div
         v-if="quote"
-        class="rounded-md bg-stone-50 px-3 py-3 text-sm text-stone-700"
+        class="rounded-xl bg-stone-50 px-4 py-4 text-sm text-stone-700"
       >
         <p>Rent {{ formatMoney(quote.totalAmount) }} · Deposit {{ formatMoney(quote.depositAmount) }}</p>
-        <p class="mt-1 font-medium text-stone-900">
+        <p class="mt-2 text-lg font-semibold tabular-nums text-stone-900">
           Your commission {{ formatMoney(quote.commissionAmount) }}
         </p>
         <p

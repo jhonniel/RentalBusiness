@@ -38,7 +38,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
       <p class="text-xs font-medium uppercase tracking-[0.22em] text-lumen-700">
         Commissioner
       </p>
-      <h1 class="mt-2 text-2xl font-medium text-stone-900">
+      <h1 class="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
         Commissions
       </h1>
       <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-600">
@@ -62,33 +62,33 @@ function waitingMeta(item: CommissionerWaitingCommission) {
 
     <template v-else-if="data">
       <div class="grid gap-3 sm:grid-cols-3">
-        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4">
-          <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+        <div class="rounded-2xl border border-transparent bg-[#12201a] px-5 py-4 text-white">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-white/60">
             Unclaimed
           </p>
-          <p class="mt-2 text-2xl font-medium text-stone-900">
+          <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight">
             {{ formatMoney(data.unclaimedAmount) }}
           </p>
-          <p class="mt-1 text-xs text-stone-500">
+          <p class="mt-1 text-xs text-white/60">
             {{ data.unclaimedCount }} booking{{ data.unclaimedCount === 1 ? '' : 's' }} earned, not paid out
           </p>
         </div>
-        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4">
-          <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+        <div class="rounded-2xl border border-stone-200 bg-white px-5 py-4">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
             Collected
           </p>
-          <p class="mt-2 text-2xl font-medium text-stone-900">
+          <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
             {{ formatMoney(data.collectedAmount) }}
           </p>
           <p class="mt-1 text-xs text-stone-500">
             {{ data.collectedCount }} paid out
           </p>
         </div>
-        <div class="rounded-xl border border-stone-200 bg-white px-4 py-4">
-          <p class="text-xs font-medium uppercase tracking-[0.16em] text-stone-500">
+        <div class="rounded-2xl border border-stone-200 bg-white px-5 py-4">
+          <p class="text-[11px] font-medium uppercase tracking-wider text-stone-500">
             Waiting
           </p>
-          <p class="mt-2 text-2xl font-medium text-stone-900">
+          <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
             {{ formatMoney(data.waitingAmount) }}
           </p>
           <p class="mt-1 text-xs text-stone-500">
@@ -97,12 +97,12 @@ function waitingMeta(item: CommissionerWaitingCommission) {
         </div>
       </div>
 
-      <section class="rounded-xl border border-stone-200 bg-white">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-4 py-3">
+      <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-5 py-3">
           <h2 class="text-sm font-medium text-stone-900">
             Unclaimed
           </h2>
-          <p class="text-sm text-stone-600">
+          <p class="text-sm font-semibold tabular-nums text-stone-900">
             {{ formatMoney(data.unclaimedAmount) }}
           </p>
         </div>
@@ -116,7 +116,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
           >
             <NuxtLink
               :to="`/commissioner/bookings/${item.rental.code}`"
-              class="flex flex-col gap-2 px-4 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
+              class="flex flex-col gap-2 px-5 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="min-w-0">
                 <p class="font-medium text-stone-900">
@@ -126,7 +126,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
                   {{ earnedMeta(item) }}
                 </p>
               </div>
-              <p class="shrink-0 text-sm font-medium text-stone-900">
+              <p class="shrink-0 text-sm font-semibold tabular-nums text-stone-900">
                 {{ formatMoney(item.amount) }}
               </p>
             </NuxtLink>
@@ -134,18 +134,18 @@ function waitingMeta(item: CommissionerWaitingCommission) {
         </ul>
         <p
           v-else
-          class="px-4 py-6 text-sm text-stone-500"
+          class="px-5 py-6 text-sm text-stone-500"
         >
           No unclaimed commission yet. Amounts appear here after the shop approves a booking.
         </p>
       </section>
 
-      <section class="rounded-xl border border-stone-200 bg-white">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-4 py-3">
+      <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-5 py-3">
           <h2 class="text-sm font-medium text-stone-900">
             Collected
           </h2>
-          <p class="text-sm text-stone-600">
+          <p class="text-sm font-semibold tabular-nums text-stone-900">
             {{ formatMoney(data.collectedAmount) }}
           </p>
         </div>
@@ -159,7 +159,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
           >
             <NuxtLink
               :to="`/commissioner/bookings/${item.rental.code}`"
-              class="flex flex-col gap-2 px-4 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
+              class="flex flex-col gap-2 px-5 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="min-w-0">
                 <p class="font-medium text-stone-900">
@@ -172,7 +172,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
                   </template>
                 </p>
               </div>
-              <p class="shrink-0 text-sm font-medium text-stone-900">
+              <p class="shrink-0 text-sm font-semibold tabular-nums text-stone-900">
                 {{ formatMoney(item.amount) }}
               </p>
             </NuxtLink>
@@ -180,18 +180,18 @@ function waitingMeta(item: CommissionerWaitingCommission) {
         </ul>
         <p
           v-else
-          class="px-4 py-6 text-sm text-stone-500"
+          class="px-5 py-6 text-sm text-stone-500"
         >
           Nothing collected yet. The shop marks a commission collected after they pay you.
         </p>
       </section>
 
-      <section class="rounded-xl border border-stone-200 bg-white">
-        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-4 py-3">
+      <section class="overflow-hidden rounded-2xl border border-stone-200 bg-white">
+        <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-stone-100 px-5 py-3">
           <h2 class="text-sm font-medium text-stone-900">
             Waiting for approval
           </h2>
-          <p class="text-sm text-stone-600">
+          <p class="text-sm font-semibold tabular-nums text-stone-900">
             {{ formatMoney(data.waitingAmount) }}
           </p>
         </div>
@@ -205,7 +205,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
           >
             <NuxtLink
               :to="`/commissioner/bookings/${item.rentalCode}`"
-              class="flex flex-col gap-2 px-4 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
+              class="flex flex-col gap-2 px-5 py-4 hover:bg-stone-50 sm:flex-row sm:items-center sm:justify-between"
             >
               <div class="min-w-0">
                 <p class="font-medium text-stone-900">
@@ -216,7 +216,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
                 </p>
               </div>
               <div class="flex items-center gap-3">
-                <p class="text-sm font-medium text-stone-900">
+                <p class="text-sm font-semibold tabular-nums text-stone-900">
                   {{ formatMoney(item.amount) }}
                 </p>
                 <StatusBadge :status="item.status" />
@@ -226,7 +226,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
         </ul>
         <p
           v-else
-          class="px-4 py-6 text-sm text-stone-500"
+          class="px-5 py-6 text-sm text-stone-500"
         >
           No bookings waiting for approval.
         </p>

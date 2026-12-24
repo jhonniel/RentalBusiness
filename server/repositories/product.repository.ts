@@ -101,6 +101,7 @@ const PRODUCT_SELECT_SALE = `
   model_path,
   is_featured,
   sale_daily_price,
+  sale_starts_at,
   sale_ends_at,
   product_categories (
     uuid,
@@ -229,6 +230,21 @@ function withoutSaleStartColumn<T extends { sale_starts_at?: string | null }>(va
 
 function isMissingSaleStartColumn(error: { code?: string, message?: string } | null) {
   return isMissingColumn(error, /sale_starts_at/)
+}
+
+function productSelectWithoutStart(select: string) {
+  return select.replace('  sale_starts_at,\n', '')
+}
+
+async function selectProductRows<T>(
+  run: (select: string) => PromiseLike<{ data: T, error: { code?: string, message?: string } | null }>,
+  select: string,
+) {
+  const first = await run(select)
+  if (!isMissingSaleStartColumn(first.error)) {
+    return first
+  }
+  return run(productSelectWithoutStart(select))
 }
 
 function isMissingDailySalesTable(error: { code?: string, message?: string } | null) {
@@ -424,10 +440,10 @@ export async function listProducts(client: Client, filters: {
     return query
   }
 
-  const withBadge = await run(PRODUCT_SELECT)
-  const withHourly = isMissingSaleBadgeColumn(withBadge.error) ? await run(PRODUCT_SELECT_HOURLY) : withBadge
-  const withFlags = isMissingHourlySaleColumn(withHourly.error) ? await run(PRODUCT_SELECT_FLAGS) : withHourly
-  const withSale = isMissingSaleFlagColumn(withFlags.error) ? await run(PRODUCT_SELECT_SALE) : withFlags
+  const withBadge = await selectProductRows(run, PRODUCT_SELECT)
+  const withHourly = isMissingSaleBadgeColumn(withBadge.error) ? await selectProductRows(run, PRODUCT_SELECT_HOURLY) : withBadge
+  const withFlags = isMissingHourlySaleColumn(withHourly.error) ? await selectProductRows(run, PRODUCT_SELECT_FLAGS) : withHourly
+  const withSale = isMissingSaleFlagColumn(withFlags.error) ? await selectProductRows(run, PRODUCT_SELECT_SALE) : withFlags
   const result = isMissingSaleColumn(withSale.error)
     || isMissingSaleFlagColumn(withSale.error)
     || isMissingHourlySaleColumn(withSale.error)
@@ -508,34 +524,24 @@ export async function listBookableProducts(client: Client) {
 }
 
 export async function findProductByUuid(client: Client, uuid: string) {
-  let { data, error } = await client
+  const load = (select: string) => client
     .from('products')
-    .select(PRODUCT_SELECT)
+    .select(select)
     .eq('uuid', uuid)
     .maybeSingle()
 
+  let { data, error } = await selectProductRows(load, PRODUCT_SELECT)
+
   if (isMissingSaleBadgeColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_HOURLY)
-      .eq('uuid', uuid)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_HOURLY))
   }
 
   if (isMissingHourlySaleColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_FLAGS)
-      .eq('uuid', uuid)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_FLAGS))
   }
 
   if (isMissingSaleFlagColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_SALE)
-      .eq('uuid', uuid)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_SALE))
   }
 
   if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
@@ -558,34 +564,24 @@ export async function findProductByUuid(client: Client, uuid: string) {
 }
 
 export async function findProductBySlug(client: Client, slug: string) {
-  let { data, error } = await client
+  const load = (select: string) => client
     .from('products')
-    .select(PRODUCT_SELECT)
+    .select(select)
     .eq('slug', slug)
     .maybeSingle()
 
+  let { data, error } = await selectProductRows(load, PRODUCT_SELECT)
+
   if (isMissingSaleBadgeColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_HOURLY)
-      .eq('slug', slug)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_HOURLY))
   }
 
   if (isMissingHourlySaleColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_FLAGS)
-      .eq('slug', slug)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_FLAGS))
   }
 
   if (isMissingSaleFlagColumn(error)) {
-    ;({ data, error } = await client
-      .from('products')
-      .select(PRODUCT_SELECT_SALE)
-      .eq('slug', slug)
-      .maybeSingle())
+    ;({ data, error } = await selectProductRows(load, PRODUCT_SELECT_SALE))
   }
 
   if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
@@ -662,7 +658,7 @@ export async function insertProduct(client: Client, values: Database['public']['
     ;({ data, error } = await client
       .from('products')
       .insert(writeValues)
-      .select(PRODUCT_SELECT)
+      .select(productSelectWithoutStart(PRODUCT_SELECT))
       .single())
   }
 
@@ -754,7 +750,7 @@ export async function updateProductByUuid(
       .from('products')
       .update(writeValues)
       .eq('uuid', uuid)
-      .select(PRODUCT_SELECT)
+      .select(productSelectWithoutStart(PRODUCT_SELECT))
       .single())
   }
 

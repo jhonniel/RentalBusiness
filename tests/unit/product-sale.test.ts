@@ -409,6 +409,11 @@ describe('equipment sale price', () => {
     ], [running], now)).toBeNull()
 
     expect(dailySaleStartError([running], [running], now)).toBeNull()
+    expect(dailySaleStartError(
+      [{ saleDailyPrice: 1999, startsAt: '2026-12-21T18:04', endsAt: '2026-12-25T10:00' }],
+      [{ startsAt: '2026-12-21T10:04:00+00:00' }],
+      now,
+    )).toBeNull()
     expect(earliestNewDailySaleStartLocal([running], now)).toBe('2026-12-26T00:00')
   })
 
