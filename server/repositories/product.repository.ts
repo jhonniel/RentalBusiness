@@ -332,11 +332,75 @@ async function attachDailySales<T extends ProductQueryRow>(client: Client, rows:
   })
 }
 
+function dailySaleInsertRows(
+  productId: number,
+  sales: Array<{ uuid?: string, saleDailyPrice: number, startsAt: string, endsAt: string, saleBadge?: string | null }>,
+) {
+  return sales.map(sale => ({
+    uuid: sale.uuid?.trim() || crypto.randomUUID(),
+    product_id: productId,
+    sale_daily_price: sale.saleDailyPrice,
+    starts_at: sale.startsAt,
+    ends_at: sale.endsAt,
+    sale_badge: sale.saleBadge ?? null,
+  }))
+}
+
+async function listProductDailySaleRows(client: Client, productId: number) {
+  let { data, error } = await client
+    .from('product_daily_sales')
+    .select('uuid, sale_daily_price, starts_at, ends_at, sale_badge')
+    .eq('product_id', productId)
+  let rows = (data ?? []) as Array<Pick<DailySaleRecord, 'uuid' | 'sale_daily_price' | 'starts_at' | 'ends_at'> & { sale_badge?: string | null }>
+
+  if (error && isMissingDailySaleBadgeColumn(error)) {
+    const fallback = await client
+      .from('product_daily_sales')
+      .select('uuid, sale_daily_price, starts_at, ends_at')
+      .eq('product_id', productId)
+    rows = fallback.data ?? []
+    error = fallback.error
+  }
+
+  if (error) {
+    if (isMissingDailySalesTable(error)) {
+      return []
+    }
+    throw new AppError('We could not load daily sales.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return rows.map(sale => ({
+    uuid: sale.uuid,
+    saleDailyPrice: Number(sale.sale_daily_price),
+    startsAt: sale.starts_at,
+    endsAt: sale.ends_at,
+    saleBadge: sale.sale_badge ?? null,
+  }))
+}
+
+async function insertProductDailySaleRows(
+  client: Client,
+  rows: ReturnType<typeof dailySaleInsertRows>,
+) {
+  let { error } = await client
+    .from('product_daily_sales')
+    .insert(rows)
+
+  if (error && isMissingDailySaleBadgeColumn(error)) {
+    ;({ error } = await client
+      .from('product_daily_sales')
+      .insert(rows.map(({ sale_badge: _saleBadge, ...sale }) => sale)))
+  }
+
+  return error
+}
+
 export async function replaceProductDailySales(
   client: Client,
   productId: number,
   sales: Array<{ uuid?: string, saleDailyPrice: number, startsAt: string, endsAt: string, saleBadge?: string | null }>,
 ) {
+  const previous = await listProductDailySaleRows(client, productId)
   const { error: clearError } = await client
     .from('product_daily_sales')
     .delete()
@@ -356,25 +420,11 @@ export async function replaceProductDailySales(
     return true
   }
 
-  const rows = sales.map(sale => ({
-    ...(sale.uuid ? { uuid: sale.uuid } : {}),
-    product_id: productId,
-    sale_daily_price: sale.saleDailyPrice,
-    starts_at: sale.startsAt,
-    ends_at: sale.endsAt,
-    sale_badge: sale.saleBadge ?? null,
-  }))
-  let { error } = await client
-    .from('product_daily_sales')
-    .insert(rows)
-
-  if (error && isMissingDailySaleBadgeColumn(error)) {
-    ;({ error } = await client
-      .from('product_daily_sales')
-      .insert(rows.map(({ sale_badge: _saleBadge, ...sale }) => sale)))
-  }
-
+  const error = await insertProductDailySaleRows(client, dailySaleInsertRows(productId, sales))
   if (error) {
+    if (previous.length) {
+      await insertProductDailySaleRows(client, dailySaleInsertRows(productId, previous))
+    }
     throw new AppError('We could not save those daily sales.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
