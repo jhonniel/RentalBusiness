@@ -24,9 +24,15 @@ useSiteMeta({
 const route = useRoute()
 const searchInput = ref('')
 const search = refDebounced(searchInput, 300)
-const initialStatus = typeof route.query.status === 'string' && (RENTAL_STATUSES as readonly string[]).includes(route.query.status) ? route.query.status : ''
+const queryStatus = typeof route.query.status === 'string' ? route.query.status : ''
+const queryGroup = typeof route.query.group === 'string' && (ADMIN_RENTAL_GROUPS as readonly string[]).includes(route.query.group) ? route.query.group : ''
+const initialStatus = (RENTAL_STATUSES as readonly string[]).includes(queryStatus)
+  ? queryStatus
+  : queryStatus || queryGroup
+    ? ''
+    : 'active'
 const status = ref(initialStatus)
-const initialGroup = !initialStatus && typeof route.query.group === 'string' && (ADMIN_RENTAL_GROUPS as readonly string[]).includes(route.query.group) ? route.query.group : ''
+const initialGroup = !initialStatus ? queryGroup : ''
 const group = ref(initialGroup)
 const { data: analytics } = useFetch<AdminAnalytics>('/api/admin/analytics', { lazy: true, server: false })
 const kpis = computed(() => analytics.value?.kpis)
@@ -381,8 +387,12 @@ async function removeRental(uuid: string) {
                   <StatusBadge
                     v-if="groupTag(rental)"
                     :status="groupTag(rental)"
+                    :color="groupTag(rental) === 'active' ? 'info' : undefined"
                   />
-                  <StatusBadge :status="adminRentalBadgeStatus(rental)" />
+                  <StatusBadge
+                    :status="adminRentalBadgeStatus(rental)"
+                    :color="adminRentalBadgeStatus(rental) === 'active' ? 'info' : undefined"
+                  />
                 </span>
               </div>
 
@@ -446,8 +456,12 @@ async function removeRental(uuid: string) {
               <StatusBadge
                 v-if="groupTag(rental)"
                 :status="groupTag(rental)"
+                :color="groupTag(rental) === 'active' ? 'info' : undefined"
               />
-              <StatusBadge :status="adminRentalBadgeStatus(rental)" />
+              <StatusBadge
+                :status="adminRentalBadgeStatus(rental)"
+                :color="adminRentalBadgeStatus(rental) === 'active' ? 'info' : undefined"
+              />
             </span>
           </NuxtLink>
 

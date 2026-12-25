@@ -831,7 +831,10 @@ async function removeRental() {
             <div class="flex flex-wrap items-center gap-2">
               <span class="text-xs font-medium uppercase tracking-wider text-stone-500">Rental request</span>
               <span class="rounded-md bg-stone-100 px-2 py-0.5 font-mono text-xs font-medium text-stone-700">{{ rental.code }}</span>
-              <StatusBadge :status="adminRentalBadgeStatus(rental)" />
+              <StatusBadge
+                :status="adminRentalBadgeStatus(rental)"
+                :color="adminRentalBadgeStatus(rental) === 'active' ? 'info' : undefined"
+              />
             </div>
             <h2 class="mt-2 text-2xl font-semibold tracking-tight break-words text-stone-900">
               {{ equipmentLabel || 'Rental request' }}

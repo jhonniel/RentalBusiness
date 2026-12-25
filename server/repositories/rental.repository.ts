@@ -630,6 +630,7 @@ export async function listRentals(client: Client, filters: {
 
   const now = filters.now ?? new Date().toISOString()
   const today = calendarDateInZone(now)
+  const liveActive = `status.in.(${OUT_RENTAL_STATUSES.join(',')}),and(status.in.(${BOOKED_RENTAL_STATUSES.join(',')}),pickup_at.lte."${now}",return_at.gt."${now}")`
 
   if (filters.status === 'overdue') {
     // Live overdue: already marked overdue, or still out past return_at / ends_on.
@@ -637,6 +638,10 @@ export async function listRentals(client: Client, filters: {
     query = query.or(
       `status.eq.overdue,and(status.in.(${open}),return_at.lte."${now}"),and(status.in.(${open}),return_at.is.null,ends_on.lt.${today})`,
     )
+  }
+  else if (filters.status === 'active') {
+    // Live active: stored active/overdue, or a booked rental between pickup and return.
+    query = query.or(liveActive)
   }
   else if (filters.status) {
     query = query.eq('status', filters.status)
@@ -646,7 +651,7 @@ export async function listRentals(client: Client, filters: {
     query = query.in('status', [...BOOKED_RENTAL_STATUSES]).gt('pickup_at', now)
   }
   else if (filters.group === 'active') {
-    query = query.or(`status.in.(${OUT_RENTAL_STATUSES.join(',')}),and(status.in.(${BOOKED_RENTAL_STATUSES.join(',')}),pickup_at.lte."${now}",return_at.gt."${now}")`)
+    query = query.or(liveActive)
   }
   else if (filters.group === 'done') {
     query = query.in('status', [...DONE_RENTAL_STATUSES])
