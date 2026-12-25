@@ -51,6 +51,8 @@ RLS is enabled and forced on every application table.
 Profile rules:
 
 - Authenticated users can select their own row (`user_id = auth.uid()`)
+- Profile avatar choices (`profiles.avatar_path`) are written only by the server after the signed-in user picks through `PATCH /api/auth/avatar`. Clients have no update grant on that column. The server accepts only the known avatar ids. Public `GET /api/profiles/:uuid/avatar` returns only the choice id. Deleted accounts return no choice.
+- Customer invite codes (`profiles.invite_code`) and `invite_prompted_at` are written only by the server. Each invite code is unique and cannot match a commissioner booking code. Public `GET /api/referrals/:code` returns validity only. A new account may claim one code after first sign-in; skip is final. Self-referral is rejected. `customer_referrals` is forced RLS; customers read only rows where they are the inviter or the joiner. Admin reward amounts live in `settings.referral_program` and are never taken from the client at claim time. Wallet balances (`referral_wallets`, `referral_wallet_entries`) are forced RLS; a customer reads only their own rows, and credits or spends go through the server. `rental_requests.wallet_amount` is written only by the server. A booking can use wallet credit or one voucher, not both. Admin → Referrals lists invite counts by user.
 - Admins can select all profiles via `public.is_admin()`
 - Users may update only `first_name`, `last_name`, `phone`
 - A trigger rejects changes to `role`, `user_id`, and `uuid` unless `app.allow_role_change` is set for the current transaction
@@ -276,7 +278,7 @@ Admins may access operations data through policies that check `profiles.role = '
 
 ## Storage
 
-Private buckets for waivers, receipts, and customer documents. Catalog photos, payment QR images, maintenance images, and add-on reference images are stored in public Supabase Storage buckets (`product-images`, `payment-qr-images`, `maintenance-images`, `addon-images`) on S3. Private files are served through signed URLs. Pages never write image bytes to the local disk.
+Private buckets for waivers, receipts, and customer documents. Catalog photos, payment QR images, maintenance images, and add-on reference images are stored in public Supabase Storage buckets (`product-images`, `payment-qr-images`, `maintenance-images`, `addon-images`) on S3. Private files are served through signed URLs. Pages never write image bytes to the local disk. Profile avatars are chosen from the built-in set; users do not upload an avatar image.
 
 ## Logging and audit
 

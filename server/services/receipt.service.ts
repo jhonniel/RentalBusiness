@@ -8,7 +8,7 @@ import { EMAIL_TEMPLATES } from '../../utils/email'
 import { receiptCopyEmail, receiptIssuedEmail, rentalReminderEmail } from '../../utils/email-templates'
 import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { rentalPeriodDays } from '../../utils/rental-window'
-import { formatBookingDate } from '../../utils/datetime'
+import { formatBookingDate, formatBusinessDate, formatBusinessDateTime } from '../../utils/datetime'
 import { LATE_FEE_TYPE_LABELS, type LateFeeType } from '../../utils/late-fee'
 import { isRentalCode, toPublicRental } from '../../utils/rental'
 import { isUuid } from '../../utils/slug'
@@ -347,6 +347,7 @@ function bookingDiscounts(
     startsOn: period.startsOn,
     endsOn: period.endsOn,
     discountAmount: rental.discountAmount,
+    walletAmount: rental.walletAmount,
     voucher: rental.voucher,
     items,
   }, period.days)
@@ -472,8 +473,8 @@ export async function sendRentalReminder(
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const pickupWhen = rental.pickupAt || rental.startsOn
-  const returnWhen = rental.returnAt || rental.endsOn
+  const pickupWhen = rental.pickupAt ? formatBusinessDateTime(rental.pickupAt) : formatBusinessDate(rental.startsOn)
+  const returnWhen = rental.returnAt ? formatBusinessDateTime(rental.returnAt) : formatBusinessDate(rental.endsOn)
   const notice = input.type === 'pickup'
     ? {
         type: 'rental.reminder.pickup',

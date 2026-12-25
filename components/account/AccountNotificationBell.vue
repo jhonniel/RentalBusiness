@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { NotificationListResponse, PublicNotification } from '~/types/notification'
 import { formatBusinessDateTime } from '~/utils/datetime'
+import { displayNotificationBody } from '~/utils/notification'
 
 const open = ref(false)
 const { data, refresh } = await useFetch<NotificationListResponse>('/api/notifications', {
@@ -107,7 +108,7 @@ async function markRead(item: PublicNotification) {
                 />
               </div>
               <p class="line-clamp-2 text-xs text-[#5c6a64]">
-                {{ item.body }}
+                {{ displayNotificationBody(item.body) }}
               </p>
               <p class="text-[11px] text-[#7a8781]">
                 {{ formatBusinessDateTime(item.createdAt) }}

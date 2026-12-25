@@ -4,10 +4,11 @@ import type { Database, Json } from '../../types/database.types'
 import type { VoucherInput } from '../../utils/voucher-validation'
 import type { VoucherStatus } from '../../utils/constants'
 import { calendarDateInZone } from '../../utils/datetime'
-import { fromMinorUnits, toMinorUnits } from '../../utils/currency'
-import { amountDue } from '../../utils/rental'
+import { amountDue, toPublicRental } from '../../utils/rental'
+import { rentalHasWalletCredit, rentalTotalAfterCredits, VOUCHER_BLOCKED_BY_WALLET } from '../../utils/wallet'
 import { rentalPeriodDays } from '../../utils/rental-window'
 import {
+  buildVoucherUsageAnalytics,
   normalizeVoucherCode,
   quoteVoucherDiscount,
   toOwnedVoucher,
@@ -39,13 +40,13 @@ import {
   insertVoucher,
   listActiveVouchersByOwner,
   listVouchers,
+  loadAdminVoucherUsage,
   summarizeAdminVouchers,
   updateVoucherByUuid,
 } from '../repositories/voucher.repository'
 import { listRewardVoucherIdsByCustomer } from '../repositories/feedback.repository'
 import { findOpenPaymentByRentalId, updatePaymentByUuid } from '../repositories/payment.repository'
 import { getOwnRental } from './rental.service'
-import { toPublicRental } from '../../utils/rental'
 
 type Client = SupabaseClient<Database>
 
@@ -60,7 +61,7 @@ export async function listAdminVouchers(client: Client, query: {
   pageSize: number
 }) {
   const from = (query.page - 1) * query.pageSize
-  const [{ rows, total }, summary] = await Promise.all([
+  const [{ rows, total }, summary, usage] = await Promise.all([
     listVouchers(client, {
       search: sanitizeSearch(query.search),
       status: query.status,
@@ -68,6 +69,7 @@ export async function listAdminVouchers(client: Client, query: {
       to: from + query.pageSize - 1,
     }),
     summarizeAdminVouchers(client),
+    loadAdminVoucherUsage(client),
   ])
 
   return {
@@ -75,7 +77,10 @@ export async function listAdminVouchers(client: Client, query: {
     page: query.page,
     pageSize: query.pageSize,
     total,
-    summary,
+    summary: {
+      ...summary,
+      ...buildVoucherUsageAnalytics(usage),
+    },
   }
 }
 
@@ -176,6 +181,7 @@ type VoucherEligibleRental = {
   subtotal: number
   depositAmount: number
   discountAmount: number
+  walletAmount?: number
   totalAmount: number
 }
 
@@ -292,12 +298,17 @@ async function applyVoucherToRental(
     return toPublicRental(current)
   }
 
+  if (rentalHasWalletCredit(Number(rental.walletAmount ?? 0))) {
+    throw new AppError(VOUCHER_BLOCKED_BY_WALLET, 409, ERROR_CODES.CONFLICT)
+  }
+
   const discountAmount = quoteVoucherDiscount({
     type: voucher.discount_type,
     value: Number(voucher.discount_value),
     subtotal: rental.subtotal,
   })
-  const totalAmount = fromMinorUnits(toMinorUnits(Math.max(0, rental.subtotal - discountAmount)))
+  const walletAmount = 0
+  const totalAmount = rentalTotalAfterCredits(rental.subtotal, discountAmount, walletAmount)
 
   if (existing) {
     await deleteRedemptionByRentalId(admin, identity.id)
@@ -316,8 +327,11 @@ async function applyVoucherToRental(
 
   const row = await updateRentalDiscount(admin, rental.uuid, {
     discountAmount,
+    walletAmount,
     totalAmount,
   })
+  const { recastRentalWallet } = await import('./wallet.service')
+  await recastRentalWallet(admin, rental.uuid)
   await syncOpenPaymentAmount(admin, identity.id, amountDue({
     totalAmount,
     depositAmount: rental.depositAmount,
@@ -357,14 +371,19 @@ async function removeVoucherFromRental(
   await deleteRedemptionByRentalId(admin, identity.id)
   await decrementVoucherRedemption(admin, existing.voucher_id)
 
+  const walletAmount = 0
+  const totalAmount = rentalTotalAfterCredits(rental.subtotal, 0, walletAmount)
   const row = await updateRentalDiscount(admin, rental.uuid, {
     discountAmount: 0,
-    totalAmount: rental.subtotal,
+    walletAmount,
+    totalAmount,
   })
   await syncOpenPaymentAmount(admin, identity.id, amountDue({
-    totalAmount: rental.subtotal,
+    totalAmount,
     depositAmount: rental.depositAmount,
   }))
+  const { recastRentalWallet } = await import('./wallet.service')
+  await recastRentalWallet(admin, rental.uuid)
 
   await recordAudit(event, admin, {
     action: auditAction,

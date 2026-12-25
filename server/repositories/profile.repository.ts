@@ -248,6 +248,10 @@ export function isMissingReferralCodeColumn(error: { code?: string, message?: st
   return Boolean(error && (error.code === '42703' || error.code === 'PGRST204') && /referral_code/.test(error.message || ''))
 }
 
+export function isMissingAvatarPathColumn(error: { code?: string, message?: string } | null) {
+  return Boolean(error && (error.code === '42703' || error.code === 'PGRST204') && /avatar_path/.test(error.message || ''))
+}
+
 export async function listCommissionerProfiles(client: TypedClient) {
   const query = (activeOnly: boolean, withReferralCode: boolean) => {
     let builder = client
@@ -321,12 +325,21 @@ export async function findProfileByUserId(
 ): Promise<ProfileRow | null> {
   const selectWithReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in, referral_code'
   const selectWithoutReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in'
+  const selectWithAvatar = `${selectWithReferral}, avatar_path`
 
   let { data, error } = await client
     .from('profiles')
-    .select(selectWithReferral)
+    .select(selectWithAvatar)
     .eq('user_id', userId)
     .maybeSingle()
+
+  if (isMissingAvatarPathColumn(error)) {
+    ({ data, error } = await client
+      .from('profiles')
+      .select(selectWithReferral)
+      .eq('user_id', userId)
+      .maybeSingle())
+  }
 
   if (isMissingReferralCodeColumn(error)) {
     ({ data, error } = await client
@@ -386,13 +399,23 @@ export async function updateOwnProfile(
 
   const selectWithReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in, referral_code'
   const selectWithoutReferral = 'uuid, user_id, role, first_name, last_name, phone, privacy_policy_version, privacy_accepted_at, terms_version, terms_accepted_at, marketing_opt_in'
+  const selectWithAvatar = `${selectWithReferral}, avatar_path`
 
   let { data, error } = await client
     .from('profiles')
     .update(values)
     .eq('user_id', userId)
-    .select(selectWithReferral)
+    .select(selectWithAvatar)
     .single()
+
+  if (isMissingAvatarPathColumn(error)) {
+    ({ data, error } = await client
+      .from('profiles')
+      .update(values)
+      .eq('user_id', userId)
+      .select(selectWithReferral)
+      .single())
+  }
 
   if (isMissingReferralCodeColumn(error)) {
     ({ data, error } = await client

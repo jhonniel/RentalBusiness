@@ -41,6 +41,7 @@ const { profile, logout } = useAuth()
           :email="profile?.email"
           :first-name="profile?.firstName"
           :last-name="profile?.lastName"
+          :avatar-choice="profile?.avatarChoice"
           size="sm"
         />
         <span class="hidden max-w-40 truncate sm:inline">

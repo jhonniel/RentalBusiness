@@ -182,15 +182,19 @@ async function goRent() {
 
 <template>
   <form
-    class="rounded-2xl border border-[#12201a]/8 bg-[#f7f8f7] p-5 font-[system-ui,sans-serif] tracking-normal sm:p-6"
+    class="storefront-card rounded-2xl p-5 font-[system-ui,sans-serif] tracking-normal sm:p-6"
     method="post"
     @submit.prevent="onSubmit"
   >
     <div>
-      <h2 class="text-lg font-semibold text-[#12201a]">
+      <h2 class="flex items-center gap-2 text-lg font-semibold text-[#12201a]">
+        <UIcon
+          name="i-lucide-calendar-search"
+          class="size-4 text-[#5c6a64]"
+        />
         Check availability
       </h2>
-      <p class="mt-1 text-sm leading-6 text-[#5b6b64]">
+      <p class="mt-1 text-sm leading-6 text-[#5c6a64]">
         {{ hourly
           ? 'Choose a pickup time and how many hours. The return time follows those hours.'
           : 'Choose a pickup time. Return is automatically the same time on the last day.' }}
@@ -261,7 +265,7 @@ async function goRent() {
               class="min-h-12 w-full rounded-xl border border-[#12201a]/15 bg-white px-3 py-2 text-base text-[#12201a]"
               :disabled="pending"
             >
-            <span class="mt-1 block text-xs leading-5 text-[#5b6b64]">
+            <span class="mt-1 block text-xs leading-5 text-[#5c6a64]">
               The total is calculated on the next step.
               <template v-if="discountNote">
                 {{ discountNote }}
@@ -317,7 +321,7 @@ async function goRent() {
     </p>
     <p
       v-else
-      class="mt-3 text-sm leading-6 text-[#5b6b64]"
+      class="mt-3 text-sm leading-6 text-[#5c6a64]"
     >
       {{ isAuthenticated
         ? 'Choose an open pickup date.'
@@ -394,7 +398,7 @@ async function goRent() {
         Browse catalog
       </UButton>
     </div>
-    <p class="mt-3 text-xs leading-5 text-[#5b6b64]">
+    <p class="mt-3 text-xs leading-5 text-[#5c6a64]">
       {{ isAuthenticated
         ? 'After you confirm pickup and return, you can submit a rental request.'
         : 'Sign in to send a rental request for this pickup and return.' }}

@@ -113,6 +113,8 @@ export default defineNuxtConfig({
     '/maintenance': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/confirm': { ssr: false, headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
     '/accept-policies': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/join-referral': { headers: { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex, nofollow' } },
+    '/invite/**': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
     '/login': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
     '/register': { headers: { 'x-robots-tag': 'noindex, nofollow' } },
     '/forgot-password': { headers: { 'x-robots-tag': 'noindex, nofollow' } },

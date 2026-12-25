@@ -20,6 +20,7 @@ export interface CompressImageOptions {
   maxEdge?: number
   quality?: number
   format?: 'jpeg' | 'png'
+  fit?: 'inside' | 'cover'
 }
 
 export async function compressImageForStorage(
@@ -43,10 +44,11 @@ export async function compressImageForStorage(
   try {
     let quality = options.quality ?? 78
     const maxEdge = options.maxEdge ?? 1920
+    const fit = options.fit ?? 'inside'
     if (options.format === 'png') {
       const png = await sharp(file.data, { failOn: 'none' })
         .rotate()
-        .resize({ width: maxEdge, height: maxEdge, fit: 'inside', withoutEnlargement: true })
+        .resize({ width: maxEdge, height: maxEdge, fit, withoutEnlargement: fit === 'inside' })
         .png({ compressionLevel: 9, palette: true })
         .toBuffer()
       if (png.byteLength > IMAGE_STORED_MAX_BYTES) {
@@ -60,8 +62,8 @@ export async function compressImageForStorage(
       .resize({
         width: maxEdge,
         height: maxEdge,
-        fit: 'inside',
-        withoutEnlargement: true,
+        fit,
+        withoutEnlargement: fit === 'inside',
       })
       .jpeg({ quality, mozjpeg: true })
       .toBuffer()

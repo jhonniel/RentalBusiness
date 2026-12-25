@@ -44,6 +44,20 @@ export interface VoucherListSummary {
   given: number
   /** Rows in `voucher_redemptions` (times a code was applied to a booking). */
   timesUsed: number
+  unused: number
+  usedCodes: number
+  discountGiven: number
+  mostUsed: Array<{
+    uuid: string
+    code: string
+    name: string
+    timesUsed: number
+    kind: 'feedback' | 'giveaway' | 'referral' | 'other'
+    discountType: 'percent' | 'fixed'
+  }>
+  byKind: Array<{ key: string, label: string, value: number }>
+  byDiscountType: Array<{ key: string, label: string, value: number }>
+  byMonth: Array<{ key: string, label: string, value: number }>
 }
 
 export interface VoucherListResponse {

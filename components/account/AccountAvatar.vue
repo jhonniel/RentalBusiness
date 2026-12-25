@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { profileAvatarSeed } from '~/utils/avatar'
 import { multiavatarDataUrl, multiavatarSeed } from '~/utils/multiavatar'
 
 const props = withDefaults(defineProps<{
@@ -6,6 +7,8 @@ const props = withDefaults(defineProps<{
   email?: string | null
   firstName?: string | null
   lastName?: string | null
+  /** Chosen profile avatar. When omitted, the avatar loads the choice for this uuid. */
+  avatarChoice?: string | null
   /** Full display name when first/last are not available (e.g. masked feedback). */
   name?: string | null
   size?: 'sm' | 'md' | 'lg' | 'xl'
@@ -23,7 +26,12 @@ const props = withDefaults(defineProps<{
   commissioner: null,
 })
 
+const loadedChoice = useProfileAvatar(() => (props.avatarChoice !== undefined ? null : props.uuid))
 const seed = computed(() => {
+  const chosen = profileAvatarSeed(props.avatarChoice !== undefined ? props.avatarChoice : loadedChoice.choice.value)
+  if (chosen) {
+    return chosen
+  }
   const fromParts = multiavatarSeed({
     uuid: props.uuid,
     email: props.email,
@@ -35,7 +43,6 @@ const seed = computed(() => {
   }
   return multiavatarSeed(props.name)
 })
-
 const src = computed(() => multiavatarDataUrl(seed.value))
 
 const label = computed(() => {
@@ -96,7 +103,7 @@ const badge = computed(() => {
       :alt="label"
       :class="[
         sizeClass,
-        'rounded-full bg-[#f3f5f4] object-cover ring-1 ring-[#12201a]/10',
+        'rounded-full bg-[#f3f5f4] object-contain ring-1 ring-[#12201a]/10',
       ]"
       width="80"
       height="80"

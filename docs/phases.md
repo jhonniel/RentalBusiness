@@ -369,6 +369,26 @@ On signed-in Check availability, a day that is still inside the kit’s sale win
 
 Customer pickup-time lists show only times that have not passed yet in Asia/Manila. A time that is already past is left out of the dropdown. If today has no remaining shop times, the list says no pickup times are left and asks for a later date. Admin continue still lists a past shop time so the booking can be corrected. No new SQL.
 
+## Phase 67 — Accumulating referral wallet (completed)
+
+Each successful referral adds a peso amount to one wallet balance for the inviter and one for the new account. Admin → Referrals sets those PHP amounts. Profile **Wallet** shows **Amounts** separately from **Vouchers**, so the running balance is easy to read next to voucher codes. The customer can apply the wallet or one voucher on a booking or Pay page, not both, and the rent cannot go below ₱0. Unused unpaid bookings return the credit. Needs `supabase/migrations/20261225180000_referral_wallet.sql`. Until that SQL is pasted, Profile keeps showing voucher codes, claim still mints personal vouchers when templates exist, and wallet apply returns 409 naming that file.
+
+## Phase 66 — Voucher usage dashboard (completed)
+
+Admin → Vouchers shows shop-wide usage charts: the most used codes, which voucher types customers used (shop, feedback, giveaway, referral), percent versus fixed discounts, uses by month, and used versus unused codes. Totals stay on the server. Public chart rows use voucher `uuid` and `code`. No new SQL.
+
+## Phase 65 — Unique referral codes and invite counts (completed)
+
+Each customer or commissioner keeps one unique invite code. The code cannot match another invite code or a commissioner booking code. Admin → Referrals shows how many people each user has invited, plus the total successful invites. Needs `supabase/migrations/20261225170000_unique_invite_codes.sql`. Until that SQL is pasted, the earlier unique invite-code index still blocks duplicate invite codes, and the admin counts still load.
+
+## Phase 64 — Profile photos (completed)
+
+A signed-in customer, commissioner, or administrator can change their avatar on `/profile` or `/admin/account` by picking one of the profile avatars. No image is uploaded. **Use default avatar** restores the generated Multiavatar from the profile `uuid`. Public avatars still use the profile `uuid`. Needs `supabase/migrations/20261225160000_profile_avatars.sql`. Until that SQL is pasted, default avatars keep showing, and saving a choice returns 409 naming that file.
+
+## Phase 63 — Customer referral program (completed)
+
+An existing customer or commissioner can invite someone who is not yet on JRY Rentals with a personal code or `/invite/{code}` link. Each invite code is unique to that account. **Copy invite link** copies a short message with that code and link. After that new person confirms the account and signs in, the app asks for the referral code. Admin → Referrals sets a voucher for the person who invited and a voucher for the new account, and shows how many people each user has invited. Both rewards are unique personal codes. Phase 67 later moved those rewards onto one accumulating wallet balance. Skip is allowed once and cannot be claimed later. This is separate from commissioner booking links (`/c/{code}`). Needs `supabase/migrations/20261225150000_customer_referrals.sql`. Until that SQL is pasted, invite UI stays hidden, the prompt is skipped, and admin Referrals names the file.
+
 ## Phase 62 — Bind two add-ons as one group (completed)
 
 An admin can bind two catalog add-ons on `/admin/addons`. Each add-on belongs to only one pair. A bound pair shows as one group with both names and the combined catalog price. Linking one member on a kit links the partner. Booking the group rents both items. The booking still stores one `rental_addon_items` line per add-on so stock stays per item. Archive unbinds the pair. Needs `supabase/migrations/20261224170000_addon_bindings.sql`. Until that SQL is pasted, add-ons still rent one by one, and bind returns 409 naming that file.

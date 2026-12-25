@@ -27,6 +27,8 @@ const PRIVATE_PATHS = [
   '/verify-email',
   '/confirm',
   '/accept-policies',
+  '/join-referral',
+  '/invite',
   '/receipts',
   '/rentals',
   '/payments',

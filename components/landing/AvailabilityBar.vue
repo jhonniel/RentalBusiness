@@ -54,7 +54,7 @@ function onSubmit() {
       class="storefront-card rounded-3xl p-4 tracking-normal sm:rounded-[1.75rem] sm:p-5"
       @submit.prevent="onSubmit"
     >
-      <div class="grid items-end gap-4 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]">
+      <div class="grid items-end gap-4 sm:grid-cols-2 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]">
         <label class="block text-sm tracking-normal">
           <span class="mb-2 block text-xs font-medium text-[#5b6b64]">Find your gear</span>
           <select
@@ -93,7 +93,7 @@ function onSubmit() {
         <UButton
           type="submit"
           color="neutral"
-          class="h-12 w-full justify-center rounded-full px-6 tracking-normal sm:col-span-2 lg:col-span-1 lg:w-auto"
+          class="h-12 w-full justify-center rounded-full px-6 tracking-normal sm:col-span-2 2xl:col-span-1 2xl:w-auto"
         >
           <UIcon
             name="i-lucide-search"

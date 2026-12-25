@@ -31,6 +31,10 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 | terms_accepted_at | timestamptz | |
 | marketing_opt_in | boolean | Separate from privacy and terms |
 | marketing_opted_at | timestamptz | |
+| referral_code | text | Commissioner booking share code (`/c/{code}`). Separate from customer invites. |
+| invite_code | text | Customer invite code for `/invite/{code}`. Allocated by the server. Unique when set, including case-insensitive match, and distinct from commissioner `referral_code` (`20261225170000_unique_invite_codes.sql`). |
+| invite_prompted_at | timestamptz | Set when a new account claims or skips the referral prompt. Existing accounts are backfilled. |
+| avatar_path | text | Chosen profile avatar key (`choice:jry-01` through `choice:jry-16`). Null keeps the default generated avatar. Written only by the server (`20261225160000_profile_avatars.sql`). |
 | created_at / updated_at | timestamptz | |
 
 **Relationship:** `users` 1 → 1 `profiles`
@@ -252,7 +256,7 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - Customers may select their own rows. Apply/remove goes through the service-role client so rental money columns can update.
 - `ON DELETE CASCADE` from `rental_requests`
 
-`sync_rental_request_totals` keeps `discount_amount` and sets `total_amount = greatest(0, subtotal - discount)`.
+`sync_rental_request_totals` keeps `discount_amount` and `wallet_amount` and sets `total_amount = greatest(0, subtotal - discount - wallet)`. A booking uses a voucher or wallet credit, not both. `wallet_amount` is added in `20261225180000_referral_wallet.sql`.
 
 
 **rental_feedback_requests** (`20261028000000_rental_feedback.sql`)
@@ -485,6 +489,12 @@ Phase 16: `payment_methods` stores admin QR payment options. Authenticated custo
 Phase 17: `rental_identity_verifications` stores government ID and selfie-with-ID paths in `private-documents`. Customers write only their own open rentals. Public APIs never return storage paths.
 
 Vouchers: `vouchers` is admin-only. `voucher_redemptions` is one per rental and cascades on rental delete. Item-total sync preserves `discount_amount`.
+
+**customer_referrals** — one successful invite per new account (`supabase/migrations/20261225150000_customer_referrals.sql`). `referrer_id` and `referee_id` point at `profiles`. After `20261225180000_referral_wallet.sql`, rewards are peso amounts (`referrer_amount`, `referee_amount`) credited to each account's wallet. Older rows may still have personal voucher ids. Public API uses the referral `uuid` only. Forced RLS; authenticated users may select their own rows; writes use the service role. Program settings live in `settings.referral_program`.
+
+**referral_wallets** — one accumulating PHP balance per profile (`20261225180000_referral_wallet.sql`). Public API uses the wallet `uuid` only. Forced RLS; a customer reads only their own row. Credits and spends go through `credit_referral_wallet` and `debit_referral_wallet` on the service role.
+
+**referral_wallet_entries** — append-only ledger (`invite`, `join`, `convert`, `spend`, `refund`). Credits are positive; spends are negative. Forced RLS; a customer reads only their own rows.
 
 Site maintenance: `site_maintenance` is a singleton. `maintenance_images` are public objects in `maintenance-images`. Writes are admin-only. Public APIs never return storage paths.
 

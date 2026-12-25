@@ -1,6 +1,7 @@
 /** Public tables dumped for the weekly SQL backup, parents before children. */
 export const DATABASE_BACKUP_TABLES = [
   'profiles',
+  'referral_wallets',
   'product_categories',
   'products',
   'product_images',
@@ -14,6 +15,7 @@ export const DATABASE_BACKUP_TABLES = [
   'waiver_versions',
   'payment_methods',
   'vouchers',
+  'customer_referrals',
   'faqs',
   'social_links',
   'social_ads',
@@ -24,6 +26,7 @@ export const DATABASE_BACKUP_TABLES = [
   'site_maintenance',
   'maintenance_images',
   'rental_requests',
+  'referral_wallet_entries',
   'rental_items',
   'rental_addon_items',
   'rental_asset_assignments',

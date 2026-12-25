@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { applyVoucherSchema, voucherInputSchema } from '../../utils/voucher-validation'
 import {
+  buildVoucherUsageAnalytics,
   generateVoucherCode,
   normalizeVoucherCode,
   ownedVoucherSource,
@@ -10,6 +11,7 @@ import {
   toPublicRentalVoucher,
   voucherDisplayStatus,
   voucherIsRedeemable,
+  voucherUsageMonthKeys,
 } from '../../utils/voucher'
 
 describe('voucher codes', () => {
@@ -149,6 +151,36 @@ describe('personal vouchers on the profile', () => {
   it('tells feedback thank-you codes from giveaway prizes', () => {
     expect(ownedVoucherSource('Feedback · JRY-1 (from X)')).toBe('feedback')
     expect(ownedVoucherSource('Giveaway · Follow and win')).toBe('giveaway')
+    expect(ownedVoucherSource('Referral · join (from JRY-AB12CD)')).toBe('referral')
     expect(ownedVoucherSource('Welcome')).toBe('other')
+  })
+
+  it('ranks the most used vouchers and groups uses by type', () => {
+    expect(voucherUsageMonthKeys('2026-12-25', 3)).toEqual(['2026-10', '2026-11', '2026-12'])
+    const usage = buildVoucherUsageAnalytics({
+      totalVouchers: 4,
+      usedCodes: 2,
+      today: '2026-12-25',
+      mostUsed: [
+        { uuid: '11111111-1111-4111-8111-111111111111', code: 'JRY-AAAAAA', name: 'Welcome', redeemed_count: 5, discount_type: 'percent' },
+        { uuid: '22222222-2222-4222-8222-222222222222', code: 'JRY-BBBBBB', name: 'Giveaway · Follow and win', redeemed_count: 2, discount_type: 'fixed' },
+      ],
+      redemptions: [
+        { name: 'Welcome', discountAmount: 100, redeemedAt: '2026-12-01T02:00:00.000Z', discountType: 'percent' },
+        { name: 'Welcome', discountAmount: 50, redeemedAt: '2026-12-10T02:00:00.000Z', discountType: 'percent' },
+        { name: 'Giveaway · Follow and win', discountAmount: 200, redeemedAt: '2026-11-20T02:00:00.000Z', discountType: 'fixed' },
+        { name: 'Referral · join (from JRY-AB12CD)', discountAmount: 75.5, redeemedAt: '2026-10-05T02:00:00.000Z', discountType: 'percent' },
+      ],
+    })
+
+    expect(usage.unused).toBe(2)
+    expect(usage.discountGiven).toBe(425.5)
+    expect(usage.mostUsed[0]?.code).toBe('JRY-AAAAAA')
+    expect(usage.byKind.find(point => point.key === 'other')?.value).toBe(2)
+    expect(usage.byKind.find(point => point.key === 'giveaway')?.value).toBe(1)
+    expect(usage.byKind.find(point => point.key === 'referral')?.value).toBe(1)
+    expect(usage.byDiscountType.find(point => point.key === 'percent')?.value).toBe(3)
+    expect(usage.byDiscountType.find(point => point.key === 'fixed')?.value).toBe(1)
+    expect(usage.byMonth.find(point => point.key === '2026-12')?.value).toBe(2)
   })
 })

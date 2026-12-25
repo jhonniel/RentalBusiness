@@ -452,6 +452,8 @@ export async function cancelCommissionerRental(
   }
 
   await voidCommissionExpenses(client, identity.id)
+  const { restoreRentalWallet } = await import('./wallet.service')
+  await restoreRentalWallet(client, identity.id, identity.customer_id, identity.uuid)
   const row = await updateRentalStatus(client, identity.uuid, 'cancelled')
   await insertRentalStatusHistory(client, {
     rentalId: identity.id,

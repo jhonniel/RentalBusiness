@@ -76,7 +76,7 @@ const nothingDue = computed(() => Boolean(
   rental.value
   && rental.value.totalAmount === 0
   && rental.value.depositAmount === 0
-  && rental.value.voucher,
+  && (rental.value.voucher || (rental.value.walletAmount ?? 0) > 0),
 ))
 
 async function submitRequest() {
@@ -183,11 +183,21 @@ async function copyValue(value: string, label: string) {
       title="Submit this request first"
       description="Send the request to the shop. The bank and QR details appear after that."
     >
+      <RentalWalletForm
+        class="mx-auto mb-4 w-full max-w-md"
+        centered
+        :rental-uuid="rental.uuid"
+        :wallet-amount="rental.walletAmount"
+        :voucher-applied="Boolean(rental.voucher) || rental.discountAmount > 0"
+        :editable="true"
+        @applied="refresh()"
+      />
       <RentalVoucherForm
         class="mx-auto mb-4 w-full max-w-md"
         centered
         :rental-uuid="rental.uuid"
         :voucher="rental.voucher"
+        :wallet-applied="(rental.walletAmount ?? 0) > 0"
         :editable="true"
         @applied="refresh()"
       />
@@ -214,13 +224,23 @@ async function copyValue(value: string, label: string) {
       v-else-if="rental && canPay && nothingDue"
       class="mt-8"
       title="Nothing to pay"
-      description="The voucher covers the rent and there is no deposit to collect. The shop will review and approve it."
+      description="The wallet credit or voucher covers the rent and there is no deposit to collect. The shop will review and approve it."
     >
+      <RentalWalletForm
+        class="mx-auto mb-4 w-full max-w-md"
+        centered
+        :rental-uuid="rental.uuid"
+        :wallet-amount="rental.walletAmount"
+        :voucher-applied="Boolean(rental.voucher) || rental.discountAmount > 0"
+        :editable="true"
+        @applied="refresh()"
+      />
       <RentalVoucherForm
         class="mx-auto mb-4 w-full max-w-md"
         centered
         :rental-uuid="rental.uuid"
         :voucher="rental.voucher"
+        :wallet-applied="(rental.walletAmount ?? 0) > 0"
         :editable="true"
         @applied="refresh()"
       />
@@ -498,7 +518,7 @@ async function copyValue(value: string, label: string) {
                   Rent
                 </dt>
                 <dd class="tabular-nums text-[#12201a]">
-                  {{ formatMoney(rental.voucher ? rental.totalAmount + rental.discountAmount : rental.totalAmount) }}
+                  {{ formatMoney(rental.subtotal) }}
                 </dd>
               </div>
               <div
@@ -510,6 +530,17 @@ async function copyValue(value: string, label: string) {
                 </dt>
                 <dd class="tabular-nums text-emerald-700">
                   −{{ formatMoney(rental.discountAmount) }}
+                </dd>
+              </div>
+              <div
+                v-if="(rental.walletAmount ?? 0) > 0"
+                class="flex justify-between gap-4"
+              >
+                <dt class="text-[#5b6b64]">
+                  Wallet credit
+                </dt>
+                <dd class="tabular-nums text-emerald-700">
+                  −{{ formatMoney(rental.walletAmount ?? 0) }}
                 </dd>
               </div>
               <div class="flex justify-between gap-4">
@@ -560,9 +591,18 @@ async function copyValue(value: string, label: string) {
           </div>
         </section>
 
+        <RentalWalletForm
+          :rental-uuid="rental.uuid"
+          :wallet-amount="rental.walletAmount"
+          :voucher-applied="Boolean(rental.voucher) || rental.discountAmount > 0"
+          :editable="true"
+          @applied="refresh()"
+        />
+
         <RentalVoucherForm
           :rental-uuid="rental.uuid"
           :voucher="rental.voucher"
+          :wallet-applied="(rental.walletAmount ?? 0) > 0"
           :editable="true"
           @applied="refresh()"
         />

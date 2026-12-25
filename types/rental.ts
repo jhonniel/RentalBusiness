@@ -51,6 +51,7 @@ export interface PublicRental {
   subtotal: number
   depositAmount: number
   discountAmount: number
+  walletAmount?: number
   taxAmount: number
   totalAmount: number
   notes: string | null
@@ -130,6 +131,7 @@ export interface RentalReschedulePreview {
   rentAmount: number
   lessAmount: number
   discountAmount: number
+  walletAmount?: number
   totalAmount: number
   depositAmount: number
   amountDue: number

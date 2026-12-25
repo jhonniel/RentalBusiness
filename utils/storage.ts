@@ -3,6 +3,7 @@ export const STORAGE_BUCKETS = {
   paymentQr: 'payment-qr-images',
   maintenanceImages: 'maintenance-images',
   addonImages: 'addon-images',
+  profileAvatars: 'profile-avatars',
   socialAdImages: 'social-ad-images',
   deviceLookupAdImages: 'device-lookup-ad-images',
   privateDocuments: 'private-documents',

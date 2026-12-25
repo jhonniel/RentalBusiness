@@ -10,6 +10,7 @@ import type { AssignAdminCommissionerInput, CancelAdminRentalInput, ContinueAdmi
 import type { PublicRentalExtension, PublicRentalHistoryEntry, RentalExtensionPreview, RentalPaymentChange } from '../../types/rental'
 import type { MarkAdminPaidInput } from '../../utils/payment-validation'
 import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, collectedPaymentFields, isRentalCode, paymentAmountAfterDepositReturn, paymentBalanceMoved, paymentChangeNote, paymentCollectedDeposit, toPublicRentalHistoryEntry, toShopRental } from '../../utils/rental'
+import { rentalTotalAfterCredits, rentalWalletCap } from '../../utils/wallet'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { canAssignAdminCommissioner, canModifyAdminRental } from '../../utils/waiver-invite'
 import { advanceReturnByHours, rentalPeriodDays, rentalScheduleChange, resolveRentalWindow } from '../../utils/rental-window'
@@ -566,9 +567,10 @@ export async function previewAdminRentalPaymentChange(
   }
 
   const discount = Math.min(rental.discountAmount, quote.totalAmount)
+  const wallet = Math.min(rental.walletAmount ?? 0, rentalWalletCap(quote.totalAmount, discount))
   return currentPaymentBalance(client, row.id, {
     status: rental.status,
-    totalAmount: Math.max(0, quote.totalAmount - discount),
+    totalAmount: rentalTotalAfterCredits(quote.totalAmount, discount, wallet),
     depositAmount: quote.depositAmount,
   })
 }
@@ -1774,6 +1776,7 @@ export async function continueAdminRental(
   })
 
   const discount = Math.min(rental.discountAmount, quote.totalAmount)
+  const wallet = Math.min(rental.walletAmount ?? 0, rentalWalletCap(quote.totalAmount, discount))
   const updated = await updateRentalSchedule(client, rental.uuid, {
     startsOn: quote.startsOn,
     endsOn: quote.endsOn,
@@ -1782,7 +1785,7 @@ export async function continueAdminRental(
     notes: input.notes || null,
     subtotal: quote.subtotal,
     depositAmount: quote.depositAmount,
-    totalAmount: Math.max(0, quote.totalAmount - discount),
+    totalAmount: rentalTotalAfterCredits(quote.totalAmount, discount, wallet),
     billingUnit: quote.billingUnit,
     billedHours: quote.hours,
   })
@@ -1799,6 +1802,8 @@ export async function continueAdminRental(
 
   const { replaceRentalAddonLines } = await import('./addon.service')
   await replaceRentalAddonLines(client, identity.id, quote.addons ?? [])
+  const { recastRentalWallet } = await import('./wallet.service')
+  await recastRentalWallet(client, rental.uuid)
 
   // Addon replace triggers roll kit + add-on lines into rental totals; reload before payment sync.
   const refreshed = await findRentalByUuid(client, rental.uuid)
@@ -2330,6 +2335,8 @@ export async function cancelAdminRental(
   }
 
   await cancelOpenPaymentsByRentalId(client, identity.id)
+  const { restoreRentalWallet } = await import('./wallet.service')
+  await restoreRentalWallet(client, identity.id, identity.customer_id, rental.uuid)
 
   const cancelledAt = new Date().toISOString()
   const paid = await findPaidPaymentByRentalId(client, identity.id)
@@ -2503,6 +2510,9 @@ export async function deleteAdminRental(event: H3Event, client: Client, identifi
   if (paths.length) {
     await client.storage.from(STORAGE_BUCKETS.privateDocuments).remove(paths)
   }
+
+  const { restoreRentalWallet } = await import('./wallet.service')
+  await restoreRentalWallet(client, identity.id, identity.customer_id, rental.uuid)
 
   await voidCommissionExpenses(client, identity.id)
   await deleteRentalByUuid(client, rental.uuid)

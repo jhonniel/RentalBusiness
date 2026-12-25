@@ -12,6 +12,7 @@ const { formatMoney } = useCurrency()
 const SOURCE_LABELS: Record<OwnedVoucher['source'], string> = {
   feedback: 'Thank-you voucher for your feedback',
   giveaway: 'Giveaway prize',
+  referral: 'Referral reward',
   other: 'Voucher',
 }
 

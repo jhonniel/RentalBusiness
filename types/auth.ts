@@ -15,6 +15,8 @@ export interface PublicProfile {
   marketingOptIn: boolean
   /** Short public booking code for commissioners (`/c/{code}`). */
   referralCode?: string | null
+  /** Chosen profile avatar id. Null keeps the default generated avatar. */
+  avatarChoice?: string | null
 }
 
 export interface ProfileRow {
@@ -31,4 +33,5 @@ export interface ProfileRow {
   terms_accepted_at?: string | null
   marketing_opt_in?: boolean
   referral_code?: string | null
+  avatar_path?: string | null
 }

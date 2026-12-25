@@ -221,6 +221,8 @@ export async function expireUnconfirmedRentals(event: H3Event, now = new Date())
     try {
       await cancelOpenPaymentsByRentalId(client, rental.id)
       await voidCommissionExpenses(client, rental.id)
+      const { restoreRentalWallet } = await import('./wallet.service')
+      await restoreRentalWallet(client, rental.id, rental.customer_id, rental.uuid)
       await archiveRentalRequest(client, rental.uuid)
       await insertRentalStatusHistory(client, {
         rentalId: rental.id,

@@ -265,6 +265,7 @@ export function receiptDiscounts(rental: {
   startsOn: string
   endsOn: string
   discountAmount: number
+  walletAmount?: number
   voucher: { code: string } | null
   items: Array<{
     dailyPrice: number
@@ -286,6 +287,7 @@ export function receiptDiscounts(rental: {
     longStay: Math.max(0, Math.round((regular - charged) * 100) / 100),
     voucher: Math.max(0, Math.round(rental.discountAmount * 100) / 100),
     voucherCode: rental.voucher?.code ?? null,
+    wallet: Math.max(0, Math.round((rental.walletAmount ?? 0) * 100) / 100),
   }
 }
 

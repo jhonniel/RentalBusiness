@@ -34,6 +34,7 @@ export const adminNavItems: NavItem[] = [
   { label: 'Payments', to: '/admin/payments', icon: 'i-lucide-credit-card', enabled: true },
   { label: 'Price history', to: '/admin/price-history', icon: 'i-lucide-history', enabled: true },
   { label: 'Give Aways', to: '/admin/giveaways', icon: 'i-lucide-gift', enabled: true },
+  { label: 'Referrals', to: '/admin/referrals', icon: 'i-lucide-user-plus', enabled: true },
   { label: 'Vouchers', to: '/admin/vouchers', icon: 'i-lucide-ticket', enabled: true },
   { label: 'Sales', to: '/admin/sales', icon: 'i-lucide-trending-up', enabled: true },
   { label: 'Expenses', to: '/admin/expenses', icon: 'i-lucide-wallet', enabled: true },

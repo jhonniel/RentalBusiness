@@ -419,7 +419,7 @@ async function sendInvoice() {
       </template>
 
       <dl
-        v-if="purpose === 'booking' && receipt.discounts && (receipt.discounts.longStay > 0 || receipt.discounts.voucher > 0)"
+        v-if="purpose === 'booking' && receipt.discounts && (receipt.discounts.longStay > 0 || receipt.discounts.voucher > 0 || (receipt.discounts.wallet ?? 0) > 0)"
         class="mt-3 space-y-1.5 text-sm"
       >
         <div
@@ -442,6 +442,17 @@ async function sendInvoice() {
           </dt>
           <dd class="tabular-nums text-emerald-700">
             −{{ formatMoney(receipt.discounts.voucher, snapshot.currency) }}
+          </dd>
+        </div>
+        <div
+          v-if="(receipt.discounts.wallet ?? 0) > 0"
+          class="flex justify-between gap-4"
+        >
+          <dt class="text-stone-600">
+            Wallet credit
+          </dt>
+          <dd class="tabular-nums text-emerald-700">
+            −{{ formatMoney(receipt.discounts.wallet ?? 0, snapshot.currency) }}
           </dd>
         </div>
       </dl>

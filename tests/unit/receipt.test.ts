@@ -116,14 +116,14 @@ describe('receipt statement', () => {
       discountAmount: 0,
       voucher: null,
       items: [{ dailyPrice: 1000, quantity: 1, lineTotal: 4600 }],
-    }, 5)).toEqual({ longStay: 400, voucher: 0, voucherCode: null })
+    }, 5)).toEqual({ longStay: 400, voucher: 0, voucherCode: null, wallet: 0 })
     expect(receiptDiscounts({
       startsOn: '2026-10-20',
       endsOn: '2026-10-22',
       discountAmount: 100,
       voucher: { code: 'JRY-SAVE100' },
       items: [{ dailyPrice: 1000, quantity: 1, lineTotal: 2000 }],
-    }, 2)).toEqual({ longStay: 0, voucher: 100, voucherCode: 'JRY-SAVE100' })
+    }, 2)).toEqual({ longStay: 0, voucher: 100, voucherCode: 'JRY-SAVE100', wallet: 0 })
   })
 
   it('crosses out the regular price when the booked rate is the sale price', () => {

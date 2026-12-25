@@ -53,6 +53,7 @@ async function handleLogout() {
             :email="profile?.email"
             :first-name="profile?.firstName"
             :last-name="profile?.lastName"
+            :avatar-choice="profile?.avatarChoice"
             size="sm"
           />
           <span class="max-w-40 truncate text-sm text-[#5c6a64]">
@@ -66,12 +67,13 @@ async function handleLogout() {
           :email="profile?.email"
           :first-name="profile?.firstName"
           :last-name="profile?.lastName"
+          :avatar-choice="profile?.avatarChoice"
           size="sm"
         />
         <UButton
           color="neutral"
           variant="outline"
-          class="rounded-lg border-[#12201a]/15 px-2.5 text-[#12201a] sm:px-3"
+          class="rounded-full border-[#12201a]/15 px-2.5 text-[#12201a] sm:px-3"
           @click="handleLogout"
         >
           Sign out

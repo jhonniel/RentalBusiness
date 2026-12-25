@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import type { VoucherStatus } from '../../utils/constants'
+import type { VoucherDiscountType, VoucherStatus } from '../../utils/constants'
+import type { VoucherUsageRedemption } from '../../utils/voucher'
+import { VOUCHER_MOST_USED_LIMIT } from '../../utils/voucher'
 import { AppError, ERROR_CODES } from '../utils/errors'
+
+const USAGE_PAGE_SIZE = 500
 
 type Client = SupabaseClient<Database>
 
@@ -73,6 +77,75 @@ export async function summarizeAdminVouchers(client: Client) {
     giveawayGiven,
     given: feedbackGiven + giveawayGiven,
     timesUsed: redemptions.count ?? 0,
+  }
+}
+
+function redemptionDiscountType(value: unknown): VoucherDiscountType | null {
+  const voucher = Array.isArray(value) ? value[0] : value
+  if (!voucher || typeof voucher !== 'object' || !('discount_type' in voucher)) {
+    return null
+  }
+  const discountType = (voucher as { discount_type?: string }).discount_type
+  return discountType === 'percent' || discountType === 'fixed' ? discountType : null
+}
+
+/** Shop-wide voucher usage rows for the admin dashboard charts. Pages on the server. */
+export async function loadAdminVoucherUsage(client: Client) {
+  const [total, used, mostUsed] = await Promise.all([
+    client.from('vouchers').select('uuid', { count: 'exact', head: true }),
+    client.from('vouchers').select('uuid', { count: 'exact', head: true }).gt('redeemed_count', 0),
+    client
+      .from('vouchers')
+      .select('uuid, code, name, redeemed_count, discount_type')
+      .gt('redeemed_count', 0)
+      .order('redeemed_count', { ascending: false })
+      .order('code', { ascending: true })
+      .limit(VOUCHER_MOST_USED_LIMIT),
+  ])
+
+  if (total.error || used.error || mostUsed.error) {
+    throw new AppError('We could not load voucher usage.', 500, ERROR_CODES.INTERNAL_ERROR, {
+      cause: total.error || used.error || mostUsed.error,
+    })
+  }
+
+  const redemptions: VoucherUsageRedemption[] = []
+  for (let from = 0; ; from += USAGE_PAGE_SIZE) {
+    const { data, error } = await client
+      .from('voucher_redemptions')
+      .select('name, discount_amount, redeemed_at, vouchers(discount_type)')
+      .order('redeemed_at', { ascending: true })
+      .range(from, from + USAGE_PAGE_SIZE - 1)
+
+    if (error) {
+      throw new AppError('We could not load voucher usage.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+    }
+
+    for (const row of data ?? []) {
+      redemptions.push({
+        name: row.name,
+        discountAmount: Number(row.discount_amount),
+        redeemedAt: row.redeemed_at,
+        discountType: redemptionDiscountType(row.vouchers),
+      })
+    }
+
+    if ((data ?? []).length < USAGE_PAGE_SIZE) {
+      break
+    }
+  }
+
+  return {
+    totalVouchers: total.count ?? 0,
+    usedCodes: used.count ?? 0,
+    mostUsed: (mostUsed.data ?? []).map(row => ({
+      uuid: row.uuid,
+      code: row.code,
+      name: row.name,
+      redeemed_count: row.redeemed_count,
+      discount_type: row.discount_type as VoucherDiscountType,
+    })),
+    redemptions,
   }
 }
 

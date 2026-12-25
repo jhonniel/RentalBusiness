@@ -60,6 +60,7 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
                 :email="profile?.email"
                 :first-name="profile?.firstName"
                 :last-name="profile?.lastName"
+                :avatar-choice="profile?.avatarChoice"
                 size="sm"
               />
               <div class="min-w-0">

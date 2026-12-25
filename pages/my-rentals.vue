@@ -153,7 +153,7 @@ function steps(rental: PublicRental) {
         <UButton
           to="/products"
           size="lg"
-          class="mt-5 rounded-full"
+          class="mt-5 rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26]"
         >
           Browse equipment
         </UButton>

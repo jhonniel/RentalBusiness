@@ -77,7 +77,7 @@ const shownPrices = computed(() => {
 </script>
 
 <template>
-  <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-16 lg:px-8">
+  <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
     <CatalogNotice
       v-if="error?.statusCode === 503"
       title="Catalog is not connected"
@@ -111,19 +111,21 @@ const shownPrices = computed(() => {
       v-else-if="product"
       class="grid gap-10 lg:grid-cols-[1.1fr_0.9fr]"
     >
-      <ProductGallery
-        :name="product.name"
-        :slug="product.slug"
-        :images="product.images"
-        :category-slug="product.category.slug"
-      />
+      <div class="storefront-card overflow-hidden rounded-2xl p-3 sm:p-4">
+        <ProductGallery
+          :name="product.name"
+          :slug="product.slug"
+          :images="product.images"
+          :category-slug="product.category.slug"
+        />
+      </div>
 
       <div>
-        <p class="text-xs uppercase tracking-wider text-lumen-700">
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5c6a64]">
           {{ product.category.name }}
         </p>
         <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 class="font-display text-2xl break-words text-stone-900 sm:text-4xl">
+          <h1 class="text-2xl font-semibold tracking-tight break-words text-[#12201a] sm:text-4xl">
             {{ product.name }}
           </h1>
           <span
@@ -139,7 +141,7 @@ const shownPrices = computed(() => {
             {{ product.saleBadge || 'Sale' }}
           </span>
         </div>
-        <p class="mt-3 text-stone-600">
+        <p class="mt-3 text-[#5c6a64]">
           {{ product.shortDescription || product.description }}
         </p>
 
@@ -150,29 +152,29 @@ const shownPrices = computed(() => {
           <dl
             v-if="shownPrices.length"
             :key="billing"
-            class="mt-8 grid gap-3 text-sm"
+            class="storefront-card mt-6 grid gap-3 rounded-2xl p-4 text-sm sm:p-5"
           >
             <div
               v-for="(row, index) in shownPrices"
               :key="row.key"
-              class="flex justify-between gap-4 border-b border-stone-200 pb-3 last:border-0 last:pb-0"
+              class="flex justify-between gap-4 border-b border-[#12201a]/8 pb-3 last:border-0 last:pb-0"
               :class="index === 0 ? 'font-medium' : ''"
             >
-              <dt class="text-stone-500">
+              <dt class="text-[#5c6a64]">
                 {{ row.label }}
               </dt>
-              <dd class="text-right text-stone-900 tabular-nums">
+              <dd class="text-right text-[#12201a] tabular-nums">
                 <span
                   v-if="row.key === 'daily' && product.onSale && product.originalDailyPrice != null"
-                  class="mr-2 font-normal text-stone-400 line-through"
+                  class="mr-2 font-normal text-[#8a9690] line-through"
                 >{{ formatMoney(product.originalDailyPrice) }}</span>
                 <span
                   v-if="row.key === 'weekly' && product.originalWeeklyPrice != null"
-                  class="mr-2 font-normal text-stone-400 line-through"
+                  class="mr-2 font-normal text-[#8a9690] line-through"
                 >{{ formatMoney(product.originalWeeklyPrice) }}</span>
                 <span
                   v-if="row.key === 'hourly' && product.onHourlySale && product.originalHourlyPrice != null"
-                  class="mr-2 font-normal text-stone-400 line-through"
+                  class="mr-2 font-normal text-[#8a9690] line-through"
                 >{{ formatMoney(product.originalHourlyPrice) }}</span>
                 {{ formatMoney(row.amount) }}
               </dd>
@@ -210,7 +212,7 @@ const shownPrices = computed(() => {
         </template>
       </div>
 
-      <div class="space-y-8 lg:col-span-2">
+      <div class="space-y-4 lg:col-span-2">
         <div
           v-if="isAdmin && product.uuid"
           class="flex justify-end"
@@ -220,59 +222,93 @@ const shownPrices = computed(() => {
             color="neutral"
             variant="outline"
             size="sm"
+            class="rounded-full"
           >
             Edit kit details
           </UButton>
         </div>
 
-        <section v-if="product.description">
-          <h2 class="text-lg font-medium text-stone-900">
+        <section
+          v-if="product.description"
+          class="storefront-card rounded-2xl p-5 sm:p-6"
+        >
+          <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+            <UIcon
+              name="i-lucide-info"
+              class="size-4 text-[#5c6a64]"
+            />
             About this kit
           </h2>
-          <p class="mt-3 whitespace-pre-line text-sm leading-7 text-stone-600">
+          <p class="mt-3 whitespace-pre-line text-sm leading-7 text-[#3b4a44]">
             {{ product.description }}
           </p>
         </section>
 
-        <section v-if="specEntries.length">
-          <h2 class="text-lg font-medium text-stone-900">
+        <section
+          v-if="specEntries.length"
+          class="storefront-card rounded-2xl p-5 sm:p-6"
+        >
+          <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+            <UIcon
+              name="i-lucide-list"
+              class="size-4 text-[#5c6a64]"
+            />
             Specifications
           </h2>
-          <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <dl class="mt-4 grid gap-2 text-sm sm:grid-cols-2">
             <div
               v-for="[key, value] in specEntries"
               :key="key"
-              class="rounded-lg border border-stone-200 bg-white px-4 py-3"
+              class="rounded-xl border border-[#12201a]/8 bg-[#f7f8f7] px-4 py-3"
             >
-              <dt class="text-stone-500">
+              <dt class="text-[#5c6a64]">
                 {{ key }}
               </dt>
-              <dd class="mt-1 text-stone-900">
+              <dd class="mt-1 text-[#12201a]">
                 {{ value }}
               </dd>
             </div>
           </dl>
         </section>
 
-        <section v-if="product.includedAccessories.length">
-          <h2 class="text-lg font-medium text-stone-900">
+        <section
+          v-if="product.includedAccessories.length"
+          class="storefront-card rounded-2xl p-5 sm:p-6"
+        >
+          <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+            <UIcon
+              name="i-lucide-package"
+              class="size-4 text-[#5c6a64]"
+            />
             Included accessories
           </h2>
-          <ul class="mt-3 list-disc space-y-1 pl-5 text-sm text-stone-600">
+          <ul class="mt-4 grid gap-2 text-sm text-[#3b4a44] sm:grid-cols-2">
             <li
               v-for="item in product.includedAccessories"
               :key="item"
+              class="flex items-center gap-2 rounded-xl border border-[#12201a]/8 px-3 py-2.5"
             >
+              <UIcon
+                name="i-lucide-check"
+                class="size-4 shrink-0 text-emerald-700"
+              />
               {{ item }}
             </li>
           </ul>
         </section>
 
-        <section v-if="product.rentalRules">
-          <h2 class="text-lg font-medium text-stone-900">
+        <section
+          v-if="product.rentalRules"
+          class="storefront-card rounded-2xl p-5 sm:p-6"
+        >
+          <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+            <UIcon
+              name="i-lucide-scroll-text"
+              class="size-4 text-[#5c6a64]"
+            />
             Rental rules
           </h2>
-          <p class="mt-3 whitespace-pre-line text-sm leading-7 text-stone-600">
+          <p class="mt-3 whitespace-pre-line text-sm leading-7 text-[#3b4a44]">
             {{ product.rentalRules }}
           </p>
         </section>

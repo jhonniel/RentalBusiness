@@ -64,4 +64,28 @@ describe('weekly database backup', () => {
       DATABASE_BACKUP_TABLES.indexOf('addon_bindings'),
     )
   })
+
+  it('dumps customer referrals after vouchers', () => {
+    expect(DATABASE_BACKUP_TABLES.indexOf('customer_referrals')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('vouchers'),
+    )
+    expect(DATABASE_BACKUP_TABLES.indexOf('customer_referrals')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('profiles'),
+    )
+  })
+
+  it('dumps referral wallets after profiles and ledger rows after rentals', () => {
+    expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallets')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('profiles'),
+    )
+    expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallet_entries')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('referral_wallets'),
+    )
+    expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallet_entries')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('customer_referrals'),
+    )
+    expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallet_entries')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('rental_requests'),
+    )
+  })
 })

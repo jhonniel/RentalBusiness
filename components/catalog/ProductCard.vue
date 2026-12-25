@@ -24,7 +24,7 @@ function useFallback() {
 </script>
 
 <template>
-  <article class="flex h-full flex-col bg-white">
+  <article class="flex h-full flex-col overflow-hidden rounded-2xl border border-[#12201a]/8 bg-white shadow-[0_1px_2px_rgb(18_32_26_/_4%)] transition-shadow hover:shadow-[0_8px_24px_rgb(18_32_26_/_8%)]">
     <NuxtLink
       :to="`/products/${product.slug}`"
       class="flex flex-1 flex-col"

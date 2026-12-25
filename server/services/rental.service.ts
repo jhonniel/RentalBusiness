@@ -11,6 +11,7 @@ import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
 import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow, productHourlySaleActive, productSaleActive } from '../../utils/product-sale'
 import { resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
 import { isRentalCode, toPublicRental } from '../../utils/rental'
+import { rentalTotalAfterCredits, rentalWalletCap } from '../../utils/wallet'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -480,7 +481,8 @@ export async function rescheduleOwnRental(
   })
 
   const discountAmount = Math.min(rental.discountAmount, quote.totalAmount)
-  const totalAmount = Math.max(0, quote.totalAmount - discountAmount)
+  const walletAmount = Math.min(rental.walletAmount ?? 0, rentalWalletCap(quote.totalAmount, discountAmount))
+  const totalAmount = rentalTotalAfterCredits(quote.totalAmount, discountAmount, walletAmount)
   const preview: RentalReschedulePreview = {
     startsOn: quote.startsOn,
     endsOn: quote.endsOn,
@@ -491,6 +493,7 @@ export async function rescheduleOwnRental(
     rentAmount: quote.rentAmount,
     lessAmount: quote.lessAmount,
     discountAmount,
+    walletAmount,
     totalAmount,
     depositAmount: quote.depositAmount,
     amountDue: Math.round((totalAmount + quote.depositAmount) * 100) / 100,
@@ -540,6 +543,8 @@ export async function rescheduleOwnRental(
     bookedOnSale: quote.bookedOnSale,
   })
   await updateRentalDraft(admin, rental.uuid, schedule)
+  const { recastRentalWallet } = await import('./wallet.service')
+  await recastRentalWallet(admin, rental.uuid)
 
   if (identity.commissioner_id) {
     const commissioner = await findProfileById(admin, identity.commissioner_id)
@@ -611,6 +616,9 @@ export async function cancelOwnRental(event: H3Event, client: Client, profileId:
   if (rental.status === 'awaiting_payment') {
     await cancelOpenPaymentsByRentalId(admin, identity.id)
   }
+
+  const { restoreRentalWallet } = await import('./wallet.service')
+  await restoreRentalWallet(admin, identity.id, identity.customer_id, rental.uuid)
 
   const row = await updateRentalStatus(client, rental.uuid, 'cancelled')
   await import('./registered-device.service').then(({ releaseDevicesForRental }) =>

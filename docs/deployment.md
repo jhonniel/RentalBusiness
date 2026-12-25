@@ -66,9 +66,9 @@ Add every required variable in **Project → Settings → Environment Variables*
 
 ## Supabase
 
-Apply all files in `supabase/migrations/` in order. Development seed: `supabase/seed.sql`. Archive of stale draft and pending bookings needs `20261223180000_rental_archive_stale.sql` pasted in the Supabase SQL editor. Scheduled daily sales need `20261223190000_product_daily_sales.sql`. Each daily sale badge needs `20261224160000_product_daily_sale_badge.sql`. Binding two add-ons into one rentable group needs `20261224170000_addon_bindings.sql`.
+Apply all files in `supabase/migrations/` in order. Development seed: `supabase/seed.sql`. Archive of stale draft and pending bookings needs `20261223180000_rental_archive_stale.sql` pasted in the Supabase SQL editor. Scheduled daily sales need `20261223190000_product_daily_sales.sql`. Each daily sale badge needs `20261224160000_product_daily_sale_badge.sql`. Binding two add-ons into one rentable group needs `20261224170000_addon_bindings.sql`. Customer referral invites need `20261225150000_customer_referrals.sql`. Profile avatar choices need `20261225160000_profile_avatars.sql`. Unique invite codes need `20261225170000_unique_invite_codes.sql`. The accumulating referral wallet needs `20261225180000_referral_wallet.sql`.
 
-Product photos, payment QR images, maintenance images, add-on reference images, and identity documents are uploaded through APIs into Supabase Storage (S3). The server compresses accepted images to JPEG with `sharp` before the object is written. Do not commit catalog photos to `public/`. Serve public files from the `product-images`, `payment-qr-images`, `maintenance-images`, and `addon-images` buckets.
+Product photos, payment QR images, maintenance images, add-on reference images, and identity documents are uploaded through APIs into Supabase Storage (S3). The server compresses accepted images to JPEG with `sharp` before the object is written. Do not commit catalog photos to `public/`. Serve public files from the `product-images`, `payment-qr-images`, `maintenance-images`, and `addon-images` buckets. Profile avatars are chosen in the app and are not uploaded.
 
 Add these Auth redirect URLs:
 

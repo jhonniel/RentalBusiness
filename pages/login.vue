@@ -152,7 +152,7 @@ async function onGoogle() {
         color="neutral"
         size="lg"
         block
-        class="rounded-xl"
+        class="rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26]"
         :loading="pending"
       >
         Sign in

@@ -9,6 +9,7 @@ import { CURRENT_PRIVACY_POLICY_VERSION } from '../../utils/privacy-policy'
 import { CURRENT_TERMS_VERSION } from '../../utils/terms'
 import { canSendWaiverInvite, canUploadGuestIdentity, canResetAdminWaiver, canContinueAdminRental, isWaiverInviteOpen, isWaiverInviteUnexpired, waiverInviteExpiresAt, waiverInviteUrl, canSendGuestRentalLink, WAIVER_INVITE_STATUSES } from '../../utils/waiver-invite'
 import { renderWaiverBody, toPublicWaiverAcceptance, toPublicWaiverVersion } from '../../utils/waiver'
+import { rentalWalletCap } from '../../utils/wallet'
 import { findProfileById, stampPrivacyAcknowledgment, stampTermsAcceptance, updateOwnProfile } from '../repositories/profile.repository'
 import { isExistingAuthEmailError } from '../utils/auth-email-error'
 import { isPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
@@ -657,6 +658,7 @@ export async function updateWaiverInviteSchedule(
   }
 
   const discount = Math.min(rental.discountAmount, quote.totalAmount)
+  const wallet = Math.min(rental.walletAmount ?? 0, rentalWalletCap(quote.totalAmount, discount))
   await updateRentalDraft(client, rental.uuid, {
     startsOn: quote.startsOn,
     endsOn: quote.endsOn,
@@ -665,7 +667,7 @@ export async function updateWaiverInviteSchedule(
     notes: rental.notes,
     subtotal: quote.subtotal,
     depositAmount: quote.depositAmount,
-    totalAmount: Math.max(0, quote.totalAmount - discount),
+    totalAmount: Math.max(0, quote.totalAmount - discount - wallet),
     billingUnit: quote.billingUnit,
     billedHours: quote.hours,
   })
@@ -679,6 +681,8 @@ export async function updateWaiverInviteSchedule(
     hourlyPrice: quote.hourlyPrice,
     bookedOnSale: quote.bookedOnSale,
   })
+  const { recastRentalWallet } = await import('./wallet.service')
+  await recastRentalWallet(client, rental.uuid)
 
   await insertRentalStatusHistory(client, {
     rentalId: identity.id,

@@ -72,6 +72,8 @@ describe('site robots', () => {
     expect(siteRobots('/login')).toBe('noindex, nofollow')
     expect(siteRobots('/maintenance')).toBe('noindex, nofollow')
     expect(siteRobots('/accept-policies')).toBe('noindex, nofollow')
+    expect(siteRobots('/join-referral')).toBe('noindex, nofollow')
+    expect(siteRobots('/invite/ABCD2345')).toBe('noindex, nofollow')
     expect(siteRobots('/products')).toBe('index, follow')
     expect(siteRobots('/')).toBe('index, follow')
     expect(siteRobots('/privacy')).toBe('index, follow')

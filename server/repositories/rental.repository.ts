@@ -29,6 +29,7 @@ const RENTAL_SELECT = `
   subtotal,
   deposit_amount,
   discount_amount,
+  wallet_amount,
   tax_amount,
   total_amount,
   notes,
@@ -115,6 +116,7 @@ const RENTAL_SELECT = `
 
 let includeBookedOnSale = true
 let includeArchivedAt = true
+let includeWalletAmount = true
 let activeRentalSelect = RENTAL_SELECT
 
 function isMissingColumn(error: { code?: string, message?: string } | null, column: string) {
@@ -130,13 +132,16 @@ function isMissingBookedOnSaleColumn(error: { code?: string, message?: string } 
   return isMissingColumn(error, 'booked_on_sale')
 }
 
-function rentalSelectFor(includeSale: boolean, includeArchive: boolean) {
+function rentalSelectFor(includeSale: boolean, includeArchive: boolean, includeWallet: boolean) {
   let select = RENTAL_SELECT
   if (!includeSale) {
     select = select.replace(/\n\s*booked_on_sale,/, '\n')
   }
   if (!includeArchive) {
     select = select.replace(/\n\s*archived_at,/, '\n')
+  }
+  if (!includeWallet) {
+    select = select.replace(/\n\s*wallet_amount,/, '\n')
   }
   return select
 }
@@ -152,7 +157,7 @@ const SELECT_REPROBE_MS = 15_000
 /** Probe once; if a column was missing, re-check later so pasting the SQL mid-session recovers. */
 async function ensureRentalSelect(client: Client) {
   if (
-    (!includeBookedOnSale || !includeArchivedAt)
+    (!includeBookedOnSale || !includeArchivedAt || !includeWalletAmount)
     && Date.now() - lastSelectProbeAt >= SELECT_REPROBE_MS
   ) {
     rentalSelectReady = null
@@ -160,13 +165,15 @@ async function ensureRentalSelect(client: Client) {
   if (!rentalSelectReady) {
     lastSelectProbeAt = Date.now()
     rentalSelectReady = (async () => {
-      const [{ error: saleError }, { error: archiveError }] = await Promise.all([
+      const [{ error: saleError }, { error: archiveError }, { error: walletError }] = await Promise.all([
         client.from('rental_items').select('booked_on_sale').limit(1),
         client.from('rental_requests').select('archived_at').limit(1),
+        client.from('rental_requests').select('wallet_amount').limit(1),
       ])
       includeBookedOnSale = !isMissingBookedOnSaleColumn(saleError)
       includeArchivedAt = !isMissingColumn(archiveError, 'archived_at')
-      activeRentalSelect = rentalSelectFor(includeBookedOnSale, includeArchivedAt)
+      includeWalletAmount = !isMissingColumn(walletError, 'wallet_amount')
+      activeRentalSelect = rentalSelectFor(includeBookedOnSale, includeArchivedAt, includeWalletAmount)
     })()
   }
   await rentalSelectReady
@@ -174,6 +181,10 @@ async function ensureRentalSelect(client: Client) {
 
 export function rentalArchiveColumnReady() {
   return includeArchivedAt
+}
+
+export function rentalWalletColumnReady() {
+  return includeWalletAmount
 }
 
 const CALENDAR_SELECT = `
@@ -260,6 +271,7 @@ export async function deleteRentalByUuid(client: Client, uuid: string) {
 export async function updateRentalDiscount(client: Client, uuid: string, values: {
   discountAmount: number
   totalAmount: number
+  walletAmount?: number
 }) {
   await ensureRentalSelect(client)
   const { data, error } = await client
@@ -267,6 +279,9 @@ export async function updateRentalDiscount(client: Client, uuid: string, values:
     .update({
       discount_amount: values.discountAmount,
       total_amount: values.totalAmount,
+      ...(includeWalletAmount && values.walletAmount !== undefined
+        ? { wallet_amount: values.walletAmount }
+        : {}),
     })
     .eq('uuid', uuid)
     .select(rentalSelectClause())

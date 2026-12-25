@@ -6,6 +6,7 @@ import { applyVoucherSchema } from '~/utils/voucher-validation'
 const props = defineProps<{
   rentalUuid: string
   voucher: PublicRentalVoucher | null
+  walletApplied?: boolean
   editable: boolean
   centered?: boolean
   /** Use admin voucher endpoints when applying on behalf of a customer. */
@@ -15,6 +16,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   applied: [rental: PublicRental]
 }>()
+
+const blockedByWallet = computed(() => Boolean(props.walletApplied) && !props.voucher)
 
 const toast = useToast()
 const { authHeaders } = useAuth()
@@ -101,8 +104,8 @@ async function removeCode() {
         </h2>
         <p class="text-xs text-[#5b6b64]">
           {{ admin
-            ? 'Enter a voucher code for this booking (including thank-you or giveaway codes owned by this customer).'
-            : 'Have a voucher code? Enter it below to get a discount on your rental.' }}
+            ? 'Enter a voucher code, or keep the wallet credit. Use only one.'
+            : 'Use a voucher or wallet credit, not both.' }}
         </p>
       </div>
     </div>
@@ -138,6 +141,14 @@ async function removeCode() {
         Remove
       </UButton>
     </div>
+
+    <p
+      v-else-if="blockedByWallet"
+      class="mt-4 text-sm text-[#5b6b64]"
+      :class="centered ? 'text-center' : ''"
+    >
+      Remove the wallet credit first.
+    </p>
 
     <form
       v-else-if="editable"

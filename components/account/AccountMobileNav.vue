@@ -19,7 +19,7 @@ function isActive(to?: string) {
     class="fixed inset-x-0 bottom-0 z-40 border-t border-[#12201a]/8 bg-white pb-[env(safe-area-inset-bottom)] lg:hidden"
     aria-label="Account pages"
   >
-    <ul class="grid grid-cols-3">
+    <ul class="grid grid-cols-4">
       <li
         v-for="item in customerNavItems"
         :key="item.label"

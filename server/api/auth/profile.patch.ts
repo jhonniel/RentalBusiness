@@ -8,6 +8,7 @@ import { defineApiHandler } from '../../utils/api'
 import { requireUser } from '../../utils/auth'
 import { assertRateLimit } from '../../utils/rate-limit'
 import { getAuthenticatedSupabaseClient, getSupabaseAdminClient } from '../../utils/supabase'
+import { avatarChoiceFromPath } from '../../services/avatar.service'
 
 export default defineApiHandler(async (event) => {
   const user = await requireUser(event)
@@ -32,9 +33,11 @@ export default defineApiHandler(async (event) => {
     updateOwnProfile(getSupabaseAdminClient(), user.sub, values),
   )
 
-  return toPublicProfile(
+  const profile = toPublicProfile(
     row,
     typeof user.email === 'string' ? user.email : null,
     user.email_verified === true || Reflect.get(user, 'email_confirmed') === true,
   )
+  profile.avatarChoice = avatarChoiceFromPath(row.avatar_path)
+  return profile
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-type TileSize = 'stat' | 'third' | 'half' | 'wide' | 'full' | 'hero'
+type TileSize = 'stat' | 'cell' | 'third' | 'half' | 'wide' | 'full' | 'hero'
 type TileTone = 'default' | 'dark' | 'accent' | 'warn'
 
 const props = withDefaults(defineProps<{
@@ -22,6 +22,7 @@ const props = withDefaults(defineProps<{
 
 const SIZES: Record<TileSize, string> = {
   stat: 'col-span-1',
+  cell: 'col-span-1 min-w-0',
   third: 'col-span-2 lg:col-span-2 2xl:col-span-2',
   half: 'col-span-2 lg:col-span-2 2xl:col-span-3',
   wide: 'col-span-2 lg:col-span-4 2xl:col-span-4',

@@ -58,43 +58,49 @@ function cardTo(rental: PublicRental) {
 </script>
 
 <template>
-  <div class="flex flex-1 flex-col">
-    <section class="flex flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
-      <header class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div class="flex min-w-0 items-center gap-3">
+  <div class="flex min-w-0 flex-1 flex-col">
+    <section class="flex min-w-0 flex-1 flex-col px-3 py-4 sm:px-6 sm:py-5 lg:px-8">
+      <header class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div class="flex min-w-0 items-center gap-4">
           <AccountAvatar
             :uuid="profile?.uuid"
             :email="profile?.email"
             :first-name="profile?.firstName"
             :last-name="profile?.lastName"
+            :avatar-choice="profile?.avatarChoice"
             size="lg"
           />
           <div class="min-w-0">
-            <p class="text-sm font-medium text-[#5c6a64]">
-              Dashboard
+            <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5c6a64]">
+              Account
             </p>
-            <h1 class="mt-0.5 text-xl font-semibold break-words text-[#12201a] sm:text-2xl">
+            <h1 class="mt-1 text-2xl font-semibold tracking-tight break-words text-[#12201a] sm:text-3xl">
               {{ greeting }}
               <VerifiedBadge
                 :uuid="profile?.uuid"
                 size="lg"
               />
             </h1>
+            <p class="mt-1 text-sm text-[#5c6a64]">
+              Your bookings, next steps, and recent rentals.
+            </p>
           </div>
         </div>
         <div class="grid grid-cols-2 gap-2 sm:flex">
           <UButton
             to="/products"
-            color="neutral"
-            class="justify-center rounded-lg bg-[#12201a] text-white hover:bg-[#1b2d26]"
+            size="lg"
+            icon="i-lucide-plus"
+            class="justify-center rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26]"
           >
-            Browse<span class="hidden sm:inline"> equipment</span>
+            Book<span class="hidden sm:inline"> equipment</span>
           </UButton>
           <UButton
             to="/my-rentals"
             color="neutral"
             variant="outline"
-            class="justify-center rounded-lg border-[#12201a]/15 text-[#12201a] hover:bg-white"
+            size="lg"
+            class="justify-center rounded-full border-[#12201a]/15 text-[#12201a] hover:bg-white"
           >
             All rentals
           </UButton>
@@ -103,14 +109,14 @@ function cardTo(rental: PublicRental) {
 
       <CatalogNotice
         v-if="remote.unavailable"
-        class="mt-5"
+        class="mt-6"
         title="Dashboard is not connected"
         description="Add live Supabase credentials to load rental counts for this account."
       />
 
       <CatalogNotice
         v-else-if="remote.failed"
-        class="mt-5"
+        class="mt-6"
         tone="alert"
         title="Dashboard could not load"
         description="Try again in a moment. Your rental counts will appear here when the request succeeds."
@@ -127,7 +133,7 @@ function cardTo(rental: PublicRental) {
 
       <div
         v-else-if="remote.loading"
-        class="mt-5 space-y-4"
+        class="mt-6 space-y-4"
         role="status"
         aria-busy="true"
       >
@@ -138,38 +144,42 @@ function cardTo(rental: PublicRental) {
 
       <div
         v-else
-        class="mt-5 flex flex-1 flex-col gap-4"
+        class="mt-6 flex flex-1 flex-col gap-6"
       >
         <div class="grid shrink-0 grid-cols-2 gap-3 lg:grid-cols-4">
           <article
             v-for="card in cards"
             :key="card.title"
-            class="account-panel px-3 py-3 sm:px-4 sm:py-4"
+            class="account-panel p-4 sm:p-5"
           >
             <div class="flex items-center justify-between gap-3">
               <p class="text-sm font-medium text-[#5c6a64]">
                 {{ card.title }}
               </p>
-              <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-[#eef1ef] text-[#12201a]">
+              <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#f4f6f5] text-[#12201a]">
                 <UIcon
                   :name="card.icon"
                   class="size-4"
                 />
               </span>
             </div>
-            <p class="mt-2 text-2xl font-semibold tabular-nums text-[#12201a] sm:text-3xl">
+            <p class="mt-3 text-2xl font-semibold tabular-nums text-[#12201a] sm:text-3xl">
               {{ card.value }}
             </p>
-            <p class="mt-0.5 text-xs text-[#7a8781]">
+            <p class="mt-1 text-xs text-[#5c6a64]">
               {{ card.hint }}
             </p>
           </article>
         </div>
 
         <section class="account-panel shrink-0">
-          <div class="flex items-start justify-between gap-3 border-b border-[#12201a]/8 px-3 py-3 sm:items-center sm:px-4">
+          <div class="flex items-start justify-between gap-3 border-b border-[#12201a]/8 px-4 py-4 sm:items-center sm:px-5">
             <div class="min-w-0">
-              <h2 class="font-semibold text-[#12201a]">
+              <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+                <UIcon
+                  name="i-lucide-circle-alert"
+                  class="size-4 text-[#5c6a64]"
+                />
                 Action required
               </h2>
               <p class="mt-0.5 text-sm text-[#5c6a64]">
@@ -178,17 +188,22 @@ function cardTo(rental: PublicRental) {
             </div>
             <span
               v-if="attention.length"
-              class="rounded-md bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-900"
+              class="rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-900"
             >
               {{ attention.length }}
             </span>
           </div>
-          <p
+          <div
             v-if="!attention.length"
-            class="px-4 py-8 text-sm text-[#5c6a64]"
+            class="px-5 py-10 text-center"
           >
-            Nothing needs your attention right now.
-          </p>
+            <p class="font-semibold text-[#12201a]">
+              Nothing needs your attention
+            </p>
+            <p class="mt-1 text-sm text-[#5c6a64]">
+              Open steps such as the waiver, ID photos, or payment will show here.
+            </p>
+          </div>
           <ul
             v-else
             class="divide-y divide-[#12201a]/8"
@@ -208,9 +223,13 @@ function cardTo(rental: PublicRental) {
         </section>
 
         <section class="account-panel flex min-h-0 flex-1 flex-col">
-          <div class="flex items-start justify-between gap-3 border-b border-[#12201a]/8 px-3 py-3 sm:items-center sm:px-4">
+          <div class="flex items-start justify-between gap-3 border-b border-[#12201a]/8 px-4 py-4 sm:items-center sm:px-5">
             <div class="min-w-0">
-              <h2 class="font-semibold text-[#12201a]">
+              <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
+                <UIcon
+                  name="i-lucide-clipboard-list"
+                  class="size-4 text-[#5c6a64]"
+                />
                 Recent rentals
               </h2>
               <p class="mt-0.5 text-sm text-[#5c6a64]">
@@ -228,9 +247,15 @@ function cardTo(rental: PublicRental) {
 
           <div
             v-if="!recent.length"
-            class="flex flex-1 flex-col items-center justify-center px-5 py-10 text-center"
+            class="flex flex-1 flex-col items-center justify-center px-5 py-12 text-center"
           >
-            <p class="font-semibold text-[#12201a]">
+            <span class="flex size-14 items-center justify-center rounded-2xl bg-[#f4f6f5] text-[#12201a]">
+              <UIcon
+                name="i-lucide-package-open"
+                class="size-7"
+              />
+            </span>
+            <p class="mt-4 font-semibold text-[#12201a]">
               No rentals yet
             </p>
             <p class="mx-auto mt-2 max-w-md text-sm leading-6 text-[#5c6a64]">
@@ -238,8 +263,8 @@ function cardTo(rental: PublicRental) {
             </p>
             <UButton
               to="/products"
-              color="neutral"
-              class="mt-5 bg-[#12201a] text-white hover:bg-[#1b2d26]"
+              size="lg"
+              class="mt-5 rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26]"
             >
               Browse equipment
             </UButton>

@@ -101,6 +101,7 @@ export interface PublicReceipt {
     days: number
   }
   discounts?: {
+    wallet?: number
     longStay: number
     voucher: number
     voucherCode: string | null

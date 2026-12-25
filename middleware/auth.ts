@@ -1,4 +1,5 @@
 import { needsPolicyAcceptance } from '~/utils/auth'
+import type { OwnReferralResponse } from '~/types/referral'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const session = useSupabaseSession()
@@ -14,7 +15,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return
   }
 
-  const { profile, refreshProfile } = useAuth()
+  const { profile, refreshProfile, authHeaders } = useAuth()
   if (!profile.value) {
     await refreshProfile()
   }
@@ -24,5 +25,25 @@ export default defineNuxtRouteMiddleware(async (to) => {
       path: '/accept-policies',
       query: { redirect: to.fullPath },
     })
+  }
+
+  if (to.path === '/join-referral' || profile.value?.role === 'admin') {
+    return
+  }
+
+  try {
+    const request = useRequestFetch() as (url: string, opts?: { headers?: Record<string, string> }) => Promise<OwnReferralResponse>
+    const referral = await request('/api/auth/referral', {
+      headers: authHeaders() as Record<string, string> | undefined,
+    })
+    if (referral.needsPrompt) {
+      return navigateTo({
+        path: '/join-referral',
+        query: { redirect: to.fullPath },
+      })
+    }
+  }
+  catch {
+    // Stay runnable when the referral SQL is not pasted yet.
   }
 })

@@ -90,6 +90,7 @@ function submitSearch() {
               :email="profile?.email"
               :first-name="profile?.firstName"
               :last-name="profile?.lastName"
+              :avatar-choice="profile?.avatarChoice"
               size="sm"
             />
             <span class="max-w-28 truncate">{{ profile?.firstName || 'Account' }}</span>
@@ -177,6 +178,7 @@ function submitSearch() {
                 :email="profile?.email"
                 :first-name="profile?.firstName"
                 :last-name="profile?.lastName"
+                :avatar-choice="profile?.avatarChoice"
                 size="sm"
               />
               <span class="inline-flex items-center gap-1.5">

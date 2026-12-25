@@ -62,6 +62,9 @@ export interface Database {
           marketing_opt_in: boolean
           marketing_opted_at: string | null
           referral_code: string | null
+          invite_code: string | null
+          invite_prompted_at: string | null
+          avatar_path: string | null
           deleted_at: string | null
           deleted_by: number | null
           created_at: string
@@ -81,6 +84,9 @@ export interface Database {
           marketing_opt_in?: boolean
           marketing_opted_at?: string | null
           referral_code?: string | null
+          invite_code?: string | null
+          invite_prompted_at?: string | null
+          avatar_path?: string | null
         }
         Update: {
           first_name?: string
@@ -93,6 +99,9 @@ export interface Database {
           marketing_opt_in?: boolean
           marketing_opted_at?: string | null
           referral_code?: string | null
+          invite_code?: string | null
+          invite_prompted_at?: string | null
+          avatar_path?: string | null
           deleted_at?: string | null
           deleted_by?: number | null
           updated_at?: string
@@ -640,6 +649,7 @@ export interface Database {
           subtotal: number
           deposit_amount: number
           discount_amount: number
+          wallet_amount: number
           tax_amount: number
           total_amount: number
           notes: string | null
@@ -668,6 +678,7 @@ export interface Database {
           subtotal?: number
           deposit_amount?: number
           discount_amount?: number
+          wallet_amount?: number
           tax_amount?: number
           total_amount?: number
           notes?: string | null
@@ -686,6 +697,7 @@ export interface Database {
           subtotal?: number
           deposit_amount?: number
           discount_amount?: number
+          wallet_amount?: number
           tax_amount?: number
           total_amount?: number
           notes?: string | null
@@ -1507,6 +1519,114 @@ export interface Database {
           },
         ]
       }
+      referral_wallets: {
+        Row: {
+          id: number
+          uuid: string
+          profile_id: number
+          balance: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          uuid?: string
+          profile_id: number
+          balance?: number
+        }
+        Update: {
+          balance?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'referral_wallets_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: true
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      referral_wallet_entries: {
+        Row: {
+          id: number
+          uuid: string
+          profile_id: number
+          amount: number
+          kind: 'invite' | 'join' | 'convert' | 'spend' | 'refund'
+          referral_id: number | null
+          rental_id: number | null
+          voucher_id: number | null
+          created_at: string
+        }
+        Insert: {
+          uuid?: string
+          profile_id: number
+          amount: number
+          kind: 'invite' | 'join' | 'convert' | 'spend' | 'refund'
+          referral_id?: number | null
+          rental_id?: number | null
+          voucher_id?: number | null
+        }
+        Update: {
+          amount?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'referral_wallet_entries_profile_id_fkey'
+            columns: ['profile_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      customer_referrals: {
+        Row: {
+          id: number
+          uuid: string
+          referrer_id: number
+          referee_id: number
+          invite_code: string
+          referrer_voucher_id: number | null
+          referee_voucher_id: number | null
+          referrer_amount: number | null
+          referee_amount: number | null
+          created_at: string
+        }
+        Insert: {
+          uuid?: string
+          referrer_id: number
+          referee_id: number
+          invite_code: string
+          referrer_voucher_id?: number | null
+          referee_voucher_id?: number | null
+          referrer_amount?: number | null
+          referee_amount?: number | null
+        }
+        Update: {
+          referrer_voucher_id?: number | null
+          referee_voucher_id?: number | null
+          referrer_amount?: number | null
+          referee_amount?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'customer_referrals_referrer_id_fkey'
+            columns: ['referrer_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'customer_referrals_referee_id_fkey'
+            columns: ['referee_id']
+            isOneToOne: true
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       product_blocked_dates: {
         Row: {
           id: number
@@ -1709,6 +1829,25 @@ export interface Database {
           p_profile_uuid: string
         }
         Returns: undefined
+      }
+      credit_referral_wallet: {
+        Args: {
+          p_profile_id: number
+          p_amount: number
+          p_kind: string
+          p_referral_id?: number | null
+          p_rental_id?: number | null
+          p_voucher_id?: number | null
+        }
+        Returns: number
+      }
+      debit_referral_wallet: {
+        Args: {
+          p_profile_id: number
+          p_amount: number
+          p_rental_id?: number | null
+        }
+        Returns: number
       }
     }
     Enums: Record<string, never>

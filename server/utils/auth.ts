@@ -4,6 +4,7 @@ import { serverSupabaseUser } from '#supabase/server'
 import type { PublicProfile } from '../../types/auth'
 import { toPublicProfile } from '../../utils/auth'
 import { findProfileByUserId, isProfileDeleted } from '../repositories/profile.repository'
+import { avatarChoiceFromPath } from '../services/avatar.service'
 import { AppError, ERROR_CODES } from './errors'
 import { getAuthenticatedSupabaseClient, getSupabaseAdminClient, isSupabaseConfigured } from './supabase'
 
@@ -124,7 +125,9 @@ async function resolveCurrentProfile(event: H3Event): Promise<PublicProfile> {
     throw new AppError('This account has been deleted. Contact the shop for help.', 403, ERROR_CODES.FORBIDDEN)
   }
 
-  return toPublicProfile(row, emailFromClaims(user), emailVerifiedFromClaims(user))
+  const profile = toPublicProfile(row, emailFromClaims(user), emailVerifiedFromClaims(user))
+  profile.avatarChoice = avatarChoiceFromPath(row.avatar_path)
+  return profile
 }
 
 export async function requireAdmin(event: H3Event): Promise<PublicProfile> {

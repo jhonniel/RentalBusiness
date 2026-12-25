@@ -694,4 +694,38 @@ describe('product add-ons', () => {
     expect(bindings).toContain('force row level security')
     expect(bindings).toContain('addon_bindings_admin_write')
   })
+
+  it('stores customer referral invites with forced RLS', () => {
+    const referrals = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261225150000_customer_referrals.sql'),
+      'utf8',
+    )
+    expect(referrals).toContain('invite_code')
+    expect(referrals).toContain('invite_prompted_at')
+    expect(referrals).toContain('create table if not exists public.customer_referrals')
+    expect(referrals).toContain('customer_referrals_referee_unique')
+    expect(referrals).toContain('customer_referrals_not_self')
+    expect(referrals).toContain('force row level security')
+    expect(referrals).toContain('customer_referrals_select_own')
+    expect(referrals).toContain('profiles_invite_code_uidx')
+  })
+
+  it('keeps customer invite codes unique', () => {
+    const uniqueInvites = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261225170000_unique_invite_codes.sql'),
+      'utf8',
+    )
+    expect(uniqueInvites).toContain('profiles_invite_code_upper_uidx')
+    expect(uniqueInvites).toContain('protect_unique_invite_code')
+    expect(uniqueInvites).toContain('Invite code must be unique.')
+  })
+
+  it('stores the chosen profile avatar on the profile', () => {
+    const avatars = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261225160000_profile_avatars.sql'),
+      'utf8',
+    )
+    expect(avatars).toContain('add column if not exists avatar_path text')
+    expect(avatars).toContain('choice:{id}')
+  })
 })

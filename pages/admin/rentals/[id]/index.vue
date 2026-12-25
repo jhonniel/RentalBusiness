@@ -526,7 +526,7 @@ const canApprove = computed(() =>
   || Boolean(
     rental.value
     && amountDue(rental.value) === 0
-    && rental.value.voucher
+    && (rental.value.voucher || (rental.value.walletAmount ?? 0) > 0)
     && rental.value.status === 'awaiting_payment',
   ),
 )
@@ -1795,12 +1795,29 @@ async function removeRental() {
             />
           </section>
 
+          <section
+            v-if="(rental.walletAmount ?? 0) > 0"
+            class="rounded-2xl border border-stone-200 bg-white p-5"
+          >
+            <h3 class="flex items-center gap-2 text-sm font-medium text-stone-900">
+              <UIcon
+                name="i-lucide-wallet"
+                class="size-4 text-stone-500"
+              />
+              Wallet amount
+            </h3>
+            <p class="mt-2 text-sm tabular-nums text-stone-800">
+              {{ formatMoney(rental.walletAmount ?? 0) }} applied from the customer wallet
+            </p>
+          </section>
+
           <RentalVoucherForm
             v-if="canApplyVoucher"
             class="!rounded-2xl !border-stone-200 !bg-white !shadow-none"
             admin
             :rental-uuid="rental.uuid"
             :voucher="rental.voucher"
+            :wallet-applied="(rental.walletAmount ?? 0) > 0"
             :editable="true"
             @applied="refresh()"
           />
@@ -2009,6 +2026,13 @@ async function removeRental() {
               >
                 <dt>Voucher{{ rental.voucher ? ` ${rental.voucher.code}` : '' }}</dt>
                 <dd>−{{ formatMoney(sales.voucherDiscount) }}</dd>
+              </div>
+              <div
+                v-if="sales.walletDiscount > 0"
+                class="flex justify-between gap-4 pt-1 text-stone-600"
+              >
+                <dt>Wallet amount</dt>
+                <dd>−{{ formatMoney(sales.walletDiscount) }}</dd>
               </div>
               <div class="flex justify-between gap-4 border-t border-stone-100 pt-2 text-stone-800">
                 <dt>Total rent · {{ sales.days }} day{{ sales.days === 1 ? '' : 's' }}</dt>

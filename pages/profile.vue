@@ -3,7 +3,6 @@ import { fieldErrors, updateProfileSchema } from '~/utils/auth-validation'
 import { CURRENT_PRIVACY_POLICY_VERSION } from '~/utils/privacy-policy'
 import { CURRENT_TERMS_VERSION } from '~/utils/terms'
 import { formatBusinessDateTime } from '~/utils/datetime'
-import type { OwnedVoucher, OwnedVoucherListResponse } from '~/types/voucher'
 
 definePageMeta({
   layout: 'account',
@@ -15,29 +14,8 @@ useSiteMeta({
   path: '/profile',
 })
 
-const { profile, refreshProfile, session, authHeaders } = useAuth()
+const { profile, refreshProfile } = useAuth()
 const toast = useToast()
-
-// Personal voucher codes (feedback thank-you, giveaway prize) kept on the account.
-const vouchers = ref<OwnedVoucher[]>([])
-let vouchersLoaded = false
-
-async function loadVouchers() {
-  if (vouchersLoaded || !import.meta.client || !session.value?.access_token) {
-    return
-  }
-  vouchersLoaded = true
-  try {
-    const result = await $fetch<OwnedVoucherListResponse>('/api/auth/vouchers', { headers: authHeaders() })
-    vouchers.value = result.items
-  }
-  catch {
-    // The profile still works without the list; a later visit loads it again.
-    vouchersLoaded = false
-  }
-}
-
-watch(() => session.value?.access_token, loadVouchers, { immediate: true })
 
 const form = reactive({
   firstName: '',
@@ -129,7 +107,7 @@ async function onSubmit() {
 
 <template>
   <div class="flex min-w-0 flex-1 flex-col">
-    <section class="mx-auto flex w-full max-w-5xl min-w-0 flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
+    <section class="flex min-w-0 flex-1 flex-col px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
       <header class="min-w-0">
         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5c6a64]">
           Account
@@ -142,74 +120,60 @@ async function onSubmit() {
         </p>
       </header>
 
-      <section class="account-panel mt-6 flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:p-6">
-        <AccountAvatar
-          :uuid="profile?.uuid"
-          :email="profile?.email"
-          :first-name="profile?.firstName"
-          :last-name="profile?.lastName"
-          size="lg"
-        />
-        <div class="min-w-0 flex-1">
-          <p class="text-lg font-semibold break-words text-[#12201a]">
-            {{ fullName }}
-            <VerifiedBadge
-              :uuid="profile?.uuid"
-              size="lg"
-            />
-          </p>
-          <p class="mt-0.5 flex items-center gap-1.5 text-sm break-all text-[#5c6a64]">
-            <UIcon
-              name="i-lucide-mail"
-              class="size-4 shrink-0"
-            />
-            {{ profile?.email || 'No email on file' }}
-            <span
-              v-if="profile?.emailVerified"
-              class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+      <section class="account-panel mt-6 flex flex-col gap-5 p-5 sm:p-6">
+        <div class="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <AccountAvatarEditor
+            :uuid="profile?.uuid"
+            :email="profile?.email"
+            :first-name="profile?.firstName"
+            :last-name="profile?.lastName"
+            :avatar-choice="profile?.avatarChoice"
+          />
+          <div class="min-w-0 flex-1">
+            <p class="text-lg font-semibold break-words text-[#12201a]">
+              {{ fullName }}
+              <VerifiedBadge
+                :uuid="profile?.uuid"
+                size="lg"
+              />
+            </p>
+            <p class="mt-0.5 flex items-center gap-1.5 text-sm break-all text-[#5c6a64]">
+              <UIcon
+                name="i-lucide-mail"
+                class="size-4 shrink-0"
+              />
+              {{ profile?.email || 'No email on file' }}
+              <span
+                v-if="profile?.emailVerified"
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700"
+              >
+                <UIcon
+                  name="i-lucide-badge-check"
+                  class="size-3"
+                />
+                Verified
+              </span>
+            </p>
+            <p
+              v-if="profile?.phone"
+              class="mt-0.5 flex items-center gap-1.5 text-sm text-[#5c6a64]"
             >
               <UIcon
-                name="i-lucide-badge-check"
-                class="size-3"
+                name="i-lucide-phone"
+                class="size-4 shrink-0"
               />
-              Verified
-            </span>
-          </p>
-          <p
-            v-if="profile?.phone"
-            class="mt-0.5 flex items-center gap-1.5 text-sm text-[#5c6a64]"
-          >
-            <UIcon
-              name="i-lucide-phone"
-              class="size-4 shrink-0"
-            />
-            {{ profile.phone }}
-          </p>
+              {{ profile.phone }}
+            </p>
+          </div>
         </div>
       </section>
 
-      <section
-        v-if="vouchers.length"
-        class="account-panel mt-6 p-5 sm:p-6"
-      >
-        <h2 class="flex items-center gap-2 font-semibold text-[#12201a]">
-          <UIcon
-            name="i-lucide-ticket"
-            class="size-4 text-[#5c6a64]"
-          />
-          Your vouchers
-        </h2>
-        <p class="mt-0.5 text-sm text-[#5c6a64]">
-          These codes are only for your account. Enter one on your booking or Pay page before you pay.
-        </p>
-        <AccountVoucherList
-          class="mt-4"
-          :items="vouchers"
-        />
-      </section>
+      <AccountInvitePanel />
+
+      <AccountWalletPanel />
 
       <form
-        class="mt-6 space-y-6"
+        class="mt-6 space-y-6 pb-8"
         method="post"
         @submit.prevent="onSubmit"
       >
@@ -483,7 +447,7 @@ async function onSubmit() {
               type="submit"
               size="lg"
               icon="i-lucide-save"
-              class="justify-center rounded-full"
+              class="justify-center rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26] disabled:bg-[#12201a]/40"
               :loading="pending"
               :disabled="!dirty"
             >

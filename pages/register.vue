@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { fieldErrors, registerSchema } from '~/utils/auth-validation'
 import { rememberPendingPolicies } from '~/utils/auth'
+import { isInviteCode, normalizeInviteCode, readRememberedInviteCode, rememberInviteCode } from '~/utils/referral'
 
 definePageMeta({
   layout: 'auth',
@@ -12,6 +13,7 @@ useSiteMeta({
   path: '/register',
 })
 
+const route = useRoute()
 const { isConfigured, authErrorMessage, signInWithGoogle } = useAuth()
 
 const form = reactive({
@@ -23,10 +25,21 @@ const form = reactive({
   termsAccepted: false,
   privacyAcknowledged: false,
   marketingOptIn: false,
+  referralCode: '',
 })
 const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const pending = ref(false)
+
+onMounted(() => {
+  const fromQuery = normalizeInviteCode(route.query.ref)
+  const remembered = readRememberedInviteCode()
+  const code = isInviteCode(fromQuery) ? fromQuery : remembered
+  if (code) {
+    form.referralCode = code
+    rememberInviteCode(code)
+  }
+})
 
 async function onSubmit() {
   formError.value = ''
@@ -44,6 +57,9 @@ async function onSubmit() {
   }
 
   pending.value = true
+  if (form.referralCode) {
+    rememberInviteCode(form.referralCode)
+  }
   rememberPendingPolicies({
     termsAccepted: true,
     privacyAcknowledged: true,
@@ -106,6 +122,9 @@ async function onGoogle() {
   }
 
   pending.value = true
+  if (form.referralCode) {
+    rememberInviteCode(form.referralCode)
+  }
 
   try {
     await signInWithGoogle({
@@ -178,6 +197,16 @@ async function onGoogle() {
       />
 
       <AuthInput
+        id="referralCode"
+        v-model="form.referralCode"
+        label="Referral code (optional)"
+        name="referralCode"
+        autocomplete="off"
+        placeholder="Friend's invite code"
+        :disabled="pending"
+      />
+
+      <AuthInput
         id="password"
         v-model="form.password"
         label="Password"
@@ -225,7 +254,7 @@ async function onGoogle() {
         color="neutral"
         size="lg"
         block
-        class="rounded-xl"
+        class="rounded-full bg-[#12201a] text-white hover:bg-[#1b2d26]"
         :loading="pending"
       >
         Create account with email

@@ -48,6 +48,7 @@ interface RentalRow {
   subtotal: number
   deposit_amount: number
   discount_amount: number
+  wallet_amount?: number | null
   tax_amount: number
   total_amount: number
   notes: string | null
@@ -148,6 +149,7 @@ export function toPublicRental(row: RentalRow): PublicRental {
     subtotal: Number(row.subtotal),
     depositAmount: Number(row.deposit_amount),
     discountAmount: Number(row.discount_amount),
+    walletAmount: Number(row.wallet_amount ?? 0),
     taxAmount: Number(row.tax_amount),
     totalAmount: Number(row.total_amount),
     notes: row.notes,
@@ -422,7 +424,7 @@ export function paymentBalanceMoved(before: RentalPaymentChange | null, after: R
     || toMinorUnits(before?.refundDue ?? 0) !== toMinorUnits(after?.refundDue ?? 0)
 }
 
-export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance'>) {
+export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'walletAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance'>) {
   const extensions = rental.extensionLines ?? []
   const baseEndsOn = extensions[0]?.previousEndsOn ?? rental.endsOn
   const days = rentalPeriodDays(rental.startsOn, rental.endsOn)
@@ -460,14 +462,15 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
       commission: commissionFor(extension.days),
     })),
     voucherDiscount: fromMinorUnits(toMinorUnits(Math.max(0, rental.discountAmount))),
+    walletDiscount: fromMinorUnits(toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     rent: fromMinorUnits(rent),
     pendingExtension: fromMinorUnits(pendingExtension),
     pendingBalance: fromMinorUnits(pendingBalance),
     pendingRefund: fromMinorUnits(toMinorUnits(Math.max(0, rental.paymentBalance?.refundDue ?? 0))),
     confirmedRent: fromMinorUnits(confirmedRent),
     commission: fromMinorUnits(commission),
-    discounts: fromMinorUnits(Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount))),
-    grossRent: fromMinorUnits(rent + Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount))),
+    discounts: fromMinorUnits(Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
+    grossRent: fromMinorUnits(rent + Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     shopKeeps: fromMinorUnits(confirmedRent - commission),
   }
 }

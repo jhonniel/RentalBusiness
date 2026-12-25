@@ -171,6 +171,7 @@ describe('auth helpers', () => {
     expect(profile).not.toHaveProperty('id')
     expect(profile).not.toHaveProperty('user_id')
     expect(profile.uuid).toBe('11111111-1111-1111-1111-111111111111')
+    expect(profile.avatarChoice).toBeNull()
   })
 })
 

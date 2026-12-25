@@ -79,9 +79,33 @@ Returns the signed-in user's public profile. Role is read from `profiles`, not f
   "lastName": "Reyes",
   "phone": null,
   "email": "ana@example.com",
-  "emailVerified": false
+  "emailVerified": false,
+  "avatarChoice": null
 }
 ```
+
+`avatarChoice` is the chosen profile avatar id (`jry-01` through `jry-16`), or `null` when the default generated avatar is used.
+
+### `GET /api/profiles/:uuid/avatar`
+
+Returns `{ choice }` for that public profile uuid. `choice` is `null` when the default avatar is used, the profile is missing, or the account is deleted. Used by avatars on public and admin screens.
+
+**Auth:** public  
+**Rate limit:** 60 requests / minute / IP+uuid
+
+### `PATCH /api/auth/avatar`
+
+Saves the signed-in user's chosen profile avatar. Body `{ choice }` where `choice` is `jry-01` through `jry-16`, or `null` to restore the default avatar. Returns `{ choice }`. Needs `20261225160000_profile_avatars.sql`. Until that SQL is pasted, this returns 409 naming that file.
+
+**Auth:** required  
+**Rate limit:** 20 requests / minute / user
+
+### `DELETE /api/auth/avatar`
+
+Restores the signed-in user's default generated avatar. Returns `{ choice: null }`.
+
+**Auth:** required  
+**Rate limit:** 20 requests / minute / user
 
 ### `GET /api/profiles/:uuid/badges`
 
@@ -105,12 +129,62 @@ Returns the badges for a profile uuid. The signed-in user may read their own; ad
 }
 ```
 
+### `GET /api/referrals/:code`
+
+Public check that an invite code can be used. Returns `{ valid: true }` only when the referral program is on, both rewards are available, and the code belongs to a customer or commissioner. It never returns a name, email, or database id.
+
+**Auth:** public  
+**Rate limit:** 30 requests / minute / IP
+
+### `GET /api/auth/referral`
+
+Returns the signed-in customer's invite code and path, whether they still need the first-login referral prompt, how many people joined with their code, and the public reward labels. After the wallet SQL is pasted, those labels are peso amounts that add to one wallet. Allocates an invite code on first load. Until `20261225150000_customer_referrals.sql` is pasted, this returns an empty program with `needsPrompt: false`.
+
+**Auth:** required  
+**Rate limit:** 30 requests / minute / user
+
+### `POST /api/auth/referral/claim`
+
+Saves a referral code for a new signed-in account that has not claimed or skipped yet. The server blocks self-referral and a second claim. After `20261225180000_referral_wallet.sql` is pasted, it credits the inviter wallet and the new-account wallet with the admin peso amounts, then writes `customer_referrals`. Until that SQL is pasted, it still mints personal vouchers from the saved templates.
+
+**Auth:** required  
+**Body:** `{ code }`  
+**Rate limit:** 8 requests / minute / user
+
+### `POST /api/auth/referral/skip`
+
+Marks the first-login referral prompt as done without a reward. A skipped account cannot claim later.
+
+**Auth:** required  
+**Rate limit:** 8 requests / minute / user
+
+### `GET /api/admin/referrals`
+
+Admin referral settings, a page of unique invite codes with how many people each user invited, and a page of successful invites. Names are shown to the admin. Reward rows show the credited peso amounts when the wallet SQL is in place, otherwise the older minted voucher codes. Public rows use profile `uuid` and the invite `code`.
+
+**Auth:** admin  
+**Query:** `page`, `pageSize`, `inviterPage`, `inviterPageSize`
+
+### `PUT /api/admin/referrals`
+
+Saves `settings.referral_program`: `{ enabled, referrerAmount, refereeAmount }`. Turning the program on requires both peso amounts.
+
+**Auth:** admin  
+**Rate limit:** 20 requests / minute / admin
+
+### `GET /api/auth/wallet`
+
+Returns the signed-in customer's referral wallet `{ setupReady, balance, entries }`. `balance` is one PHP amount. `entries` are recent ledger rows (`uuid`, signed `amount`, `kind`, `label`, `createdAt`). Until `20261225180000_referral_wallet.sql` is pasted, `setupReady` is false and the balance is 0.
+
+**Auth:** required  
+**Rate limit:** 60 requests / minute / user
+
 ### `GET /api/auth/vouchers`
 
-Returns the signed-in customer's own personal voucher codes, shown under **Your vouchers** on `/profile`. These are the active codes bound to the account (`vouchers.owner_profile_id`: feedback thank-you codes and giveaway prizes), plus thank-you codes earned on the customer's own bookings before vouchers carried an owner. Newest first, at most 20.
+Returns the signed-in customer's own personal voucher codes, shown under **Vouchers** on `/profile`. These are the active codes bound to the account (`vouchers.owner_profile_id`: feedback thank-you codes and giveaway prizes), plus thank-you codes earned on the customer's own bookings before vouchers carried an owner. Wallet amounts are not in this list. Newest first, at most 20.
 
 - `label`: for example `10% off your next rental`.
-- `source`: `feedback`, `giveaway`, or `other`.
+- `source`: `feedback`, `giveaway`, `referral`, or `other`.
 - `state`: `available`, `used` (already applied to a booking), or `expired` (past `endsOn`).
 
 The internal voucher name is never returned (it carries the booking code and the shop's template code), and no database ids are returned.
@@ -137,7 +211,7 @@ The internal voucher name is never returned (it carries the booking code and the
 
 ### `PATCH /api/auth/profile`
 
-Updates allowed profile fields. `role` is rejected by schema and by the database.
+Updates allowed profile fields. `role` is rejected by schema and by the database. The avatar is changed through `PATCH /api/auth/avatar` and `DELETE /api/auth/avatar`, not this route.
 
 **Auth:** required  
 **Body:** `{ firstName, lastName, phone? }`  
@@ -254,13 +328,15 @@ Authenticated. Customers read and create only their own rows. Totals come from `
 | POST | `/api/rentals/[id]/schedule` | Reschedule an own `draft`. Body: `startsOn`, `endsOn`, `pickupTime`, optional `preview`. Pickup date and time must be later than now in Asia/Manila. Requotes on the server with this rental left out of the availability check; a voucher discount is kept up to the new rent. `preview: true` returns the new window and amounts without saving. Saved with the service role after ownership is checked, because customers cannot write rental dates or money. Audited as `rental.schedule.customer` |
 | GET | `/api/rentals/[id]/calendar` | Availability calendar for the product on an own rental, with that rental left out, for the reschedule date pickers |
 | POST | `/api/rentals/[id]/identity` | Multipart `governmentId` and `selfie` (JPG/PNG/WebP/HEIC, 15 MB). The customer page captures both with the camera. Owner of a `draft`/`pending` rental with a signed waiver. Server compresses to JPEG before S3. |
-| POST | `/api/rentals/[id]/voucher` | Apply an admin voucher code to an own `draft`, `pending`, or `awaiting_payment` rental. Discount is quoted on the server from the rental subtotal. One voucher per rental; a new code replaces the previous one. Codes with `owner_profile_id` only redeem when the rental customer matches the winner. |
-| DELETE | `/api/rentals/[id]/voucher` | Remove the applied voucher and restore the rental total to the subtotal. |
+| POST | `/api/rentals/[id]/voucher` | Apply an admin voucher code to an own `draft`, `pending`, or `awaiting_payment` rental. Discount is quoted on the server from the rental subtotal. One voucher per rental; a new code replaces the previous one. Codes with `owner_profile_id` only redeem when the rental customer matches the winner. A booking can use a voucher or wallet credit, not both. |
+| DELETE | `/api/rentals/[id]/voucher` | Remove the applied voucher and restore the rental total. |
+| POST | `/api/rentals/[id]/wallet` | Apply as much of the customer's referral wallet as the rent allows on an own `draft`, `pending`, or `awaiting_payment` rental. Rejected while a voucher is on the booking. Needs `20261225180000_referral_wallet.sql`. |
+| DELETE | `/api/rentals/[id]/wallet` | Remove the applied wallet credit and return it to the wallet. |
 
 **Create body:** product uuid/slug, startsOn, endsOn, pickupTime (`HH:mm`), quantity, firstName, lastName, phone?, notes?, status? (`draft` default)  
 **Rate limit:** 20 creates / minute / user; 20 submits / minute / user; 12 identity uploads / minute / user; 20 voucher apply/remove / minute / user
 
-Rental payloads include `waiver` when the customer has signed (`uuid`, `signerName`, `signerEmail`, `signerPhone`, `acceptedAt`, `privacyPolicyVersion`, `termsVersion`, bound version). They include `identity.submittedAt` after ID documents are uploaded. They include `voucher` (`uuid`, `code`, `name`, `discountAmount`) when a code is applied, plus `discountAmount` on the rental. Rental items include the product `depositAmount`, `lateFee`, and `replacementValue` used on the waiver. They never include `id`, `ip_address`, `signature_data`, or storage paths. The signed waiver body fills `{{RENTAL_EQUIPMENT}}` with those amounts, and the rented equipment name is shown in bold. The drone, Starlink, and camera clauses appear only when this rental includes that equipment. The sections that remain are numbered in order, including the late-return cross-reference. Voucher discounts reduce the rental total (down payment), not the deposit hold.
+Rental payloads include `waiver` when the customer has signed (`uuid`, `signerName`, `signerEmail`, `signerPhone`, `acceptedAt`, `privacyPolicyVersion`, `termsVersion`, bound version). They include `identity.submittedAt` after ID documents are uploaded. They include `voucher` (`uuid`, `code`, `name`, `discountAmount`) when a code is applied, plus `discountAmount` and `walletAmount` on the rental. Rental items include the product `depositAmount`, `lateFee`, and `replacementValue` used on the waiver. They never include `id`, `ip_address`, `signature_data`, or storage paths. The signed waiver body fills `{{RENTAL_EQUIPMENT}}` with those amounts, and the rented equipment name is shown in bold. The drone, Starlink, and camera clauses appear only when this rental includes that equipment. The sections that remain are numbered in order, including the late-return cross-reference. Voucher discounts reduce the rental total (down payment), not the deposit hold.
 
 ### Waivers
 
@@ -427,7 +503,7 @@ Admin session required. Role is loaded from `profiles`. Responses use `uuid` / `
 | GET | `/api/admin/rentals/[id]` | By uuid or code |
 | POST | `/api/admin/rentals/quote` | Admin pricing for new bookings and continue. Admin and commissioner bookings count only confirmed holds (`paid`, `approved`, `ready_for_pickup`, `active`, `overdue`) against stock, so a `draft`, `pending`, or `awaiting_payment` booking does not stop the shop from booking those dates. Customer self-bookings still count every open hold. Allows a pickup time that has already passed today. Optional `exceptRentalUuid` leaves that rental out of the kit and add-on stock checks so it does not block itself. Optional `addons` same as public quote, plus admin-only `complimentary` per line. Other occupying windows still block `canFulfill`. When that rental already has a paid payment and can still be changed, the quote adds `paymentChange` (`paidAmount`, `newAmount`, `balanceDue`, `refundDue`): where the booking would stand with those dates and add-ons, worked out with the same rule as the save. `paidAmount` is what is collected so far and `newAmount` is the new rent plus the held deposit. The balance or refund counts rent only |
 | DELETE | `/api/admin/rentals/[id]` | Permanently delete a rental by uuid or code. Removes items, payments, receipts, waiver, identity files, and status history. Admin only, audited |
-| GET | `/api/admin/vouchers` | Search code/name, status, pagination. Response includes `summary`: `{ active, feedbackGiven, giveawayGiven, given, timesUsed }` for shop-wide tracking (not limited to the current page) |
+| GET | `/api/admin/vouchers` | Search code/name, status, pagination. Response includes `summary` for shop-wide tracking (not limited to the current page): `{ active, feedbackGiven, giveawayGiven, given, timesUsed, unused, usedCodes, discountGiven, mostUsed, byKind, byDiscountType, byMonth }`. `mostUsed` rows use voucher `uuid` and `code`. |
 | POST | `/api/admin/vouchers` | Create a percent or fixed discount code. Blank `code` is generated as `JRY-XXXXXX` |
 | PATCH | `/api/admin/vouchers/[uuid]` | Update name, code, amounts, limits, dates, or status |
 | PATCH | `/api/admin/rentals/[id]/continue` | Update a `draft`, confirmed, paid, approved, ready-for-pickup, active, or overdue booking. Optional `addons` replaces booking add-on lines (`complimentary: true` waives that line). A past pickup date is allowed so the return date can be extended. Requotes dates, pickup time, quantity, and add-ons, ignoring this rental in the availability check. Today’s past shop times are allowed. A signed `draft` becomes `pending`. Later statuses stay as they are, and the new dates stay held. Paid bookings keep the paid payment and surface balance due or refund due when the total changes. Audited as `rental.continue`, plus `rental.schedule.admin` when the pickup or return date or time changes |
@@ -435,7 +511,7 @@ Admin session required. Role is loaded from `profiles`. Responses use `uuid` / `
 | POST | `/api/admin/rentals/[id]/waiver` | Record an in-person agree-and-sign on the continue form. Audited |
 | POST | `/api/admin/rentals/[id]/identity` | Admin ID and selfie upload for `draft`/`pending`. No waiver required. Compressed JPEG on S3 |
 | PATCH | `/api/admin/rentals/[id]/commissioner` | Assign or clear a commissioner on `draft` through `overdue`, plus `returned` and `completed`. Cancelled bookings cannot be reassigned. Status stays unchanged. Body: `commissionerUuid` or `""`. Records or voids the commission expense. Audited |
-| POST | `/api/admin/rentals/[id]/voucher` | Admin. Body `{ code }`. Apply a voucher to a `draft`, `pending`, or `awaiting_payment` booking (including walk-in bookings created for a customer). Same rules as the customer voucher endpoint: discount from subtotal, one code per rental, `owner_profile_id` must match the booking customer. Audited as `rental.voucher.admin_apply`. 40 / minute / admin |
+| POST | `/api/admin/rentals/[id]/voucher` | Admin. Body `{ code }`. Apply a voucher to a `draft`, `pending`, or `awaiting_payment` booking (including walk-in bookings created for a customer). Same rules as the customer voucher endpoint: discount from subtotal, one code per rental, `owner_profile_id` must match the booking customer, and wallet credit must be removed first. Audited as `rental.voucher.admin_apply`. 40 / minute / admin |
 | DELETE | `/api/admin/rentals/[id]/voucher` | Admin. Remove the applied voucher and restore the rental total. Audited as `rental.voucher.admin_remove`. 40 / minute / admin |
 | POST | `/api/admin/rentals/[id]/confirm` | `pending` → `awaiting_payment`, or `approved` when a voucher covers the full total. Dates stay reserved. Emails the customer a booking confirmation with booking number, equipment, duration, from/to (no amounts), plus Facebook, Instagram, and the site link. Placeholder guest emails are skipped. Audited |
 | POST | `/api/admin/rentals/[id]/cancel` | Admin cancels a `draft`, `pending`, `awaiting_payment`, `paid`, `approved`, or `ready_for_pickup` booking. Optional `reason`. Releases the dates, cancels any unpaid checkout, and voids an open commission. A paid payment is kept as `paid` with `nonRefundable` metadata, so the deposit and down payment stay in Sales and are not refunded. Active or overdue rentals cannot be cancelled. Audited |

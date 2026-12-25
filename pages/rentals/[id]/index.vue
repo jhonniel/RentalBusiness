@@ -16,6 +16,7 @@ definePageMeta({
 const route = useRoute()
 const toast = useToast()
 const { authHeaders } = useAuth()
+const { formatMoney } = useCurrency()
 const identifier = computed(() => String(route.params.id))
 const cancelling = ref(false)
 const submitting = ref(false)
@@ -164,7 +165,7 @@ async function cancelRental() {
 </script>
 
 <template>
-  <section class="mx-auto max-w-6xl px-3 py-6 sm:px-6 sm:py-8 lg:px-8">
+  <section class="mx-auto w-full max-w-5xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8">
     <CatalogNotice
       v-if="error?.statusCode === 503"
       title="Rentals are not connected"
@@ -475,6 +476,16 @@ async function cancelRental() {
               <PaymentStatusBadge :rental="rental" />
             </div>
             <p
+              v-if="(rental.walletAmount ?? 0) > 0"
+              class="mt-3 flex items-center gap-1.5 text-sm text-emerald-800"
+            >
+              <UIcon
+                name="i-lucide-wallet"
+                class="size-4"
+              />
+              Wallet {{ formatMoney(rental.walletAmount ?? 0) }} applied
+            </p>
+            <p
               v-if="rental.voucher"
               class="mt-3 flex items-center gap-1.5 text-sm text-emerald-800"
             >
@@ -536,10 +547,20 @@ async function cancelRental() {
             </UButton>
           </section>
 
+          <RentalWalletForm
+            v-if="canApplyVoucher"
+            :rental-uuid="rental.uuid"
+            :wallet-amount="rental.walletAmount"
+            :voucher-applied="Boolean(rental.voucher) || rental.discountAmount > 0"
+            :editable="true"
+            @applied="refresh()"
+          />
+
           <RentalVoucherForm
             v-if="canApplyVoucher"
             :rental-uuid="rental.uuid"
             :voucher="rental.voucher"
+            :wallet-applied="(rental.walletAmount ?? 0) > 0"
             :editable="true"
             @applied="refresh()"
           />

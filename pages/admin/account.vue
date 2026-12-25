@@ -121,18 +121,18 @@ async function onSubmit() {
     <AdminPageHeader
       eyebrow="Operations"
       title="Account"
-      description="Change the name or password for this system user. Email stays on the signed-in account."
+      description="Change the name, avatar, or password for this system user. Email stays on the signed-in account."
     />
 
     <AdminBento>
       <section class="col-span-2 min-w-0 rounded-xl border border-stone-200 bg-white p-5 lg:col-span-4 2xl:col-span-6">
-        <div class="flex items-start gap-4">
-          <AccountAvatar
+        <div class="flex flex-col items-start gap-4">
+          <AccountAvatarEditor
             :uuid="profile?.uuid"
             :email="profile?.email"
             :first-name="profile?.firstName"
             :last-name="profile?.lastName"
-            size="lg"
+            :avatar-choice="profile?.avatarChoice"
           />
           <div class="min-w-0 flex-1">
             <h3 class="text-sm font-medium text-stone-900">

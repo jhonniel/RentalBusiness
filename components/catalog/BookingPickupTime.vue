@@ -155,10 +155,10 @@ function onPickupChange(event: Event) {
 }
 
 watch(selectedTime, (value) => {
-  if (value !== model.value) {
+  if (value && value !== model.value) {
     model.value = value
   }
-})
+}, { immediate: true })
 </script>
 
 <template>

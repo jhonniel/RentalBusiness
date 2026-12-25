@@ -76,35 +76,35 @@ watch([search, categorySlug, page], () => {
 
 <template>
   <section class="mx-auto max-w-7xl px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5b6b64]">
+    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5c6a64]">
       Rent
     </p>
-    <h1 class="mt-3 text-2xl font-semibold tracking-tight text-[#12201a] sm:text-4xl">
+    <h1 class="mt-1 text-2xl font-semibold tracking-tight text-[#12201a] sm:text-4xl">
       Equipment
     </h1>
-    <p class="mt-3 max-w-2xl text-sm text-[#5b6b64]">
+    <p class="mt-1 max-w-2xl text-sm text-[#5c6a64]">
       Search cameras, drones, Starlink kits, and production accessories.
     </p>
 
     <form
-      class="storefront-card mt-8 grid gap-3 rounded-3xl p-4 md:grid-cols-[1fr_16rem]"
+      class="storefront-card mt-8 grid gap-4 rounded-3xl p-4 sm:p-5 md:grid-cols-[1fr_16rem]"
       method="get"
       @submit.prevent
     >
       <label class="block text-sm">
-        <span class="mb-1 block text-xs font-medium text-stone-600">Search</span>
+        <span class="mb-1.5 block text-xs font-medium text-[#5c6a64]">Search</span>
         <input
           v-model="searchInput"
           type="search"
           placeholder="Search name"
-          class="w-full rounded-md border border-stone-200 px-3 py-2 text-sm"
+          class="h-12 w-full rounded-xl border border-[#12201a]/12 bg-white px-3.5 text-sm text-[#12201a]"
         >
       </label>
       <label class="block text-sm">
-        <span class="mb-1 block text-xs font-medium text-stone-600">Category</span>
+        <span class="mb-1.5 block text-xs font-medium text-[#5c6a64]">Category</span>
         <select
           v-model="categorySlug"
-          class="w-full rounded-md border border-stone-200 bg-white px-3 py-2 text-sm"
+          class="h-12 w-full rounded-xl border border-[#12201a]/12 bg-white px-3.5 text-sm text-[#12201a]"
         >
           <option value="">
             All categories
@@ -157,7 +157,7 @@ watch([search, categorySlug, page], () => {
         <USkeleton
           v-for="index in 6"
           :key="index"
-          class="h-72 w-full"
+          class="h-72 w-full rounded-2xl"
         />
       </div>
 

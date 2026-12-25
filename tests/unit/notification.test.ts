@@ -1,16 +1,30 @@
 import { describe, expect, it } from 'vitest'
 import { rentalReminderEmail } from '../../utils/email-templates'
-import { customerNotificationHref, notificationDedupeKey } from '../../utils/notification'
+import { customerNotificationHref, displayNotificationBody, notificationDedupeKey, notificationIcon } from '../../utils/notification'
 
 describe('notifications', () => {
   it('links a booking notification to the customer rental page', () => {
     expect(customerNotificationHref({ rentalCode: 'JRY-20261015-00026' })).toBe('/rentals/JRY-20261015-00026')
     expect(customerNotificationHref({ rentalUuid: 'not-a-code' })).toBeNull()
+    expect(customerNotificationHref({ page: 'profile' })).toBe('/profile')
   })
 
   it('builds a stable reminder key', () => {
     expect(notificationDedupeKey(['rental.reminder.return', 'abc', '2026-12-23', '2026-12-24']))
       .toBe('rental.reminder.return:abc:2026-12-23:2026-12-24')
+  })
+
+  it('shows stored reminder timestamps in Asia/Manila', () => {
+    expect(displayNotificationBody('Your rental JRY-20261015-00026 is due back today at 2026-12-25T01:00:00+00:00. Return the equipment on time.'))
+      .toContain('9:00 AM')
+    expect(displayNotificationBody('Your rental JRY-20261015-00026 is due back today at 2026-12-25T01:00:00+00:00. Return the equipment on time.'))
+      .not.toContain('2026-12-25T01:00:00+00:00')
+  })
+
+  it('picks an icon for reminder and payment notices', () => {
+    expect(notificationIcon('rental.reminder.return.today')).toBe('i-lucide-undo-2')
+    expect(notificationIcon('rental.payment.received')).toBe('i-lucide-wallet')
+    expect(notificationIcon('rental.reminder.late')).toBe('i-lucide-alarm-clock')
   })
 
   it('warns that a late return incurs a late fee', () => {

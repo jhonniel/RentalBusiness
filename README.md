@@ -24,7 +24,8 @@ Booking rules (pricing, availability, payment status) live on the server. Pages 
 
 - Landing page, catalog search and filters, and product pages
 - Date availability before a booking starts
-- Account registration, email confirmation, password reset, and Google sign-in
+- Account registration, email confirmation, password reset, Google sign-in, and a chosen profile avatar
+- Unique customer referral codes and invite links; each successful invite adds to one wallet balance, and Profile shows amounts separately from voucher codes
 - Rental request with customer details
 - Versioned liability waiver with a digital signature
 - Government ID and selfie-with-ID upload before the request is sent
@@ -39,7 +40,7 @@ Booking rules (pricing, availability, payment status) live on the server. Pages 
 - Month calendar of occupying rentals
 - Products, categories, photos, prices, and serialized inventory
 - Product archive, or permanent delete when there is no rental history
-- Customers, payments, sales ledger, expenses, and recurring expenses
+- Customers, payments, sales ledger, expenses, recurring expenses, and voucher usage charts
 - Reports and CSV export (sales, expenses, profit, utilization)
 - Waiver versions with PDF view/download, business settings, site maintenance, and append-only audit logs
 - Scheduled jobs for recurring expenses, reminders, and overdue detection
@@ -92,7 +93,7 @@ In the Supabase SQL editor (or `psql`), run every file in `supabase/migrations/`
 
 Never run the seed against production. To create or repair only the admin account, use `supabase/seed-admin.sql` on a development project.
 
-Storage buckets for product photos, payment QR images, maintenance images, and private identity documents are created by the migrations.
+Storage buckets for product photos, payment QR images, maintenance images, add-on images, and private identity documents are created by the migrations.
 
 ### 4. Auth redirects
 
