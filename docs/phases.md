@@ -365,6 +365,10 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 68 — Keep the booked kit price (completed)
+
+An existing booking keeps the daily or hourly price saved on its line after the catalog or a sale price changes. Editing pickup time, dates, or quantity does not reprice that kit at the new catalog rate, so a paid booking does not open a Balance unpaid just because the shop price moved. Extra days or hours past the current return, including Extend, use the catalog or sale price in effect then. Hour → day conversion still reprices at the current daily rate. No new SQL.
+
 ## Phase 56 — Hide past pickup times (completed)
 
 Customer pickup-time lists show only times that have not passed yet in Asia/Manila. A time that is already past is left out of the dropdown. If today has no remaining shop times, the list says no pickup times are left and asks for a later date. Admin continue still lists a past shop time so the booking can be corrected. No new SQL.

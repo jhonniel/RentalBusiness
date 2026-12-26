@@ -7,6 +7,7 @@ import { isBookableProductStatus } from '../../utils/constants'
 import { customerBadgesFromStatuses } from '../../utils/customer-badges'
 import { evaluateAvailability } from '../../utils/availability'
 import { isPastBusinessDate } from '../../utils/datetime'
+import { applyBookedRentalPrices } from '../../utils/booked-rental-price'
 import { quoteHourlyRentalLine, quoteRentalLine } from '../../utils/pricing'
 import { chargedDailyPriceFromRow, chargedHourlyDiscountFromRow, chargedHourlyPriceFromRow, chargedLongStayLessFromRow, productHourlySaleActive, productSaleActive } from '../../utils/product-sale'
 import { resolveHourlyRentalWindow, resolveRentalWindow } from '../../utils/rental-window'
@@ -163,7 +164,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   })
   const subtotal = line.lineTotal + addonQuote.total
 
-  return {
+  const liveQuote = {
     product: {
       uuid: product.uuid,
       slug: product.slug,
@@ -192,6 +193,48 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     canFulfill: availability.canFulfill,
     addons: addonQuote.lines,
     addonTotal: addonQuote.total,
+    productId: product.id,
+    hasBlockedDates,
+  }
+
+  if (!options?.exceptRentalUuid) {
+    return liveQuote
+  }
+
+  const existing = await findRentalByUuid(client, options.exceptRentalUuid)
+  if (!existing) {
+    return liveQuote
+  }
+
+  const items = Array.isArray(existing.rental_items) ? existing.rental_items : []
+  const locked = applyBookedRentalPrices(liveQuote, {
+    startsOn: existing.starts_on,
+    endsOn: existing.ends_on,
+    billingUnit: existing.billing_unit === 'hour' ? 'hour' : 'day',
+    billedHours: existing.billed_hours ?? null,
+    items: items.map(item => ({
+      quantity: Number(item.quantity),
+      dailyPrice: Number(item.daily_price),
+      lineTotal: Number(item.line_total),
+      billingUnit: item.billing_unit === 'hour' ? 'hour' : 'day',
+      billedHours: item.billed_hours ?? null,
+      hourlyPrice: item.hourly_price ?? null,
+      bookedOnSale: item.booked_on_sale === true,
+    })),
+  }, {
+    dailyPrice: liveQuote.dailyPrice,
+    hourlyPrice: liveQuote.hourlyPrice,
+    longStayLess: chargedLongStayLessFromRow(product),
+    longStayMinDays: Number(product.long_stay_min_days ?? 3),
+    hourlyDiscount: chargedHourlyDiscountFromRow(product),
+    hourlyLess: Number(product.hourly_less ?? 0),
+    hourlyLessHours: Number(product.hourly_less_hours ?? 0),
+    hourlyLessMinHours: Number(product.hourly_less_min_hours ?? 1),
+  })
+
+  return {
+    ...liveQuote,
+    ...locked,
     productId: product.id,
     hasBlockedDates,
   }
