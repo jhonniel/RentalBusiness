@@ -2,6 +2,7 @@
 import type { PublicRental, PublicRentalIdentity } from '~/types/rental'
 import { canUploadAdminIdentity } from '~/utils/identity'
 import { identityUploadFormData } from '~/utils/browser-image'
+import { identityFileBlurError, identityPairBlurError } from '~/utils/browser-image-blur'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_HELP } from '~/utils/image-upload'
 
 const props = defineProps<{
@@ -24,14 +25,30 @@ const formError = ref('')
 const canUpload = computed(() => canUploadAdminIdentity(props.rental))
 const alreadySubmitted = computed(() => Boolean(props.rental.identity))
 
-function onGovernmentChange(event: Event) {
+async function takeIdentityFile(event: Event, label: string) {
   const input = event.target as HTMLInputElement
-  governmentFile.value = input.files?.[0] ?? null
+  const file = input.files?.[0] ?? null
+  formError.value = ''
+  if (!file) {
+    return null
+  }
+
+  const blurError = await identityFileBlurError(file, label)
+  if (blurError) {
+    formError.value = blurError
+    input.value = ''
+    return null
+  }
+
+  return file
 }
 
-function onSelfieChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  selfieFile.value = input.files?.[0] ?? null
+async function onGovernmentChange(event: Event) {
+  governmentFile.value = await takeIdentityFile(event, 'government ID')
+}
+
+async function onSelfieChange(event: Event) {
+  selfieFile.value = await takeIdentityFile(event, 'selfie holding the ID')
 }
 
 async function onSubmit() {
@@ -42,6 +59,12 @@ async function onSubmit() {
   formError.value = ''
   if (!governmentFile.value || !selfieFile.value) {
     formError.value = 'Upload a government ID and a selfie holding that same ID.'
+    return
+  }
+
+  const blurError = await identityPairBlurError(governmentFile.value, selfieFile.value)
+  if (blurError) {
+    formError.value = blurError
     return
   }
 
@@ -89,7 +112,7 @@ async function onSubmit() {
       Identity documents
     </h3>
     <p :class="plain ? 'text-sm text-stone-500' : 'mt-1 text-sm text-stone-500'">
-      Upload the customer’s government ID and a selfie holding that ID. {{ IMAGE_UPLOAD_HELP }}
+      Upload the customer’s government ID and a selfie holding that ID. Lay the ID flat with all four corners visible. For the selfie, the customer faces the camera and holds the ID beside their chin. Blurry photos cannot be uploaded. {{ IMAGE_UPLOAD_HELP }}
     </p>
 
     <p

@@ -144,7 +144,7 @@ async function copyValue(value: string, label: string) {
       </div>
       <BookingSteps
         :current="currentStep"
-        class="lg:min-w-[26rem]"
+        class="lg:shrink-0"
       />
     </div>
 

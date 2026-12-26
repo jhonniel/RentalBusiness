@@ -294,14 +294,14 @@ Needs `supabase/migrations/20261213120000_promo_qr_seasonal_styles.sql` (widens 
 Admin → Dashboard adds three blocks from `GET /api/admin/analytics`:
 
 - **Today** — pickups today, returns today, and `awaiting_payment` count (Asia/Manila).
-- **Open money** — unpaid rent on bookings awaiting payment, unpaid extension amounts, and paid-booking balances, leaving out draft, pending approval, completed, cancelled, rejected, and archived bookings, and deposits still held on paid open bookings until the rental is finished.
+- **Open money** — unpaid rent on bookings awaiting payment, unpaid extension amounts, and paid-booking balances, leaving out draft, pending approval, completed, cancelled, rejected, and archived bookings, and deposits still held on fully paid open bookings until the rental is finished. A booking with unpaid rent or an unpaid extension is left out of Deposits held.
 - **Utilization** — one tile with two rings (kits and add-ons) versus capacity for **active and upcoming** bookings, each with a top-7 most-booked list on the right. Each listed item includes live `availableQuantity` (capacity minus those holds) beside the booked total.
 
 Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
 
 ## Phase 46 — Sale booking badge and Promo Sale dashboard (completed)
 
-Kit lines store `booked_on_sale` when the booking was charged under a daily or hourly sale. Admin and customer rental screens show a small SALE badge beside the product name so staff can see later that the booking used sale pricing. The admin dashboard adds a **Promo Sale** tile for the current Asia/Manila month: booking counts and actual sales (after discounts, minus commission and unpaid rent balance) at sale price versus regular price, and which side leads. Draft, cancelled, and rejected rentals are left out. A multi-item booking counts as sale when any kit line was on sale.
+Kit lines store `booked_on_sale` when the booking was charged under a daily or hourly sale. Admin and customer rental screens show a small SALE badge beside the product name so staff can see later that the booking used sale pricing. The admin dashboard adds a **Promo Sale** tile for the current Asia/Manila month: booking counts and actual sales (after discounts and unpaid rent balance; commission comes off after the booking is fully paid and done) at sale price versus regular price, and which side leads. Draft, cancelled, and rejected rentals are left out. A multi-item booking counts as sale when any kit line was on sale.
 
 Needs `supabase/migrations/20261212020000_rental_item_booked_on_sale.sql`. Until it is pasted, rentals still load, badges stay off, and Promo Sale treats every line as regular.
 
@@ -364,6 +364,54 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 ## Phase 55 — Check availability SALE days (completed)
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
+
+## Phase 80 — Products stock follows equipment assets (completed)
+
+Admin → Products **Stock** and **Available to rent** count equipment assets. Only units whose status is **Available** can be available to rent. In Use, Personal Use, In Merchant, Reserved, Rented, Maintenance, Damaged, Lost, and Retired stay out of that count. A unit that is still Available on a started rental is not free until that rental ends. A later booking stays in available stock until pickup. Date booking capacity uses the same Available asset count, then subtracts bookings on the selected dates. Kits with no assets keep the previous product-quantity capacity. Public catalog still exposes `inStock` only. Dashboard Utilization is unchanged. No new SQL.
+
+## Phase 79 — Equipment asset In Use, Personal Use, and In Merchant (completed)
+
+Admin → Inventory, the product asset editor, and Registered Devices can set an equipment asset to **In Use**, **Personal Use**, or **In Merchant**, alongside the existing statuses. Those labels are stored as `in_use`, `personal_use`, and `in_merchant`. Needs `supabase/migrations/20261227020000_equipment_asset_use_statuses.sql`. Until that SQL is pasted, Inventory still loads and saving one of the new statuses returns 409 naming that file.
+
+## Phase 78 — Products stock counts kits that are out now (completed)
+
+Admin → Products **Stock** and **Available to rent** subtract a kit only after its booking pickup has started and before return. A booking for a later date stays in available stock until that rental begins. Date booking still checks each selected day, so a future reservation holds those dates only. Dashboard Utilization still counts active and upcoming bookings. No new SQL.
+
+## Phase 77 — Deposits held on fully paid open bookings (completed)
+
+Admin → Dashboard **Deposits held** counts the kit deposit on each fully paid open booking until the rental is finished. An older Payment Receive row that recorded rent only still holds that deposit, because the booking stays fully paid. A partial payment against **Total (rent + deposit)** stays out until the rest is collected. Reports → Sales uses the same held-deposit rule. No new SQL.
+
+## Phase 76 — Commission waits for full payment (completed)
+
+A booking’s commission comes off Actual sales only after the booking is fully paid and marked `completed`. Partial payment, Balance unpaid, and an unpaid extension keep the paid rent in sales. The deduction uses the later of the Manila completion date and the Manila date the booking became fully paid. A booking already marked paid after rent only still counts as fully paid. Commissioner earning and collect-after-done stay the same. No new SQL.
+
+## Phase 75 — Commission comes off the sale when the booking is done (completed)
+
+Paid rent stays in Actual sales, the dashboard chart, Goal sales, Promo Sale, booking Actual sale, and finance reports until the booking is marked `completed`. The booking’s commission then comes off on the Asia/Manila date from rental history. If that history date is missing, the recorded commission date is used. A commission with no booking still comes off on the day it was recorded. Commissioner earning, recording on approval, and collect-after-done stay the same. The Commissions report still lists commissions by the day they were recorded. No new SQL.
+
+## Phase 74 — Bookings already paid stay paid (completed)
+
+A booking that was already marked paid after its rent was collected stays paid. Rentals does not reopen **Balance unpaid** on those bookings just because the older payment recorded rent only. A partial payment against **Total (rent + deposit)** still leaves the unpaid rest, including the deposit, on Balance unpaid. Sales still count only the rent. No new SQL.
+
+## Phase 73 — Deposit stays inside Total (rent + deposit) (completed)
+
+Payment Receive collects **Total (rent + deposit)** as one amount. The deposit is not a separate charge. Balance unpaid is the unpaid rest of that total. Sales still count only the rent portion. Mark balance paid records one payment for the remaining total; any deposit in that payment stays out of Sales. A booking paid earlier for rent only still shows the unpaid deposit inside Balance unpaid until that rest of the total is collected. Deposits held counts a deposit only after the total has covered it. No new SQL.
+
+## Phase 72 — Rentals unpaid balance includes the deposit (completed)
+
+Admin → Rentals **Balance unpaid** includes the deposit when that deposit has not been collected. The deposit stays out of Sales and out of the rent balance used for actual sales. Mark balance paid records the rent, and records an uncollected deposit as a hold. Deposits held counts a deposit only after it was collected. No new SQL.
+
+## Phase 71 — Dashboard sales chart month filter (completed)
+
+Admin → Dashboard **Actual sales** can stay on the last 14 days, or open a year that has sales. Clicking a year shows that year’s monthly totals and the months in that year that have sales. Changing that filter reloads only the Actual sales chart. The current month stops at today, and the current year stops at this month. `GET /api/admin/analytics/sales` returns the series plus the months and years that have sales activity. Other dashboard KPIs stay on the existing analytics payload. No new SQL.
+
+## Phase 70 — Admin ID details (completed)
+
+On a rental’s **Identity documents**, an administrator can click **Show details** to see the name, age, birthday, address, and ID number read from the government ID photo. Those fields stay hidden until that click, and they are never returned to the customer or guest. Age is counted from the birthday on the Manila calendar date. A field the photo does not yield shows **Not found**. Needs `supabase/migrations/20261226120000_identity_details.sql`. Until that SQL is pasted, the photos still show and **Show details** returns 409 naming that file.
+
+## Phase 69 — Identity photo guides and blur check (completed)
+
+Identity capture shows where to place the government ID and how to pose a selfie holding that ID. The camera overlay uses a card frame for the ID and a head-and-shoulders outline plus ID card for the selfie. On the Government ID camera, the browser watches the live preview and fills the presented ID with a light blue shape at 75% opacity that follows the card as it moves or tilts, including on a normal camera background, then checks that the card is sharp. On web, opening the Government ID camera or the selfie camera shows that live camera in a larger modal. As soon as the ID photo or the selfie photo is taken, a modal opens so the customer can see that photo larger. A clear photo can be kept or retaken. A missing ID or a blurry photo still opens that larger view with the retake reason, and it is not kept for upload. Tapping either saved photo opens the same larger view again. The same checks run again before the customer or guest uploads. A photo that is too blurry is also rejected when an administrator picks ID files, and the server rejects a blurry photo with 422 before it is stored. No new SQL.
 
 ## Phase 68 — Keep the booked kit price (completed)
 

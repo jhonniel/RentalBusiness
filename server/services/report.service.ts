@@ -4,7 +4,7 @@ import type { Database } from '../../types/database.types'
 import type { AdminReport, ReportType } from '../../types/report'
 import type { ReportQuery } from '../../utils/report-validation'
 import { calendarDateInZone } from '../../utils/datetime'
-import { monthStart } from '../../utils/analytics'
+import { monthStart, saleReportExpenses } from '../../utils/analytics'
 import {
   bookingStats,
   commissionsByCommissioner,
@@ -35,12 +35,19 @@ import {
   listReportBookings,
   listReportExpenses,
   listReportPayments,
+  listReportSaleExpenses,
   listReportProducts,
   listReportRentals,
   listReportUtilizationItems,
 } from '../repositories/report.repository'
+import { attachCommissionSaleContext } from './commission-sale.service'
 
 type Client = SupabaseClient<Database>
+
+async function saleExpenses(client: Client, startsOn: string, endsOn: string) {
+  const attached = await attachCommissionSaleContext(client, await listReportSaleExpenses(client))
+  return saleReportExpenses(attached, startsOn, endsOn)
+}
 
 function range(query: ReportQuery) {
   const today = calendarDateInZone()
@@ -56,14 +63,15 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   const bucket = reportBucketFor(startsOn, endsOn)
 
   if (type === 'overview') {
-    const [payments, expenses, bookings] = await Promise.all([
+    const [payments, expenses, recordedExpenses, bookings] = await Promise.all([
       listReportPayments(client),
+      saleExpenses(client, startsOn, endsOn),
       listReportExpenses(client, startsOn, endsOn),
       listReportBookings(client, startsOn, endsOn),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(expenses, startsOn, endsOn)
-    const commissionRows = toCommissionRows(expenseRows)
+    const commissionRows = toCommissionRows(toExpenseRows(recordedExpenses, startsOn, endsOn))
     const stats = bookingStats(bookings, startsOn, endsOn)
     const trend = toActualTrend(toTrendPoints(sales, expenseRows, startsOn, endsOn, bucket))
     return {
@@ -95,7 +103,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   if (type === 'sales') {
     const [payments, expenses] = await Promise.all([
       listReportPayments(client),
-      listReportExpenses(client, startsOn, endsOn),
+      saleExpenses(client, startsOn, endsOn),
     ])
     const rows = toSalesRows(payments, startsOn, endsOn)
     const commissionRows = toExpenseRows(expenses, startsOn, endsOn).filter(row => row.category === 'commission')
@@ -167,7 +175,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   if (type === 'profit') {
     const [payments, expenses] = await Promise.all([
       listReportPayments(client),
-      listReportExpenses(client, startsOn, endsOn),
+      saleExpenses(client, startsOn, endsOn),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(expenses, startsOn, endsOn)

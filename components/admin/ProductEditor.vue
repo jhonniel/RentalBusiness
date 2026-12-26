@@ -931,12 +931,6 @@ async function onSubmit() {
                 · {{ addonGroupAvailable(group.members) }} available
                 · {{ addonGroupBookable(group.members) ? 'On bookings' : 'Off bookings' }}
               </span>
-              <span
-                v-if="group.members.length > 1"
-                class="mt-0.5 block text-xs text-stone-500"
-              >
-                These add-ons rent together.
-              </span>
             </span>
           </label>
         </li>

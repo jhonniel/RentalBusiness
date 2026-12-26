@@ -30,11 +30,12 @@ describe('partial mark-paid balance', () => {
 
     expect(amountDue({ totalAmount: rent, depositAmount: deposit })).toBe(15000)
     expect(amountToPay({ totalAmount: rent })).toBe(10000)
-    // Deposit is not in Balance unpaid — only remaining rent.
+    // Remaining of Total stays unpaid. Rent remainder is balanceDue; the deposit portion is not a sale.
     expect(balance).toEqual({
       paidAmount: 3000,
       newAmount: 10000,
       balanceDue: 7000,
+      depositDue: 5000,
       refundDue: 0,
     })
 
@@ -58,5 +59,36 @@ describe('partial mark-paid balance', () => {
 
     expect(sales.pendingBalance).toBe(7000)
     expect(sales.confirmedRent).toBe(3000)
+  })
+
+  it('covers rent first when a partial payment is against Total (rent + deposit)', () => {
+    const balance = rentalPaymentBalance({
+      status: 'paid',
+      totalAmount: 10000,
+      depositAmount: 5000,
+      payments: [{
+        amount: 12000,
+        status: 'paid',
+        paid_at: '2026-11-24T00:00:00.000Z',
+        created_at: '2026-11-24T00:00:00.000Z',
+        metadata: {
+          recordedBy: 'admin',
+          includesDeposit: true,
+          depositAmount: 2000,
+          rentAmount: 10000,
+          partial: true,
+          amountDue: 15000,
+        },
+      }],
+      extensions: [],
+    })
+
+    expect(balance).toEqual({
+      paidAmount: 10000,
+      newAmount: 10000,
+      balanceDue: 0,
+      depositDue: 3000,
+      refundDue: 0,
+    })
   })
 })

@@ -73,6 +73,7 @@ describe('report rows', () => {
           uuid: '77777777-7777-4777-8777-777777777777',
           code: 'JRY-20261220-00001',
           status: 'approved',
+          total_amount: 569.05,
           deposit_amount: 500,
           archived_at: null,
           payment_transactions: [{
@@ -97,6 +98,7 @@ describe('report rows', () => {
           uuid: '77777777-7777-4777-8777-777777777777',
           code: 'JRY-20261220-00001',
           status: 'approved',
+          total_amount: 569.05,
           deposit_amount: 500,
           archived_at: null,
           payment_transactions: [{

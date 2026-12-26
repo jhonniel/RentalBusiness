@@ -186,7 +186,7 @@ function profitClass(profit: number) {
                     <template v-if="group.totals.sales > 0">
                       · {{ Math.round(group.totals.margin * 1000) / 10 }}% of sales
                     </template>
-                    · Profit is actual sales (after commissions) minus expenses.
+                    · Profit is actual sales (after commissions on fully paid done bookings) minus expenses.
                   </td>
                 </tr>
               </tfoot>

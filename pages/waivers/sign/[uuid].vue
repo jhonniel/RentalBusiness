@@ -5,6 +5,7 @@ import type { PublicWaiverAcceptance } from '~/types/waiver'
 import type { PublicRentalIdentity } from '~/types/rental'
 import { fieldErrors } from '~/utils/auth-validation'
 import { identityUploadFormData } from '~/utils/browser-image'
+import { identityPairPhotoError } from '~/utils/browser-image-blur'
 import { formatBusinessDate, formatBusinessDateTime } from '~/utils/datetime'
 import { renderWaiverBody } from '~/utils/waiver'
 import { acceptWaiverInviteSchema, completeWaiverInviteContactSchema } from '~/utils/waiver-validation'
@@ -256,6 +257,14 @@ async function onSubmit() {
     return
   }
 
+  if (needsIdentityBeforeSign.value && governmentFile.value && selfieFile.value) {
+    const photoError = await identityPairPhotoError(governmentFile.value, selfieFile.value)
+    if (photoError) {
+      formError.value = `${photoError} Retake the photo before uploading.`
+      return
+    }
+  }
+
   if (!pad.value?.hasSignature()) {
     errors.value = { signatureData: 'Draw your signature on the pad.' }
     formError.value = 'Draw your signature on the pad.'
@@ -320,6 +329,12 @@ async function onUploadIdentity() {
   formError.value = ''
   if (!governmentFile.value || !selfieFile.value) {
     formError.value = 'Photograph your government ID and a selfie holding that same ID.'
+    return
+  }
+
+  const photoError = await identityPairPhotoError(governmentFile.value, selfieFile.value)
+  if (photoError) {
+    formError.value = `${photoError} Retake the photo before uploading.`
     return
   }
 
@@ -624,7 +639,7 @@ async function onUploadIdentity() {
                 Government ID
               </h2>
               <p class="mt-1 text-sm leading-6 text-[#5b6b64]">
-                Open the camera and photograph the front of a valid government-issued ID.
+                Lay the ID flat and fit the whole card in the frame. The camera checks that the ID is there and sharp. If the photo is blurry, retake it before upload.
               </p>
               <CameraCapture
                 v-model="governmentFile"
@@ -638,7 +653,7 @@ async function onUploadIdentity() {
                 Selfie with your ID
               </h2>
               <p class="mt-1 text-sm leading-6 text-[#5b6b64]">
-                Open the front camera and hold the same ID next to your face. The name and photo on the ID should be readable.
+                Face the camera and hold the same ID beside your chin. Keep your face and the ID readable. A blurry photo cannot be uploaded.
               </p>
               <CameraCapture
                 v-model="selfieFile"
@@ -733,7 +748,7 @@ async function onUploadIdentity() {
               Government ID
             </h2>
             <p class="mt-1 text-sm leading-6 text-[#5b6b64]">
-              Open the camera and photograph the front of a valid government-issued ID.
+              Lay the ID flat and fit the whole card in the frame. The camera checks that the ID is there and sharp. If the photo is blurry, retake it before upload.
             </p>
             <CameraCapture
               v-model="governmentFile"
@@ -747,7 +762,7 @@ async function onUploadIdentity() {
               Selfie with your ID
             </h2>
             <p class="mt-1 text-sm leading-6 text-[#5b6b64]">
-              Open the front camera and hold the same ID next to your face. The name and photo on the ID should be readable.
+              Face the camera and hold the same ID beside your chin. Keep your face and the ID readable. A blurry photo cannot be uploaded.
             </p>
             <CameraCapture
               v-model="selfieFile"

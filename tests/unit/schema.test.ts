@@ -720,6 +720,17 @@ describe('product add-ons', () => {
     expect(uniqueInvites).toContain('Invite code must be unique.')
   })
 
+  it('adds in use, personal use, and in merchant equipment asset statuses', () => {
+    const statuses = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227020000_equipment_asset_use_statuses.sql'),
+      'utf8',
+    )
+    expect(statuses).toContain('equipment_assets_status_check')
+    expect(statuses).toContain('in_use')
+    expect(statuses).toContain('personal_use')
+    expect(statuses).toContain('in_merchant')
+  })
+
   it('stores the chosen profile avatar on the profile', () => {
     const avatars = readFileSync(
       resolve(process.cwd(), 'supabase/migrations/20261225160000_profile_avatars.sql'),

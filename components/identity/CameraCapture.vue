@@ -3,6 +3,14 @@ const cameraStops = new Set<() => void>()
 </script>
 
 <script setup lang="ts">
+// Module-scoped cameraStops lives in the first script block.
+/* eslint-disable import/first */
+import { identityGovernmentIdError, scanGovernmentIdVideo } from '~/utils/browser-id-card'
+import { identityFileBlurError } from '~/utils/browser-image-blur'
+import { ID_CARD_MISSING_MESSAGE, governmentIdLiveHint, lerpQuad, type NormalizedPoint, type NormalizedRect } from '~/utils/id-card-detect'
+import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
+/* eslint-enable import/first */
+
 const props = defineProps<{
   facing: 'user' | 'environment'
   disabled?: boolean
@@ -15,16 +23,49 @@ const emit = defineEmits<{
 
 const videoRef = ref<HTMLVideoElement | null>(null)
 const live = ref(false)
+const cameraOpen = ref(false)
+const checking = ref(false)
 const errorMessage = ref('')
 const previewUrl = ref('')
+const previewOpen = ref(false)
+const previewRejected = ref(false)
+const idStatus = ref<'idle' | 'missing' | 'blurry' | 'ready'>('idle')
+const idHint = ref('Place the whole ID inside the frame')
+const idBox = ref<NormalizedRect | null>(null)
+const idQuad = ref<NormalizedPoint[] | null>(null)
 let stream: MediaStream | null = null
 let session = 0
+let captureSession = 0
+let scanTimer: ReturnType<typeof setInterval> | null = null
+let trackFrame = 0
+let targetQuad: NormalizedPoint[] | null = null
+let missedTracks = 0
+let lastScanAt = 0
 
-watch(() => props.modelValue, (file) => {
+const guideKind = computed(() => props.facing === 'user' ? 'selfie' : 'id')
+const photoLabel = computed(() => props.facing === 'user' ? 'selfie holding the ID' : 'government ID')
+const photoTitle = computed(() => props.facing === 'user' ? 'Selfie with your ID' : 'Government ID')
+const photoAlt = computed(() => props.facing === 'user' ? 'Captured selfie with your ID' : 'Captured government ID')
+const photoViewLabel = computed(() => props.facing === 'user' ? 'View selfie with your ID larger' : 'View government ID photo larger')
+const isIdCamera = computed(() => props.facing !== 'user')
+
+function setPreview(file: File | null) {
   if (previewUrl.value) {
     URL.revokeObjectURL(previewUrl.value)
   }
   previewUrl.value = file ? URL.createObjectURL(file) : ''
+}
+
+watch(() => props.modelValue, (file) => {
+  if (file) {
+    previewRejected.value = false
+    setPreview(file)
+    return
+  }
+  if (!previewRejected.value) {
+    setPreview(null)
+    previewOpen.value = false
+  }
 }, { immediate: true })
 
 onBeforeUnmount(() => {
@@ -44,15 +85,105 @@ function claimCamera() {
   cameraStops.add(stopCamera)
 }
 
+function stopIdScan() {
+  if (scanTimer) {
+    clearInterval(scanTimer)
+    scanTimer = null
+  }
+  if (trackFrame) {
+    cancelAnimationFrame(trackFrame)
+    trackFrame = 0
+  }
+  idStatus.value = 'idle'
+  idHint.value = 'Place the whole ID inside the frame'
+  idBox.value = null
+  idQuad.value = null
+  targetQuad = null
+  missedTracks = 0
+  lastScanAt = 0
+}
+
 function stopCamera() {
   session += 1
+  stopIdScan()
   stream?.getTracks().forEach(track => track.stop())
   stream = null
   if (videoRef.value) {
     videoRef.value.srcObject = null
   }
   live.value = false
+  cameraOpen.value = false
   cameraStops.delete(stopCamera)
+}
+
+watch(cameraOpen, (open) => {
+  if (!open && (live.value || stream)) {
+    stopCamera()
+  }
+})
+
+function scanLiveId() {
+  const video = videoRef.value
+  if (!isIdCamera.value || !video) {
+    return
+  }
+
+  try {
+    const scan = scanGovernmentIdVideo(video)
+    if (!scan) {
+      return
+    }
+
+    idHint.value = governmentIdLiveHint(scan)
+    idStatus.value = !scan.quad ? 'missing' : !scan.inFrame ? 'missing' : scan.blurry ? 'blurry' : 'ready'
+    if (scan.quad) {
+      missedTracks = 0
+      targetQuad = scan.quad
+      idBox.value = scan.box
+    }
+    else {
+      missedTracks += 1
+      if (missedTracks > 5) {
+        targetQuad = null
+        idQuad.value = null
+        idBox.value = null
+      }
+    }
+  }
+  catch {
+    idStatus.value = 'missing'
+    idHint.value = 'Place the whole ID inside the frame'
+    idBox.value = null
+    idQuad.value = null
+    targetQuad = null
+  }
+}
+
+function trackLiveId(now: number) {
+  if (!isIdCamera.value || !live.value) {
+    trackFrame = 0
+    return
+  }
+
+  if (now - lastScanAt >= 80) {
+    lastScanAt = now
+    scanLiveId()
+  }
+
+  if (targetQuad) {
+    idQuad.value = lerpQuad(idQuad.value, targetQuad)
+  }
+
+  trackFrame = requestAnimationFrame(trackLiveId)
+}
+
+function startIdScan() {
+  stopIdScan()
+  if (!isIdCamera.value) {
+    return
+  }
+  scanLiveId()
+  trackFrame = requestAnimationFrame(trackLiveId)
 }
 
 async function openCamera() {
@@ -65,6 +196,10 @@ async function openCamera() {
   stopCamera()
   const current = ++session
   claimCamera()
+  previewOpen.value = false
+  cameraOpen.value = true
+  await nextTick()
+  await nextTick()
 
   try {
     const next = await navigator.mediaDevices.getUserMedia({
@@ -83,13 +218,18 @@ async function openCamera() {
     stream = next
     live.value = true
     await nextTick()
-    const video = videoRef.value
+    let video = videoRef.value
+    if (!video) {
+      await nextTick()
+      video = videoRef.value
+    }
     if (!video) {
       stopCamera()
       return
     }
     video.srcObject = next
     await video.play()
+    startIdScan()
   }
   catch {
     if (current === session) {
@@ -116,67 +256,253 @@ async function capture() {
   }
 
   context.drawImage(video, 0, 0, canvas.width, canvas.height)
-  const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+  let blob: Blob | null = null
+  try {
+    blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.9))
+  }
+  catch {
+    blob = null
+  }
   if (!blob) {
     errorMessage.value = 'We could not take that photo.'
     return
   }
 
   const name = props.facing === 'user' ? 'selfie.jpg' : 'government-id.jpg'
-  emit('update:modelValue', new File([blob], name, { type: 'image/jpeg' }))
-  errorMessage.value = ''
+  const file = new File([blob], name, { type: 'image/jpeg' })
+
   stopCamera()
+  const currentCapture = ++captureSession
+  previewRejected.value = false
+  errorMessage.value = ''
+  setPreview(file)
+  checking.value = true
+  previewOpen.value = true
+
+  let photoError: string | null = null
+  try {
+    photoError = isIdCamera.value
+      ? await identityGovernmentIdError(file)
+      : await identityFileBlurError(file, photoLabel.value)
+  }
+  catch {
+    photoError = isIdCamera.value
+      ? ID_CARD_MISSING_MESSAGE
+      : `This ${photoLabel.value} photo could not be checked. Take it again.`
+  }
+
+  if (currentCapture !== captureSession) {
+    return
+  }
+
+  checking.value = false
+
+  if (photoError) {
+    errorMessage.value = photoError
+    previewRejected.value = true
+    if (props.modelValue) {
+      emit('update:modelValue', null)
+    }
+    return
+  }
+
+  previewRejected.value = false
+  emit('update:modelValue', file)
 }
 
 function retake() {
+  captureSession += 1
+  checking.value = false
+  previewRejected.value = false
+  previewOpen.value = false
+  setPreview(null)
   emit('update:modelValue', null)
   openCamera()
+}
+
+function useCapturedPhoto() {
+  if (previewRejected.value) {
+    return
+  }
+  previewOpen.value = false
 }
 </script>
 
 <template>
   <div class="mt-4">
     <div
-      v-if="!previewUrl && !live"
-      class="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 text-center"
+      v-if="!previewUrl && !cameraOpen"
+      class="w-full"
     >
-      <UIcon
-        :name="facing === 'user' ? 'i-lucide-scan-face' : 'i-lucide-id-card'"
-        class="size-9 text-stone-400"
-      />
-      <p class="text-sm text-stone-500">
-        {{ facing === 'user' ? 'Front camera · hold your ID beside your face' : 'Back camera · place your ID on a flat surface' }}
+      <div class="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-stone-300 bg-stone-50">
+        <IdentityCaptureGuide
+          :kind="guideKind"
+          tone="light"
+        />
+        <UIcon
+          v-if="facing !== 'user'"
+          name="i-lucide-id-card"
+          class="absolute left-1/2 top-1/2 z-10 size-8 -translate-x-1/2 -translate-y-1/2 text-stone-400"
+        />
+      </div>
+      <p class="mt-2 text-center text-sm text-stone-600">
+        {{ facing === 'user'
+          ? 'Fit your head and shoulders in the outline. Hold the ID beside your chin.'
+          : 'Lay the ID flat in the frame. The camera checks that the card is there and sharp.' }}
       </p>
     </div>
     <div
-      v-if="previewUrl && !live"
+      v-if="previewUrl && !cameraOpen"
       class="relative"
     >
-      <img
-        :src="previewUrl"
-        alt="Captured photo"
-        class="aspect-[4/3] w-full rounded-xl bg-stone-100 object-cover"
+      <button
+        type="button"
+        class="block w-full overflow-hidden rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12201a]/30"
+        :aria-label="photoViewLabel"
+        @click="previewOpen = true"
       >
-      <span class="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white shadow-sm">
+        <img
+          :src="previewUrl"
+          :alt="photoAlt"
+          class="aspect-[4/3] w-full bg-stone-100 object-cover"
+        >
+      </button>
+      <span
+        v-if="modelValue"
+        class="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white shadow-sm"
+      >
         <UIcon
           name="i-lucide-check"
           class="size-3.5"
         />
         Photo ready
       </span>
+      <span
+        v-else-if="previewRejected"
+        class="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-red-600 px-2.5 py-1 text-xs font-medium text-white shadow-sm"
+      >
+        Retake needed
+      </span>
     </div>
-    <video
-      v-show="live"
-      ref="videoRef"
-      autoplay
-      muted
-      playsinline
-      class="aspect-[4/3] w-full rounded-xl bg-stone-900 object-cover"
-      :class="facing === 'user' ? '-scale-x-100' : ''"
-    />
 
+    <UModal
+      v-model:open="cameraOpen"
+      :title="photoTitle"
+      :fullscreen="false"
+      :transition="false"
+      :ui="{
+        overlay: 'z-[60]',
+        content: `${modalContentFit('max-w-4xl')} z-[70]`,
+        footer: MODAL_FOOTER_SAFE,
+      }"
+    >
+      <template #body>
+        <div class="relative overflow-hidden rounded-xl bg-stone-900">
+          <video
+            ref="videoRef"
+            autoplay
+            muted
+            playsinline
+            class="mx-auto aspect-[4/3] max-h-[70vh] w-full object-cover"
+            :class="facing === 'user' ? '-scale-x-100' : ''"
+          />
+          <IdentityCaptureGuide
+            :kind="guideKind"
+            live
+            :status="isIdCamera ? idStatus : 'idle'"
+            :hint="isIdCamera ? idHint : ''"
+            :box="isIdCamera ? idBox : null"
+            :quad="isIdCamera ? idQuad : null"
+          />
+        </div>
+        <p
+          v-if="errorMessage"
+          class="mt-3 text-sm text-red-700"
+        >
+          {{ errorMessage }}
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <UButton
+            type="button"
+            color="neutral"
+            variant="outline"
+            class="w-full justify-center rounded-full sm:w-auto"
+            @click="stopCamera"
+          >
+            Close camera
+          </UButton>
+          <UButton
+            type="button"
+            class="w-full justify-center rounded-full sm:w-auto"
+            :disabled="disabled || checking || !live"
+            :loading="checking"
+            icon="i-lucide-aperture"
+            @click="capture"
+          >
+            Capture photo
+          </UButton>
+        </div>
+      </template>
+    </UModal>
+
+    <UModal
+      v-model:open="previewOpen"
+      :title="photoTitle"
+      :fullscreen="false"
+      :transition="false"
+      :ui="{
+        overlay: 'z-[60]',
+        content: `${modalContentFit('max-w-3xl')} z-[70]`,
+      }"
+    >
+      <template #body>
+        <img
+          v-if="previewUrl"
+          :src="previewUrl"
+          :alt="photoAlt"
+          class="mx-auto max-h-[75vh] w-full rounded-lg object-contain"
+        >
+        <p
+          v-if="checking"
+          class="mt-3 text-sm text-stone-600"
+        >
+          Checking this photo…
+        </p>
+        <p
+          v-else-if="previewRejected && errorMessage"
+          class="mt-3 text-sm text-red-700"
+        >
+          {{ errorMessage }}
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <UButton
+            type="button"
+            color="neutral"
+            variant="outline"
+            class="w-full justify-center rounded-full sm:w-auto"
+            :disabled="disabled"
+            icon="i-lucide-rotate-ccw"
+            @click="retake"
+          >
+            Retake
+          </UButton>
+          <UButton
+            v-if="!previewRejected && !checking"
+            type="button"
+            class="w-full justify-center rounded-full sm:w-auto"
+            @click="useCapturedPhoto"
+          >
+            Use this photo
+          </UButton>
+        </div>
+      </template>
+    </UModal>
     <p
-      v-if="errorMessage"
+      v-if="errorMessage && !previewOpen && !cameraOpen"
       class="mt-3 text-sm text-red-700"
     >
       {{ errorMessage }}
@@ -184,17 +510,7 @@ function retake() {
 
     <div class="mt-3 flex flex-col gap-2 sm:flex-row">
       <UButton
-        v-if="live"
-        type="button"
-        class="w-full justify-center rounded-full sm:w-auto"
-        :disabled="disabled"
-        icon="i-lucide-aperture"
-        @click="capture"
-      >
-        Capture photo
-      </UButton>
-      <UButton
-        v-else-if="modelValue"
+        v-if="previewUrl && !cameraOpen"
         type="button"
         color="neutral"
         variant="outline"
@@ -206,7 +522,7 @@ function retake() {
         Retake
       </UButton>
       <UButton
-        v-else
+        v-else-if="!cameraOpen"
         type="button"
         class="w-full justify-center rounded-full sm:w-auto"
         :disabled="disabled"
@@ -214,16 +530,6 @@ function retake() {
         @click="openCamera"
       >
         Open camera
-      </UButton>
-      <UButton
-        v-if="live"
-        type="button"
-        color="neutral"
-        variant="outline"
-        class="w-full justify-center rounded-full sm:w-auto"
-        @click="stopCamera"
-      >
-        Close camera
       </UButton>
     </div>
   </div>

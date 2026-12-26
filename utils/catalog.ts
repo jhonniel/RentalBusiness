@@ -182,7 +182,7 @@ export function productSellableCapacity(product: {
   )
 }
 
-/** Free units after subtracting kits already booked or out. */
+/** Free units after subtracting kits whose rental has already started. */
 export function liveAvailableToRent(capacity: number, committedQuantity: number) {
   return Math.max(0, capacity - Math.max(0, committedQuantity))
 }
@@ -202,6 +202,78 @@ export function withLiveAvailableQuantity<T extends {
     ...product,
     rentedQuantity: committed,
     availableQuantity: liveAvailableToRent(capacity, committed),
+  }
+}
+
+export type AssetStockRow = {
+  uuid: string
+  status: string
+  productUuid: string
+}
+
+export type ProductAssetStock = {
+  /** Serialized units registered for this kit. */
+  assetCount: number
+  /** Units whose stored status is Available, including any that are out right now. */
+  availableStatusCount: number
+  /** Available units that are not on a started rental. */
+  availableQuantity: number
+  /** Units currently out with a customer. */
+  rentedQuantity: number
+}
+
+/** Stock from equipment assets. Only status Available can count as free to rent. */
+export function productAssetStockByUuid(
+  assets: AssetStockRow[],
+  holds: { productUuid: string, quantity: number, returnAt: string }[],
+  assignedHolds: AssetAssignmentHold[] = [],
+): Map<string, ProductAssetStock> {
+  const labeled = labelRentedAssets(
+    assets.map(asset => ({
+      uuid: asset.uuid,
+      status: asset.status,
+      product: { uuid: asset.productUuid },
+      rental: null as { returnAt: string } | null,
+    })),
+    holds,
+    assignedHolds,
+  )
+
+  const stock = new Map<string, ProductAssetStock>()
+  for (const asset of labeled) {
+    const current = stock.get(asset.product.uuid) ?? {
+      assetCount: 0,
+      availableStatusCount: 0,
+      availableQuantity: 0,
+      rentedQuantity: 0,
+    }
+    current.assetCount += 1
+    if (asset.status === 'available') {
+      current.availableStatusCount += 1
+      if (!asset.rental) {
+        current.availableQuantity += 1
+      }
+    }
+    if (asset.rental) {
+      current.rentedQuantity += 1
+    }
+    stock.set(asset.product.uuid, current)
+  }
+  return stock
+}
+
+export function withAssetStock<T extends {
+  uuid: string
+  availableQuantity: number
+  rentedQuantity?: number
+  assetCount?: number
+}>(product: T, stockByProductUuid: Map<string, ProductAssetStock>): T {
+  const stock = stockByProductUuid.get(product.uuid)
+  return {
+    ...product,
+    assetCount: stock?.assetCount ?? 0,
+    rentedQuantity: stock?.rentedQuantity ?? 0,
+    availableQuantity: stock?.availableQuantity ?? 0,
   }
 }
 

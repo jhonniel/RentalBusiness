@@ -11,11 +11,11 @@ import type {
 } from '~/types/analytics'
 import type { AdminRentalGroup, PaymentStatus, RentalStatus } from './constants'
 import { BOOKED_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES, OUT_RENTAL_STATUSES } from './constants'
-import { isCommissionEarned } from './commission'
+import { commissionDeductedFromSale, commissionSaleDeductionDate, isCommissionEarned } from './commission'
 import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
-import { amountToPay, isAdminRentalLate, paymentDepositHeld, paymentSaleEffect } from './rental'
-import { mainPaidPayment, rentalPaymentBalance, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
+import { amountToPay, isAdminRentalLate, paymentCollectedDeposit, paymentDepositHeld, paymentSaleEffect } from './rental'
+import { bookingFullyPaid, historicalRentOnlyPaid, mainPaidPayment, rentalPaymentBalance, unpaidDepositDue, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
 import { extensionPaymentStatus, rentalActualSale } from './rental-extension'
 
 export interface AnalyticsPaymentRow {
@@ -40,6 +40,14 @@ export interface AnalyticsExpenseRow {
   category?: string
   incurred_on?: string
   rental_id?: number | null
+  /** Booking status for a linked commission. Sales deduct it only after the booking is fully paid and done. */
+  rentalStatus?: string | null
+  /** Manila date the booking was marked done. */
+  completedOn?: string | null
+  /** True when Total and any extension are fully paid. */
+  fullyPaid?: boolean | null
+  /** Manila date the booking became fully paid. */
+  fullyPaidOn?: string | null
 }
 
 export interface AnalyticsProductRow {
@@ -91,6 +99,42 @@ export function lastCalendarDays(count: number, today: string = calendarDateInZo
 
 export function monthStart(today: string = calendarDateInZone()): string {
   return `${today.slice(0, 7)}-01`
+}
+
+/** Days in an Asia/Manila month, stopping at today when the month is still open. */
+export function calendarDaysInMonth(month: string, today: string = calendarDateInZone()): string[] {
+  const [year, monthNumber] = month.split('-').map(Number)
+  if (!year || !monthNumber || monthNumber < 1 || monthNumber > 12) {
+    return []
+  }
+
+  const lastDay = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate()
+  const days: string[] = []
+  for (let day = 1; day <= lastDay; day += 1) {
+    const label = `${month}-${String(day).padStart(2, '0')}`
+    if (label > today) {
+      break
+    }
+    days.push(label)
+  }
+  return days
+}
+
+/** Months in an Asia/Manila year, stopping at the current month when the year is still open. */
+export function calendarMonthsInYear(year: string, today: string = calendarDateInZone()): string[] {
+  if (!/^\d{4}$/.test(year)) {
+    return []
+  }
+
+  const months: string[] = []
+  for (let month = 1; month <= 12; month += 1) {
+    const label = `${year}-${String(month).padStart(2, '0')}`
+    if (label > today.slice(0, 7)) {
+      break
+    }
+    months.push(label)
+  }
+  return months
 }
 
 export function paidSalesOn(payments: AnalyticsPaymentRow[], startOn: string, endOn: string): number {
@@ -176,7 +220,7 @@ function countsInSales(payment: AnalyticsPaymentRow) {
   return payment.status === 'paid' || isRefundPayment(payment)
 }
 
-/** The Manila date each rental was first paid, so its commission comes off the same day as its sale. */
+/** The Manila date each rental was first paid. */
 export function rentalSaleDates(payments: AnalyticsPaymentRow[]): Map<number, string> {
   const first = new Map<number, string>()
   for (const payment of payments) {
@@ -191,34 +235,46 @@ export function rentalSaleDates(payments: AnalyticsPaymentRow[]): Map<number, st
   return new Map([...first].map(([rentalId, paidAt]) => [rentalId, calendarDateInZone(paidAt)]))
 }
 
-/**
- * Commission that waited for an unpaid balance. It comes off on the day that balance was paid,
- * not on the day the booking was first paid.
- */
-function commissionShifts(payments: AnalyticsPaymentRow[], expenses: AnalyticsExpenseRow[], saleDates: Map<number, string>) {
-  const remaining = new Map<number, number>()
-  for (const expense of expenses) {
-    if (expense.category === 'commission' && expense.status !== 'void' && expense.rental_id != null) {
-      remaining.set(expense.rental_id, (remaining.get(expense.rental_id) ?? 0) + Math.round(Number(expense.amount) * 100))
+export function saleReportExpenses<T extends {
+  category: string
+  status: string
+  incurred_on: string
+  amount: number
+  rental_id?: number | null
+  rentalStatus?: string | null
+  completedOn?: string | null
+  fullyPaid?: boolean | null
+  fullyPaidOn?: string | null
+}>(expenses: T[], startsOn: string, endsOn: string): T[] {
+  return expenses.flatMap((expense) => {
+    if (expense.category !== 'commission') {
+      return expense.incurred_on >= startsOn && expense.incurred_on <= endsOn ? [expense] : []
     }
-  }
+    const countedOn = commissionSaleDate(expense)
+    if (!countedOn || countedOn < startsOn || countedOn > endsOn) {
+      return []
+    }
+    return [{ ...expense, incurred_on: countedOn }]
+  })
+}
 
-  const shifts: Array<{ from: string, to: string, cents: number }> = []
-  for (const payment of payments) {
-    if (payment.status !== 'paid' || !payment.paid_at || payment.rental_id == null || paymentKind(payment.metadata) !== 'balance') {
-      continue
-    }
-    const from = saleDates.get(payment.rental_id)
-    const held = Math.round(Number((payment.metadata as { commissionAmount?: unknown }).commissionAmount ?? 0) * 100) || 0
-    const cents = Math.min(Math.max(0, held), remaining.get(payment.rental_id) ?? 0)
-    const to = calendarDateInZone(payment.paid_at)
-    if (!from || cents <= 0 || from === to) {
-      continue
-    }
-    remaining.set(payment.rental_id, (remaining.get(payment.rental_id) ?? 0) - cents)
-    shifts.push({ from, to, cents })
+/**
+ * Date a commission comes off sales.
+ * A booking commission waits until the booking is fully paid and marked done.
+ * It then comes off on the later of those two Manila dates.
+ * A commission with no booking still comes off on the day it was recorded.
+ */
+export function commissionSaleDate(expense: AnalyticsExpenseRow): string | null {
+  if (expense.category !== 'commission' || expense.status === 'void') {
+    return null
   }
-  return shifts
+  if (expense.rental_id == null) {
+    return expense.incurred_on ?? null
+  }
+  if (!commissionDeductedFromSale(expense.rentalStatus, expense.fullyPaid === true)) {
+    return null
+  }
+  return commissionSaleDeductionDate(expense.completedOn, expense.fullyPaidOn, expense.incurred_on)
 }
 
 export function actualSalesOn(
@@ -226,7 +282,7 @@ export function actualSalesOn(
   expenses: AnalyticsExpenseRow[],
   startOn: string,
   endOn: string,
-  saleDates: Map<number, string> = rentalSaleDates(payments),
+  _saleDates: Map<number, string> = rentalSaleDates(payments),
 ): number {
   const sales = payments.reduce((sum, payment) => {
     if (!countsInSales(payment) || !payment.paid_at) {
@@ -236,21 +292,13 @@ export function actualSalesOn(
     return paidOn < startOn || paidOn > endOn ? sum : sum + Math.round(paymentSaleEffect(payment) * 100)
   }, 0)
   const commissions = expenses.reduce((sum, expense) => {
-    if (expense.category !== 'commission' || expense.status === 'void') {
-      return sum
-    }
-    const countedOn = (expense.rental_id == null ? undefined : saleDates.get(expense.rental_id)) ?? expense.incurred_on
+    const countedOn = commissionSaleDate(expense)
     if (!countedOn) {
       return sum
     }
     return countedOn < startOn || countedOn > endOn ? sum : sum + Math.round(Number(expense.amount) * 100)
   }, 0)
-  const moved = commissionShifts(payments, expenses, saleDates).reduce((sum, shift) => (
-    sum
-    + (shift.to < startOn || shift.to > endOn ? 0 : shift.cents)
-    - (shift.from < startOn || shift.from > endOn ? 0 : shift.cents)
-  ), 0)
-  return (sales - commissions - moved) / 100
+  return (sales - commissions) / 100
 }
 
 export function buildKpis(input: {
@@ -303,6 +351,52 @@ export function salesByDay(payments: AnalyticsPaymentRow[], days: string[], expe
     label,
     value: actualSalesOn(payments, expenses, label, label, saleDates),
   }))
+}
+
+export function salesByMonth(payments: AnalyticsPaymentRow[], months: string[], expenses: AnalyticsExpenseRow[] = [], today: string = calendarDateInZone()): AnalyticsPoint[] {
+  const saleDates = rentalSaleDates(payments)
+  return months.map((month) => {
+    const days = calendarDaysInMonth(month, today)
+    const startsOn = days[0] ?? `${month}-01`
+    const endsOn = days[days.length - 1] ?? startsOn
+    return {
+      label: month,
+      value: actualSalesOn(payments, expenses, startsOn, endsOn, saleDates),
+    }
+  })
+}
+
+/** Asia/Manila months and years that have a counted payment or commission on the sales chart. */
+export function salesPeriodsWithData(
+  payments: AnalyticsPaymentRow[],
+  expenses: AnalyticsExpenseRow[],
+  today: string = calendarDateInZone(),
+): { months: string[], years: string[] } {
+  const dates = new Set<string>()
+
+  for (const payment of payments) {
+    if (!countsInSales(payment) || !payment.paid_at) {
+      continue
+    }
+    const paidOn = calendarDateInZone(payment.paid_at)
+    if (paidOn <= today) {
+      dates.add(paidOn)
+    }
+  }
+
+  for (const expense of expenses) {
+    if (expense.category !== 'commission' || expense.status === 'void') {
+      continue
+    }
+    const countedOn = commissionSaleDate(expense)
+    if (countedOn && countedOn <= today) {
+      dates.add(countedOn)
+    }
+  }
+
+  const months = [...new Set([...dates].map(date => date.slice(0, 7)))].sort().reverse()
+  const years = [...new Set(months.map(month => month.slice(0, 4)))].sort().reverse()
+  return { months, years }
 }
 
 export function rentalsByStatus(rentals: AnalyticsRentalRow[]): AnalyticsPoint[] {
@@ -386,13 +480,13 @@ export interface PromoSaleBookingRow {
   bookedOnSale: boolean
   totalAmount: number
   depositAmount: number
-  /** Commission to deduct when a commissioner is on the booking. */
+  /** Commission to deduct from this booking’s sale after it is fully paid and marked done. */
   commissionAmount: number
   payments: BalancePaymentRow[]
   extensions?: BalanceExtensionRow[]
 }
 
-/** Compare sale-priced vs regular-priced bookings using actual sales (after discounts, minus commission and unpaid balance). */
+/** Compare sale-priced vs regular-priced bookings using actual sales (after discounts and unpaid balance; commission comes off after the booking is fully paid and done). */
 export function promoSaleComparison(
   bookings: PromoSaleBookingRow[],
   startsOn: string,
@@ -425,6 +519,14 @@ export function promoSaleComparison(
       payments: booking.payments,
       extensions: booking.extensions ?? [],
       pendingBalance: balance?.balanceDue ?? 0,
+      status: booking.status,
+      fullyPaid: bookingFullyPaid({
+        status: booking.status,
+        totalAmount: booking.totalAmount,
+        depositAmount: booking.depositAmount,
+        payments: booking.payments,
+        extensions: booking.extensions ?? [],
+      }),
     })
 
     if (booking.bookedOnSale) {
@@ -572,25 +674,59 @@ function paymentDepositReleased(metadata: unknown) {
 
 /**
  * Deposit still held on one booking.
- * Payment Receive records rent only, so a paid open booking still holds the rental deposit
- * until the booking is finished or that deposit is returned or kept as non-refundable.
+ * A collected deposit is held until the booking is finished or that deposit is returned
+ * or kept as non-refundable. An older rent-only payment still holds the kit deposit
+ * once the booking is fully paid. A partial Total payment does not hold it yet.
  */
 export function rentalDepositHeld(rental: OpenMoneyRentalRow): number {
   if (rental.archivedAt || (DEPOSIT_CLOSED_STATUSES as readonly string[]).includes(rental.status)) {
     return 0
   }
 
-  const main = mainPaidPayment(rental.payments)
-  if (!main || paymentDepositReleased(main.metadata)) {
+  const released = rental.payments.some(payment => payment.status === 'paid' && paymentDepositReleased(payment.metadata))
+  if (released) {
     return 0
   }
 
-  const fromPayment = paymentDepositHeld(main.metadata)
+  const main = mainPaidPayment(rental.payments)
+  const legacyHold = Boolean(main && historicalRentOnlyPaid(main, rental.payments))
+  if (!legacyHold && unpaidDepositDue({
+    status: rental.status,
+    depositAmount: rental.depositAmount,
+    payments: rental.payments,
+  }) > 0) {
+    return 0
+  }
+
+  const collected = rental.payments.find(payment => (
+    payment.status === 'paid' && paymentCollectedDeposit(payment.metadata)
+  ))
+  if (!collected && !legacyHold) {
+    return 0
+  }
+
+  const fromPayment = rental.payments.reduce((sum, payment) => {
+    if (payment.status !== 'paid' || paymentDepositReleased(payment.metadata)) {
+      return sum
+    }
+    return sum + paymentDepositHeld(payment.metadata)
+  }, 0)
   if (fromPayment > 0) {
-    return fromPayment
+    return Math.round(fromPayment * 100) / 100
   }
 
   return Math.max(0, Number(rental.depositAmount) || 0)
+}
+
+/** True when Total and any unpaid extension are fully collected. */
+function rentalFullyPaid(rental: OpenMoneyRentalRow) {
+  return bookingFullyPaid({
+    status: rental.status,
+    totalAmount: rental.totalAmount,
+    depositAmount: rental.depositAmount,
+    payments: rental.payments,
+    extensions: rental.extensions ?? [],
+  })
 }
 
 /** Unpaid rent balances and deposits the shop still holds. */
@@ -609,7 +745,7 @@ export function dashboardOpenMoney(
       unpaidRentBalance = Math.round((unpaidRentBalance + due) * 100) / 100
     }
 
-    const held = rentalDepositHeld(rental)
+    const held = rentalFullyPaid(rental) ? rentalDepositHeld(rental) : 0
     if (held > 0) {
       depositsHeldCount += 1
       depositsHeld = Math.round((depositsHeld + held) * 100) / 100

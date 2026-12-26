@@ -71,7 +71,7 @@ const summaryCards = computed<SummaryCard[]>(() => {
   if (report.type === 'overview') {
     const summary = report.summary
     return [
-      { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions` },
+      { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid done bookings` },
       { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions' },
       { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed` },
       { label: 'Net profit', value: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit) },
@@ -83,7 +83,7 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'sales') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions' },
+      { label: 'Actual sales', value: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid done bookings' },
       { label: 'Paid payments', value: String(report.summary.count) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions) },
       { label: 'Deposits held', value: formatMoney(report.summary.depositsHeld), hint: 'Not counted as sales' },
@@ -111,7 +111,7 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'profit') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.actualSales), hint: 'After commissions, deposits not counted' },
+      { label: 'Actual sales', value: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid done bookings, deposits not counted' },
       { label: 'Expenses', value: formatMoney(report.summary.otherExpenses) },
       { label: 'Profit', value: formatMoney(report.summary.profit), hint: `Actual sales minus expenses · ${percent(report.summary.margin)}`, tone: profitTone(report.summary.profit) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions), hint: 'Already taken off actual sales' },

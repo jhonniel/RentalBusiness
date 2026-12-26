@@ -32,6 +32,24 @@ export function isCommissionEarned(rentalStatus: string) {
   return (COMMISSION_EARNED_STATUSES as readonly string[]).includes(rentalStatus)
 }
 
+/** Sales keep the rent until the booking is fully paid and marked done. Commission comes off then. */
+export function commissionDeductedFromSale(rentalStatus: string | null | undefined, fullyPaid = false) {
+  return rentalStatus === 'completed' && fullyPaid
+}
+
+/** Later of the day the booking was done and the day it became fully paid. */
+export function commissionSaleDeductionDate(completedOn: string | null | undefined, fullyPaidOn: string | null | undefined, fallback?: string | null) {
+  const doneOn = completedOn || fallback || null
+  const paidOn = fullyPaidOn || doneOn
+  if (!doneOn) {
+    return paidOn
+  }
+  if (!paidOn) {
+    return doneOn
+  }
+  return paidOn > doneOn ? paidOn : doneOn
+}
+
 /**
  * The commission earned so far on a booking whose rent is only partly paid.
  * The share for an unpaid balance is held back until that balance is marked paid.

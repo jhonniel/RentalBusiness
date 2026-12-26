@@ -43,6 +43,42 @@ export async function listAnalyticsExpenses(client: Client) {
   return data ?? []
 }
 
+export async function listAnalyticsRentalStatuses(client: Client, rentalIds: number[]) {
+  if (!rentalIds.length) {
+    return []
+  }
+
+  const { data, error } = await client
+    .from('rental_requests')
+    .select('id, status, total_amount, deposit_amount, payment_transactions ( amount, status, paid_at, created_at, metadata )')
+    .in('id', rentalIds)
+
+  if (error) {
+    throw new AppError('We could not load rentals.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+export async function listCompletedRentalDates(client: Client, rentalIds: number[]) {
+  if (!rentalIds.length) {
+    return []
+  }
+
+  const { data, error } = await client
+    .from('rental_status_history')
+    .select('rental_id, created_at')
+    .eq('to_status', 'completed')
+    .in('rental_id', rentalIds)
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    throw new AppError('We could not load rental history.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
 export async function listAnalyticsRecurringExpenses(client: Client) {
   const { data, error } = await client
     .from('recurring_expenses')

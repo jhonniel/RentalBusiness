@@ -4,7 +4,7 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 
 type Client = SupabaseClient<Database>
 
-const IDENTITY_SELECT = 'uuid, rental_id, customer_id, government_id_path, selfie_path, submitted_at'
+const IDENTITY_SELECT = 'id, uuid, rental_id, customer_id, government_id_path, selfie_path, submitted_at'
 
 export async function findIdentityByRentalId(client: Client, rentalId: number) {
   const { data, error } = await client

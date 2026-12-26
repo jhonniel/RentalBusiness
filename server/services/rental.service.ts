@@ -39,6 +39,7 @@ import {
 import { cancelOpenPaymentsByRentalId, findPaidPaymentByRentalId } from '../repositories/payment.repository'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { persistRentalAddonLines, quoteSelectedAddons, retainedAddonUuidsForRental } from './addon.service'
+import { loadProductAssetStockOrNull, rentableStockForProduct } from './asset-stock.service'
 import { notifyNewBookingEmails } from './booking-email.service'
 
 type Client = SupabaseClient<Database>
@@ -95,10 +96,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   const blockedRanges = await listBlockedRanges(client, product.id, window.startsOn, window.endsOn)
   const hasBlockedDates = blockedRanges.length > 0
   const availability = evaluateAvailability({
-    quantity: product.quantity,
-    damagedQuantity: product.damaged_quantity,
-    maintenanceQuantity: product.maintenance_quantity,
-    lostQuantity: product.lost_quantity,
+    ...rentableStockForProduct(product, await loadProductAssetStockOrNull()),
     bookedQuantity: booked,
     requestedQuantity: query.quantity,
     hasBlockedDates,

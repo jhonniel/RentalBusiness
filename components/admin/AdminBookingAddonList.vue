@@ -100,12 +100,6 @@ function groupPrice(members: PublicAddonOffer[]) {
                 {{ isChecked(group.members) ? 'On this booking' : 'Not available' }}
               </template>
             </span>
-            <span
-              v-if="group.members.length > 1"
-              class="mt-1 block text-xs text-stone-500"
-            >
-              These add-ons rent together.
-            </span>
             <label
               v-if="isChecked(group.members) && groupPrice(group.members) > 0"
               class="mt-2 flex cursor-pointer items-center gap-2 text-xs text-stone-700"

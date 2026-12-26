@@ -12,6 +12,7 @@ import {
   toPublicCategory,
   toPublicImage,
   toPublicProduct,
+  withAssetStock,
   withLiveAvailableQuantity,
 } from '../../utils/catalog'
 import { weeklyPriceFromDaily } from '../../utils/pricing'
@@ -19,6 +20,7 @@ import { dailySaleStartError } from '../../utils/product-sale'
 import { isUuid, normalizeSku, slugify } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { getSupabaseAdminClient } from '../utils/supabase'
 import {
   createCategory,
   listCategories,
@@ -56,9 +58,30 @@ import {
 } from '../repositories/equipment.repository'
 import { compressImageForStorage } from '../utils/image-compress'
 import { getProductAddonOffers, getProductLinkedAddonUuids } from './addon.service'
+import { loadProductAssetStockOrNull } from './asset-stock.service'
 import { recordProductPriceHistory } from './product-price-history.service'
 
 type Client = SupabaseClient<Database>
+
+async function withLiveProductStock<T extends {
+  uuid: string
+  quantity: number
+  availableQuantity: number
+  rentedQuantity?: number
+  damagedQuantity?: number
+  maintenanceQuantity?: number
+  lostQuantity?: number
+  assetCount?: number
+}>(products: T[]) {
+  const assetStock = await loadProductAssetStockOrNull()
+  if (assetStock) {
+    return products.map(product => withAssetStock(product, assetStock))
+  }
+
+  const committed = await listCommittedProductQuantities(getSupabaseAdminClient())
+    .catch(() => new Map<string, number>())
+  return products.map(product => withLiveAvailableQuantity(product, committed))
+}
 
 function supabaseUrl() {
   const config = useRuntimeConfig()
@@ -150,17 +173,14 @@ export async function getAdminProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const [committed, mapped] = await Promise.all([
-    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
-    Promise.all(rows.map(async (row) => {
-      const product = await findProductIdByUuid(client, row.uuid)
-      const images = product ? await listProductImages(client, product.id) : []
-      return toPublicProduct(row, images, supabaseUrl())
-    })),
-  ])
+  const mapped = await Promise.all(rows.map(async (row) => {
+    const product = await findProductIdByUuid(client, row.uuid)
+    const images = product ? await listProductImages(client, product.id) : []
+    return toPublicProduct(row, images, supabaseUrl())
+  }))
 
   return {
-    items: mapped.map(product => withLiveAvailableQuantity(product, committed)),
+    items: await withLiveProductStock(mapped),
     page: query.page,
     pageSize: query.pageSize,
     total,
@@ -174,11 +194,11 @@ export async function getAdminProduct(client: Client, uuid: string) {
   }
 
   const identity = await findProductIdByUuid(client, uuid)
-  const [images, committed] = await Promise.all([
-    identity ? listProductImages(client, identity.id) : Promise.resolve([]),
-    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
-  ])
-  const product = withLiveAvailableQuantity(toPublicProduct(row, images, supabaseUrl()), committed)
+  const images = identity ? await listProductImages(client, identity.id) : []
+  const [product] = await withLiveProductStock([toPublicProduct(row, images, supabaseUrl())])
+  if (!product) {
+    throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
   if (!identity) {
     return product
   }
@@ -610,10 +630,7 @@ export async function getPublicProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const [images, committed] = await Promise.all([
-    listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : [])),
-    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
-  ])
+  const images = await listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : []))
   const imagesByProduct = new Map<number, typeof images>()
   for (const image of images) {
     if (!image.product_id) {
@@ -624,13 +641,15 @@ export async function getPublicProducts(client: Client, query: {
     imagesByProduct.set(image.product_id, list)
   }
 
+  const stocked = await withLiveProductStock(rows.map(row => toPublicProduct(row, [], supabaseUrl())))
+  const availableByUuid = new Map(stocked.map(product => [product.uuid, product.availableQuantity]))
+
   return {
     items: rows.map((row) => {
       const catalog = toCatalogProduct(row, row.id ? imagesByProduct.get(row.id) ?? [] : [], supabaseUrl())
-      const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, [], supabaseUrl()), committed)
       return {
         ...catalog,
-        inStock: !catalog.comingSoon && publicProduct.availableQuantity > 0,
+        inStock: !catalog.comingSoon && (availableByUuid.get(row.uuid) ?? 0) > 0,
       }
     }),
     page: query.page,
@@ -648,15 +667,12 @@ export async function getPublicProduct(client: Client, identifier: string) {
     throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const [images, committed] = await Promise.all([
-    row.id ? listProductImages(client, row.id) : Promise.resolve([]),
-    listCommittedProductQuantities(client).catch(() => new Map<string, number>()),
-  ])
-  const publicProduct = withLiveAvailableQuantity(toPublicProduct(row, images, supabaseUrl()), committed)
+  const images = row.id ? await listProductImages(client, row.id) : []
+  const [publicProduct] = await withLiveProductStock([toPublicProduct(row, images, supabaseUrl())])
   const catalog = toCatalogProduct(row, images, supabaseUrl())
   const product = {
     ...catalog,
-    inStock: !catalog.comingSoon && publicProduct.availableQuantity > 0,
+    inStock: !catalog.comingSoon && (publicProduct?.availableQuantity ?? 0) > 0,
   }
   if (!row.id) {
     return product

@@ -17,6 +17,7 @@ import { addonGroupName, groupAddonOffers, groupAddonQuoteLines } from '~/utils/
 definePageMeta({
   layout: 'account',
   middleware: 'auth',
+  key: route => route.fullPath,
 })
 
 const route = useRoute()
@@ -25,40 +26,63 @@ const { formatMoney } = useCurrency()
 const toast = useToast()
 const today = calendarDateInZone()
 
+function queryText(value: unknown) {
+  if (typeof value === 'string') {
+    return value
+  }
+  if (Array.isArray(value) && typeof value[0] === 'string') {
+    return value[0]
+  }
+  return ''
+}
+
 function queryQuantity(value: unknown) {
-  const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : 1
+  const parsed = Number.parseInt(queryText(value), 10)
   return Number.isFinite(parsed) ? Math.min(99, Math.max(1, parsed)) : 1
 }
 
 function queryHours(value: unknown) {
-  const parsed = typeof value === 'string' ? Number.parseInt(value, 10) : Number.NaN
+  const parsed = Number.parseInt(queryText(value), 10)
   return parsed >= MIN_RENTAL_HOURS && parsed <= MAX_RENTAL_HOURS ? parsed : null
 }
 
-const referralCommissionerUuid = resolveCommissionerReferral(route.query[COMMISSIONER_REFERRAL_QUERY])
-if (referralCommissionerUuid) {
-  rememberCommissionerReferral(referralCommissionerUuid)
-}
-
 const form = reactive({
-  productSlug: typeof route.query.product === 'string' ? route.query.product : '',
-  startsOn: typeof route.query.startsOn === 'string' ? route.query.startsOn : today,
-  endsOn: typeof route.query.endsOn === 'string'
-    ? route.query.endsOn
-    : defaultRentalReturnOn(typeof route.query.startsOn === 'string' ? route.query.startsOn : today),
-  pickupTime: typeof route.query.pickupTime === 'string' ? route.query.pickupTime : DEFAULT_PICKUP_TIME,
-  quantity: queryQuantity(route.query.quantity),
-  hours: queryHours(route.query.hours) ?? 1,
+  productSlug: '',
+  startsOn: today,
+  endsOn: defaultRentalReturnOn(today),
+  pickupTime: DEFAULT_PICKUP_TIME,
+  quantity: 1,
+  hours: 1,
   firstName: '',
   lastName: '',
   phone: '',
   notes: '',
-  commissionerUuid: referralCommissionerUuid || undefined,
+  commissionerUuid: undefined as string | undefined,
 })
-const showQuantity = form.quantity > 1
-if (form.endsOn <= form.startsOn) {
-  form.endsOn = defaultRentalReturnOn(form.startsOn)
+const billing = ref<'day' | 'hour'>('day')
+
+function applyBookingQuery() {
+  const startsOn = queryText(route.query.startsOn) || today
+  const referralCommissionerUuid = resolveCommissionerReferral(route.query[COMMISSIONER_REFERRAL_QUERY])
+  if (referralCommissionerUuid) {
+    rememberCommissionerReferral(referralCommissionerUuid)
+  }
+
+  form.productSlug = queryText(route.query.product)
+  form.startsOn = startsOn
+  form.endsOn = queryText(route.query.endsOn) || defaultRentalReturnOn(startsOn)
+  if (form.endsOn <= form.startsOn) {
+    form.endsOn = defaultRentalReturnOn(form.startsOn)
+  }
+  form.pickupTime = queryText(route.query.pickupTime) || DEFAULT_PICKUP_TIME
+  form.quantity = queryQuantity(route.query.quantity)
+  form.hours = queryHours(route.query.hours) ?? 1
+  form.commissionerUuid = referralCommissionerUuid || form.commissionerUuid
+  billing.value = queryHours(route.query.hours) !== null ? 'hour' : 'day'
 }
+
+applyBookingQuery()
+const showQuantity = computed(() => form.quantity > 1)
 const errors = ref<Record<string, string>>({})
 const formError = ref('')
 const pending = ref(false)
@@ -80,10 +104,23 @@ watch(profile, (value) => {
   form.phone = value.phone ?? ''
 }, { immediate: true })
 
-const { data: product, error: productError } = await useFetch<CatalogProduct>(
-  () => `/api/products/${form.productSlug}`,
-  { immediate: Boolean(form.productSlug) },
+watch(() => route.fullPath, () => {
+  applyBookingQuery()
+})
+
+const { data: product, error: productError, refresh: refreshProduct } = await useFetch<CatalogProduct>(
+  () => `/api/products/${encodeURIComponent(form.productSlug || 'missing')}`,
+  {
+    immediate: Boolean(form.productSlug),
+    watch: false,
+  },
 )
+
+watch(() => form.productSlug, (slug) => {
+  if (slug) {
+    void refreshProduct()
+  }
+})
 
 const addonOffers = computed(() => product.value?.addons ?? [])
 const addonGroups = computed(() => groupAddonOffers(addonOffers.value))
@@ -128,7 +165,6 @@ function useImageFallback() {
     productImage.value = productVisual(product.value.slug, product.value.category.slug)
   }
 }
-const billing = ref<'day' | 'hour'>(queryHours(route.query.hours) !== null ? 'hour' : 'day')
 const hourlyBooking = computed(() => billing.value === 'hour' && Boolean(product.value?.hourlyEnabled))
 const discountNote = computed(() => hourlyBooking.value && product.value
   ? hourlyDiscountNote(product.value, formatMoney)
@@ -268,7 +304,7 @@ async function onSubmit() {
       </div>
       <BookingSteps
         :current="0"
-        class="lg:min-w-[26rem]"
+        class="lg:shrink-0"
       />
     </div>
 
@@ -521,12 +557,6 @@ async function onSubmit() {
                       </template>
                       Not available
                     </template>
-                  </span>
-                  <span
-                    v-if="group.members.length > 1"
-                    class="mt-1 block text-xs leading-5 text-[#5b6b64]"
-                  >
-                    These add-ons rent together.
                   </span>
                   <span
                     v-for="member in group.members.filter(item => item.description)"

@@ -8,10 +8,12 @@ import {
   toPublicAsset,
   toPublicCategory,
   toPublicImage,
+  productAssetStockByUuid,
   toPublicProduct,
+  withAssetStock,
   withLiveAvailableQuantity,
 } from '../../utils/catalog'
-import { canBlockProductDates, isBookableProductStatus, isPublicCatalogProductStatus } from '../../utils/constants'
+import { EQUIPMENT_STATUSES, canBlockProductDates, equipmentStatusLabel, isBookableProductStatus, isPublicCatalogProductStatus } from '../../utils/constants'
 import { catalogCardRate, parseHiddenPriceFields, visibleCatalogPrices } from '../../utils/price-visibility'
 import {
   categoryInputSchema,
@@ -227,7 +229,7 @@ describe('catalog mappers', () => {
     expect(product.hiddenPriceFields).toEqual([])
   })
 
-  it('subtracts booked or out units from available to rent', () => {
+  it('subtracts units whose rental has already started from available to rent', () => {
     const product = toPublicProduct(productRow, [], 'https://example.supabase.co')
     expect(productSellableCapacity(product)).toBe(
       product.quantity - product.damagedQuantity - product.maintenanceQuantity - product.lostQuantity,
@@ -237,6 +239,35 @@ describe('catalog mappers', () => {
     expect(withLiveAvailableQuantity(product, new Map([[product.uuid, 2]])).availableQuantity).toBe(
       Math.max(0, productSellableCapacity(product) - 2),
     )
+  })
+
+  it('counts only available equipment assets as available to rent', () => {
+    const product = toPublicProduct(productRow, [], 'https://example.supabase.co')
+    const stock = productAssetStockByUuid([
+      { uuid: 'a1', status: 'available', productUuid: product.uuid },
+      { uuid: 'a2', status: 'available', productUuid: product.uuid },
+      { uuid: 'a3', status: 'available', productUuid: product.uuid },
+      { uuid: 'a4', status: 'personal_use', productUuid: product.uuid },
+      { uuid: 'a5', status: 'in_merchant', productUuid: product.uuid },
+      { uuid: 'a6', status: 'in_use', productUuid: product.uuid },
+    ], [{
+      productUuid: product.uuid,
+      quantity: 1,
+      returnAt: '2026-12-28T03:00:00.000Z',
+    }])
+
+    expect(stock.get(product.uuid)).toEqual({
+      assetCount: 6,
+      availableStatusCount: 3,
+      availableQuantity: 2,
+      rentedQuantity: 1,
+    })
+    expect(withAssetStock(product, stock)).toMatchObject({
+      assetCount: 6,
+      availableQuantity: 2,
+      rentedQuantity: 1,
+    })
+    expect(withAssetStock(product, new Map()).availableQuantity).toBe(0)
   })
 
   it('hides selected catalog prices while admin payloads keep the amounts', () => {
@@ -268,6 +299,17 @@ describe('catalog mappers', () => {
       ...validProduct,
       hiddenPriceFields: ['lateFee', 'deposit', 'lateFee'],
     }).hiddenPriceFields).toEqual(['deposit', 'lateFee'])
+  })
+
+  it('accepts in use, personal use, and in merchant as asset statuses', () => {
+    expect(EQUIPMENT_STATUSES).toEqual(expect.arrayContaining(['in_use', 'personal_use', 'in_merchant']))
+    expect(equipmentStatusLabel('in_use')).toBe('In Use')
+    expect(equipmentStatusLabel('personal_use')).toBe('Personal Use')
+    expect(equipmentStatusLabel('in_merchant')).toBe('In Merchant')
+    expect(equipmentInputSchema.parse({
+      assetCode: 'SLK-0001',
+      status: 'personal_use',
+    }).status).toBe('personal_use')
   })
 
   it('accepts coming soon as a product status', () => {

@@ -23,7 +23,7 @@ import { rentalOccupiesInventory } from './rental-status'
 import { rentalDepositHeld } from './analytics'
 import { isRefundPayment, paymentKind } from './payment'
 import { paymentDepositHeld, paymentSaleEffect } from './rental'
-import type { BalancePaymentRow } from './rental-balance'
+import { bookingFullyPaid, type BalancePaymentRow } from './rental-balance'
 import { toCsv } from './csv'
 
 export const REPORT_RANGE_MAX_DAYS = 366
@@ -44,6 +44,7 @@ export interface ReportPaymentRental {
   uuid: string
   code: string
   status?: string
+  total_amount?: number | string | null
   deposit_amount?: number | string | null
   archived_at?: string | null
   payment_transactions?: BalancePaymentRow[] | BalancePaymentRow | null
@@ -158,13 +159,23 @@ export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, ends
       && paymentKind(payment.metadata) === 'booking'
       && !countedRentals.has(rental.uuid)
     ) {
-      depositHeld = rentalDepositHeld({
+      const payments = rentalPayments(rental, payment)
+      const depositAmount = Number(rental.deposit_amount ?? 0) || 0
+      const fullyPaid = bookingFullyPaid({
         status: rental.status,
-        totalAmount: 0,
-        depositAmount: Number(rental.deposit_amount ?? 0) || 0,
-        payments: rentalPayments(rental, payment),
-        archivedAt: rental.archived_at ?? null,
+        totalAmount: Number(rental.total_amount ?? 0) || 0,
+        depositAmount,
+        payments,
       })
+      depositHeld = fullyPaid
+        ? rentalDepositHeld({
+            status: rental.status,
+            totalAmount: Number(rental.total_amount ?? 0) || 0,
+            depositAmount,
+            payments,
+            archivedAt: rental.archived_at ?? null,
+          })
+        : 0
       countedRentals.add(rental.uuid)
     }
     return [{

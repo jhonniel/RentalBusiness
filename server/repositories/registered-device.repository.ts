@@ -3,6 +3,7 @@ import type { Database } from '../../types/database.types'
 import type { EquipmentStatus } from '../../utils/constants'
 import type { DeviceAssignmentRow, RegisteredDeviceRow } from '../../utils/registered-device'
 import { AppError, ERROR_CODES } from '../utils/errors'
+import { EQUIPMENT_STATUS_SETUP_MESSAGE, isMissingEquipmentStatusCheck } from './equipment.repository'
 
 type Client = SupabaseClient<Database>
 
@@ -79,6 +80,9 @@ function failure(message: string, error: { code?: string, message?: string } | n
   }
   if (error?.code === '23505') {
     throw new AppError('That asset code or QR code is already in use.', 409, ERROR_CODES.CONFLICT, { cause: error })
+  }
+  if (isMissingEquipmentStatusCheck(error)) {
+    throw new AppError(EQUIPMENT_STATUS_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
   }
   throw new AppError(message, 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
 }

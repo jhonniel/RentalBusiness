@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AdminAnalytics } from '~/types/analytics'
+import type { AdminAnalytics, AdminSalesChart } from '~/types/analytics'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
 import { maskCountedAmount } from '~/utils/count-up'
 
@@ -14,15 +14,158 @@ useSiteMeta({
 })
 
 const { formatMoney } = useCurrency()
-const { data, error, pending } = await useFetch<AdminAnalytics>('/api/admin/analytics')
+const { data, error, pending } = await useFetch<AdminAnalytics>('/api/admin/analytics', {
+  key: 'admin-dashboard-analytics',
+})
 const hasData = computed(() => Boolean(data.value))
 const remote = useRemoteState(error, pending, hasData)
 useSignInRedirect(error)
 const dayLabel = new Intl.DateTimeFormat('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 const compactMoney = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', notation: 'compact', maximumFractionDigits: 1 })
 const formatDay = (date: string) => dayLabel.format(new Date(`${date}T00:00:00Z`))
-const formatDayTick = (date: string) => String(Number(date.slice(8, 10)))
 const formatAxisMoney = (value: number) => compactMoney.format(value)
+const salesMonthLabel = new Intl.DateTimeFormat('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+const salesMonthName = new Intl.DateTimeFormat('en-PH', { month: 'long', timeZone: 'UTC' })
+const salesMonthTick = new Intl.DateTimeFormat('en-PH', { month: 'short', timeZone: 'UTC' })
+const salesRange = ref('recent')
+const salesFilterOpen = ref(false)
+const salesOpenYear = ref('')
+const salesQuery = computed(() => {
+  if (salesRange.value.startsWith('month:')) {
+    return { month: salesRange.value.slice(6) }
+  }
+  if (salesRange.value.startsWith('year:')) {
+    return { year: salesRange.value.slice(5) }
+  }
+  return {}
+})
+const {
+  data: initialSalesChart,
+  error: initialSalesChartError,
+} = await useFetch<AdminSalesChart>('/api/admin/analytics/sales', {
+  key: 'admin-dashboard-sales-chart',
+})
+const salesChart = ref<AdminSalesChart | null>(initialSalesChart.value ?? null)
+const salesChartError = ref<{ statusCode?: number } | null>(initialSalesChartError.value)
+const salesChartPending = ref(false)
+let salesChartRequest = 0
+useSignInRedirect(salesChartError)
+async function loadSalesChart() {
+  const request = ++salesChartRequest
+  salesChartPending.value = true
+  try {
+    const next = await $fetch<AdminSalesChart>('/api/admin/analytics/sales', {
+      query: salesQuery.value,
+    })
+    if (request === salesChartRequest) {
+      salesChart.value = next
+      salesChartError.value = null
+    }
+  }
+  catch (caught) {
+    if (request === salesChartRequest) {
+      salesChartError.value = caught as { statusCode?: number }
+    }
+  }
+  finally {
+    if (request === salesChartRequest) {
+      salesChartPending.value = false
+    }
+  }
+}
+watch(salesRange, () => {
+  void loadSalesChart()
+})
+const salesYears = computed(() => salesChart.value?.years ?? [])
+const salesMonthsByYear = computed(() => {
+  const groups: Record<string, Array<{ value: string, label: string }>> = {}
+  for (const month of salesChart.value?.months ?? []) {
+    const year = month.slice(0, 4)
+    groups[year] ??= []
+    groups[year].push({
+      value: `month:${month}`,
+      label: salesMonthName.format(new Date(`${month}-01T00:00:00Z`)),
+    })
+  }
+  return groups
+})
+const salesFilterLabel = computed(() => {
+  if (salesRange.value === 'recent') {
+    return 'Last 14 days'
+  }
+  if (salesRange.value.startsWith('year:')) {
+    return salesRange.value.slice(5)
+  }
+  return salesMonthLabel.format(new Date(`${salesRange.value.slice(6)}-01T00:00:00Z`))
+})
+function chooseSalesRange(value: string) {
+  salesRange.value = value
+  salesFilterOpen.value = false
+}
+function openSalesYear(year: string) {
+  salesOpenYear.value = salesOpenYear.value === year ? '' : year
+  salesRange.value = `year:${year}`
+}
+watch(salesFilterOpen, (open) => {
+  if (!open) {
+    return
+  }
+  if (salesRange.value.startsWith('year:')) {
+    salesOpenYear.value = salesRange.value.slice(5)
+  }
+  if (salesRange.value.startsWith('month:')) {
+    salesOpenYear.value = salesRange.value.slice(6, 10)
+  }
+})
+const salesChartMatchesRange = computed(() => {
+  const chart = salesChart.value
+  if (!chart) {
+    return false
+  }
+  if (salesRange.value === 'recent') {
+    return !chart.month && !chart.year
+  }
+  if (salesRange.value.startsWith('month:')) {
+    return chart.month === salesRange.value.slice(6)
+  }
+  return chart.year === salesRange.value.slice(5)
+})
+const salesPoints = computed(() => {
+  if (salesChartMatchesRange.value) {
+    return salesChart.value?.points ?? []
+  }
+  return salesRange.value === 'recent' ? data.value?.salesByDay ?? [] : []
+})
+const salesGrain = computed(() => salesChartMatchesRange.value ? salesChart.value?.grain ?? 'day' : 'day')
+const salesChartTitle = computed(() => {
+  if (salesRange.value === 'recent') {
+    return 'Actual sales · 14 days'
+  }
+  if (salesRange.value.startsWith('year:')) {
+    return `Actual sales · ${salesRange.value.slice(5)}`
+  }
+  const month = salesRange.value.slice(6)
+  return `Actual sales · ${salesMonthLabel.format(new Date(`${month}-01T00:00:00Z`))}`
+})
+const formatSalesLabel = (label: string) => salesGrain.value === 'month'
+  ? salesMonthLabel.format(new Date(`${label}-01T00:00:00Z`))
+  : formatDay(label)
+const formatSalesTick = (label: string) => {
+  if (salesGrain.value === 'month') {
+    return salesMonthTick.format(new Date(`${label}-01T00:00:00Z`))
+  }
+  const day = Number(label.slice(8, 10))
+  const points = salesPoints.value
+  if (points.length <= 16) {
+    return String(day)
+  }
+  const first = points[0]?.label
+  const last = points[points.length - 1]?.label
+  if (label === first || label === last || day % 5 === 0) {
+    return String(day)
+  }
+  return ''
+}
 const STATUS_COLORS: Record<string, string> = {
   pending: '#d97706',
   awaiting_payment: '#f59e0b',
@@ -145,7 +288,7 @@ const promoBars = computed(() => {
         tone="dark"
         label="Actual sales · all time"
         :value="salesMoney(kpis?.totalSales)"
-        hint="Paid rent after discounts, minus commissions and deposits held."
+        hint="Paid rent after discounts. Deposits are held. Commission comes off when the booking is fully paid and done."
         to="/admin/sales"
       >
         <template #corner>
@@ -278,7 +421,7 @@ const promoBars = computed(() => {
         size="third"
         title="Open money"
         icon="i-lucide-banknote"
-        description="Rent still to collect on confirmed bookings awaiting payment, unpaid balances, and extensions, plus deposits still held. Draft, pending approval, completed, cancelled, and archived bookings stay out of Unpaid rent."
+        description="Rent still to collect on confirmed bookings awaiting payment, unpaid balances, and extensions, plus deposits still held on fully paid open bookings. Draft, pending approval, completed, cancelled, and archived bookings stay out of Unpaid rent."
         to="/admin/rentals"
       >
         <div class="space-y-2">
@@ -332,7 +475,7 @@ const promoBars = computed(() => {
         size="half"
         title="Promo Sale"
         icon="i-lucide-badge-percent"
-        description="Sale vs regular this month. Amounts are actual sales after discounts and commission."
+        description="Sale vs regular this month. Amounts are actual sales after discounts. Commission comes off when the booking is fully paid and done."
         to="/admin/rentals"
       >
         <template v-if="promoBars.some(bar => bar.value > 0)">
@@ -472,18 +615,105 @@ const promoBars = computed(() => {
 
       <AdminTile
         size="full"
-        title="Actual sales · 14 days"
+        :title="salesChartTitle"
         icon="i-lucide-chart-line"
-        to="/admin/sales"
       >
+        <template #action>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+            <UPopover
+              v-model:open="salesFilterOpen"
+              :content="{ align: 'end', side: 'bottom', sideOffset: 6 }"
+            >
+              <button
+                id="dashboard-sales-month"
+                type="button"
+                class="inline-flex max-w-[11.5rem] items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-1 text-xs text-stone-700"
+                aria-haspopup="listbox"
+                :aria-expanded="salesFilterOpen"
+              >
+                <span class="min-w-0 truncate">{{ salesFilterLabel }}</span>
+                <UIcon
+                  name="i-lucide-chevron-down"
+                  class="size-3.5 shrink-0 text-stone-400"
+                />
+              </button>
+              <template #content>
+                <div class="min-w-44 py-1">
+                  <button
+                    type="button"
+                    class="flex w-full items-center px-3 py-1.5 text-left text-xs hover:bg-stone-50"
+                    :class="salesRange === 'recent' ? 'font-medium text-stone-900' : 'text-stone-600'"
+                    @click="chooseSalesRange('recent')"
+                  >
+                    Last 14 days
+                  </button>
+                  <div
+                    v-for="year in salesYears"
+                    :key="year"
+                  >
+                    <button
+                      type="button"
+                      class="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-left text-xs hover:bg-stone-50"
+                      :class="salesRange === `year:${year}` || salesRange.startsWith(`month:${year}`) ? 'font-medium text-stone-900' : 'text-stone-600'"
+                      @click="openSalesYear(year)"
+                    >
+                      {{ year }}
+                      <UIcon
+                        :name="salesOpenYear === year ? 'i-lucide-chevron-down' : 'i-lucide-chevron-right'"
+                        class="size-3.5 text-stone-400"
+                      />
+                    </button>
+                    <div
+                      v-if="salesOpenYear === year"
+                      class="pb-1"
+                    >
+                      <button
+                        v-for="item in salesMonthsByYear[year] ?? []"
+                        :key="item.value"
+                        type="button"
+                        class="flex w-full items-center px-3 py-1.5 pl-6 text-left text-xs hover:bg-stone-50"
+                        :class="salesRange === item.value ? 'font-medium text-stone-900' : 'text-stone-600'"
+                        @click="chooseSalesRange(item.value)"
+                      >
+                        {{ item.label }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </template>
+            </UPopover>
+            <NuxtLink
+              to="/admin/sales"
+              class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-lumen-700 hover:text-lumen-800 max-sm:min-h-11"
+            >
+              View all
+              <UIcon
+                name="i-lucide-arrow-right"
+                class="size-3.5"
+              />
+            </NuxtLink>
+          </div>
+        </template>
+        <p
+          v-if="salesRange !== 'recent' && salesChartPending && !salesChartMatchesRange"
+          class="text-sm text-stone-500"
+        >
+          Loading this range…
+        </p>
+        <p
+          v-else-if="salesRange !== 'recent' && salesChartError"
+          class="text-sm text-stone-500"
+        >
+          This range could not be loaded.
+        </p>
         <AdminLineChart
-          v-if="data?.salesByDay.length"
+          v-else-if="salesPoints.length"
           compact
-          :points="data.salesByDay"
+          :points="salesPoints"
           :format="formatMoney"
           :format-axis="formatAxisMoney"
-          :format-label="formatDay"
-          :format-tick="formatDayTick"
+          :format-label="formatSalesLabel"
+          :format-tick="formatSalesTick"
           :concealed="!salesVisible"
         />
       </AdminTile>

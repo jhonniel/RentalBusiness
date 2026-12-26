@@ -145,6 +145,7 @@ async function onGoogle() {
 <template>
   <div>
     <AuthPageHeader
+      logo
       title="Create your account"
       description="A short verification step, then you can request equipment."
     />

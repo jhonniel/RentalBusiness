@@ -74,7 +74,7 @@ export const PAYMENT_STATUSES = [
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number]
 
 /** Payments recorded on their own, apart from the booking's first payment. Stored in `metadata.kind`. */
-export const SEPARATE_PAYMENT_KINDS = ['extension', 'late_fee', 'balance', 'refund'] as const
+export const SEPARATE_PAYMENT_KINDS = ['extension', 'late_fee', 'balance', 'refund', 'deposit'] as const
 export type PaymentKind = 'booking' | (typeof SEPARATE_PAYMENT_KINDS)[number]
 
 export const PRODUCT_STATUSES = ['draft', 'active', 'coming_soon', 'hidden', 'archived'] as const
@@ -113,12 +113,32 @@ export const EQUIPMENT_STATUSES = [
   'available',
   'reserved',
   'rented',
+  'in_use',
+  'personal_use',
+  'in_merchant',
   'maintenance',
   'damaged',
   'lost',
   'retired',
 ] as const
 export type EquipmentStatus = (typeof EQUIPMENT_STATUSES)[number]
+
+export const EQUIPMENT_STATUS_LABELS: Record<EquipmentStatus, string> = {
+  available: 'Available',
+  reserved: 'Reserved',
+  rented: 'Rented',
+  in_use: 'In Use',
+  personal_use: 'Personal Use',
+  in_merchant: 'In Merchant',
+  maintenance: 'Maintenance',
+  damaged: 'Damaged',
+  lost: 'Lost',
+  retired: 'Retired',
+}
+
+export function equipmentStatusLabel(status: string) {
+  return EQUIPMENT_STATUS_LABELS[status as EquipmentStatus] ?? status.replaceAll('_', ' ')
+}
 
 export const INVENTORY_OCCUPYING_RENTAL_STATUSES = [
   'pending',

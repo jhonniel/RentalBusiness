@@ -9,7 +9,7 @@ import { calendarDateInZone } from '../../utils/datetime'
 import type { AssignAdminCommissionerInput, CancelAdminRentalInput, ContinueAdminRentalInput, CreateAdminRentalInput, EditAdminRentalExtensionInput, ExtendAdminRentalInput } from '../../utils/rental-validation'
 import type { PublicRentalExtension, PublicRentalHistoryEntry, RentalExtensionPreview, RentalPaymentChange } from '../../types/rental'
 import type { MarkAdminPaidInput } from '../../utils/payment-validation'
-import { amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, collectedPaymentFields, isRentalCode, paymentAmountAfterDepositReturn, paymentBalanceMoved, paymentChangeNote, paymentCollectedDeposit, toPublicRentalHistoryEntry, toShopRental } from '../../utils/rental'
+import { amountDue, canCancelAdminRental, canCompleteAdminRental, canMarkAdminRentalPaid, isRentalCode, paymentAmountAfterDepositReturn, paymentBalanceMoved, paymentChangeNote, paymentCollectedDeposit, paymentDepositHeld, shopCollectionFields, toPublicRentalHistoryEntry, toShopRental } from '../../utils/rental'
 import { rentalTotalAfterCredits, rentalWalletCap } from '../../utils/wallet'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { canAssignAdminCommissioner, canModifyAdminRental } from '../../utils/waiver-invite'
@@ -20,7 +20,7 @@ import { evaluateAvailability } from '../../utils/availability'
 import { getBookedQuantity, listBlockedRanges } from '../repositories/availability.repository'
 import { adminRentalGroupOf } from '../../utils/analytics'
 import { rentalActualSale, extensionPaymentStatus } from '../../utils/rental-extension'
-import { mainPaidPayment, paymentHeldDeposit, rentalPaymentBalance } from '../../utils/rental-balance'
+import { mainPaidPayment, paymentHeldDeposit, rentalBalanceUnpaid, rentalPaymentBalance } from '../../utils/rental-balance'
 import { paymentKind } from '../../utils/payment'
 import { commissionAmount } from '../../utils/commission'
 import { findProductByUuid } from '../repositories/product.repository'
@@ -54,6 +54,7 @@ import {
 } from '../repositories/rental.repository'
 import { findRentalExtension, insertRentalExtension, listExtensionAmountsByRentalIds, listExtensionStartsByRentalIds, listRentalExtensions, markRentalExtensionCancelled, updateRentalExtension } from '../repositories/rental-extension.repository'
 import { ensureBookingCustomer } from './booking-customer'
+import { loadProductAssetStockOrNull, rentableStockForProduct } from './asset-stock.service'
 import { buildQuote } from './rental.service'
 import { applyLinkedCommissioner, reconcileCommissionExpense, syncAssignedCommission } from './commissioner.service'
 import { rentalLateFee, stopLateFeeClock } from './late-fee.service'
@@ -240,6 +241,8 @@ export async function listAdminRentals(client: Client, query: {
           payments,
           extensions: rentalExtensions,
           pendingBalance: paymentBalance?.balanceDue ?? 0,
+          status: rental.status,
+          fullyPaid: rentalBalanceUnpaid(paymentBalance) === 0 && unpaidExtensionAmount(payments, rentalExtensions) === 0 && Boolean(payments.some(payment => payment.status === 'paid')),
         }),
       }
     }),
@@ -792,10 +795,7 @@ async function quoteAdminExtension(
     const blockedRanges = await listBlockedRanges(client, product.id, rental.startsOn, advanced.endsOn)
     const hasBlockedDates = blockedRanges.length > 0
     const availability = evaluateAvailability({
-      quantity: product.quantity,
-      damagedQuantity: product.damaged_quantity,
-      maintenanceQuantity: product.maintenance_quantity,
-      lostQuantity: product.lost_quantity,
+      ...rentableStockForProduct(product, await loadProductAssetStockOrNull()),
       bookedQuantity: booked,
       requestedQuantity: item.quantity,
       hasBlockedDates,
@@ -1203,11 +1203,14 @@ export async function markAdminRentalBalancePaid(
   input: MarkAdminPaidInput,
 ) {
   const { rental, identity, balance, sequence } = await loadOpenBalance(client, identifier)
-  const amount = balance?.balanceDue ?? 0
+  const rentDue = balance?.balanceDue ?? 0
+  const depositDue = balance?.depositDue ?? 0
+  const amount = addMoney(rentDue, depositDue)
   if (amount <= 0) {
     throw new AppError('This booking has no unpaid balance.', 409, ERROR_CODES.CONFLICT)
   }
 
+  const collected = shopCollectionFields(amount, rentDue, depositDue)
   let payment: Awaited<ReturnType<typeof insertPayment>>
   try {
     payment = await insertPayment(client, {
@@ -1223,8 +1226,7 @@ export async function markAdminRentalBalancePaid(
       metadata: {
         kind: 'balance',
         recordedBy: 'admin',
-        rentAmount: amount,
-        includesDeposit: false,
+        ...collected,
       },
     })
   }
@@ -1235,18 +1237,17 @@ export async function markAdminRentalBalancePaid(
     throw error
   }
 
-  // The commission share that waited for this balance is earned now, and comes off Sales today with it.
-  const commission = rental.commissioner
+  // The commission share that waited for unpaid rent is earned now, and comes off Sales today with it.
+  const commission = rentDue > 0 && rental.commissioner
     ? await syncConfirmedCommission(client, rental, identity.id, rental.commissioner.uuid)
     : null
   const commissionAdded = commission ? Math.max(0, addMoney(commission.commissionAmount, -(rental.commissionAmount ?? 0))) : 0
-  if (commissionAdded > 0) {
+  if (commissionAdded > 0 && payment) {
     payment = await updatePaymentByUuid(client, payment.uuid, {
       metadata: {
         kind: 'balance',
         recordedBy: 'admin',
-        rentAmount: amount,
-        includesDeposit: false,
+        ...collected,
         commissionAmount: commissionAdded,
       },
     })
@@ -1257,7 +1258,7 @@ export async function markAdminRentalBalancePaid(
     fromStatus: rental.status,
     toStatus: rental.status,
     changedBy: profileId,
-    note: `Admin recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the unpaid balance.${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
+    note: `Admin recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the unpaid balance.${collected.includesDeposit ? ` ${collected.depositAmount.toFixed(2)} ${BUSINESS_CURRENCY} of that is the deposit and is not a sale.` : ''}${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
   })
 
   try {
@@ -1282,7 +1283,14 @@ export async function markAdminRentalBalancePaid(
     action: 'rental.balance.paid',
     entity: 'payment_transactions',
     entityId: payment.uuid,
-    next: { rentalCode: rental.code, amount, paymentMethod: input.paymentMethod, commissionAmount: commission?.commissionAmount ?? null },
+    next: {
+      rentalCode: rental.code,
+      amount,
+      rentAmount: collected.rentAmount,
+      depositAmount: collected.depositAmount,
+      paymentMethod: input.paymentMethod,
+      commissionAmount: commission?.commissionAmount ?? null,
+    },
   })
 
   return getAdminRental(client, rental.uuid)
@@ -2155,7 +2163,7 @@ export async function markAdminRentalPaid(
   const rental = await loadAdminRental(client, identifier)
   if (!canMarkAdminRentalPaid(rental)) {
     throw new AppError(
-      amountToPay(rental) <= 0
+      amountDue(rental) <= 0
         ? 'That rental has no amount due.'
         : !rental.waiver
             ? 'The customer must sign the waiver before payment can be recorded.'
@@ -2200,8 +2208,8 @@ export async function markAdminRentalPaid(
   }
 
   const paidAt = new Date().toISOString()
-  // After confirm, Payment Receive collects the down payment (rent) only. Deposit is not part of this payable.
-  const due = amountToPay(rental)
+  // Payment Receive collects Total (rent + deposit). Sales still keep only the rent portion.
+  const due = amountDue(rental)
   const requestedAmount = input.amount === undefined ? null : Number(input.amount)
   // Treat an amount below the full due as partial even if paymentType was omitted or left as full.
   const partial = input.paymentType === 'partial'
@@ -2219,9 +2227,7 @@ export async function markAdminRentalPaid(
 
   const paymentMetadata = {
     recordedBy: 'admin',
-    includesDeposit: false,
-    depositAmount: 0,
-    rentAmount: paidNow,
+    ...shopCollectionFields(paidNow, rental.totalAmount, rental.depositAmount),
     ...(partial ? { partial: true, amountDue: due } : {}),
   }
 
@@ -2431,20 +2437,28 @@ export async function completeAdminRental(
 
   await stopLateFeeClock(client, rental, identity.id, profileId)
 
-  const payment = await findPaidPaymentByRentalId(client, identity.id)
-  if (payment && rental.depositAmount > 0 && paymentCollectedDeposit(payment.metadata)) {
+  const payments = await listPaymentsByRentalId(client, identity.id)
+  const collectors = payments.filter(row => row.status === 'paid' && paymentCollectedDeposit(row.metadata))
+  if (collectors.length > 0 && rental.depositAmount > 0) {
     const returnedAt = new Date().toISOString()
-    const metadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
-      ? payment.metadata
-      : {}
-    await updatePaymentByUuid(client, payment.uuid, {
-      amount: paymentAmountAfterDepositReturn(Number(payment.amount), rental.depositAmount),
-      metadata: {
-        ...metadata,
-        depositReturnedAt: returnedAt,
-        depositReturnedAmount: rental.depositAmount,
-      },
-    })
+    const heldTotal = collectors.reduce((sum, row) => sum + (paymentDepositHeld(row.metadata) || paymentHeldDeposit(row.metadata) || 0), 0)
+    for (const payment of collectors) {
+      const held = paymentHeldDeposit(payment.metadata) || paymentDepositHeld(payment.metadata) || (heldTotal <= 0 ? rental.depositAmount : 0)
+      if (held <= 0) {
+        continue
+      }
+      const metadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+        ? payment.metadata
+        : {}
+      await updatePaymentByUuid(client, payment.uuid, {
+        amount: paymentAmountAfterDepositReturn(Number(payment.amount), held),
+        metadata: {
+          ...metadata,
+          depositReturnedAt: returnedAt,
+          depositReturnedAmount: held,
+        },
+      })
+    }
   }
 
   const row = await updateRentalStatus(client, rental.uuid, 'completed')

@@ -317,6 +317,7 @@ describe('customer rental transitions', () => {
       totalAmount: 4700,
       commissionAmount: 500,
       commissioner: { uuid: 'c', firstName: 'Kanna', lastName: 'Latayada' },
+      status: 'active',
     })
 
     expect(sales).toMatchObject({
@@ -327,10 +328,21 @@ describe('customer rental transitions', () => {
       voucherDiscount: 0,
       rent: 4700,
       commission: 500,
+      commissionOnSale: 0,
       discounts: 300,
       grossRent: 5000,
-      shopKeeps: 4200,
+      shopKeeps: 4700,
     })
+    expect(rentalSalesBreakdown({
+      startsOn: '2026-10-21',
+      endsOn: '2026-10-26',
+      items: [{ dailyPrice: 1000, quantity: 1, lineTotal: 4700 }] as never,
+      discountAmount: 0,
+      totalAmount: 4700,
+      commissionAmount: 500,
+      commissioner: { uuid: 'c', firstName: 'Kanna', lastName: 'Latayada' },
+      status: 'completed',
+    })).toMatchObject({ commission: 500, commissionOnSale: 500, shopKeeps: 4200 })
     expect(rentalSalesBreakdown({
       startsOn: '2026-10-21',
       endsOn: '2026-10-26',
@@ -339,6 +351,7 @@ describe('customer rental transitions', () => {
       totalAmount: 4700,
       commissionAmount: 300,
       commissioner: { uuid: 'c', firstName: 'Kanna', lastName: 'Latayada' },
+      status: 'active',
       pendingExtensionAmount: 2000,
       extensionLines: [{
         uuid: 'e',
@@ -360,7 +373,8 @@ describe('customer rental transitions', () => {
       pendingExtension: 2000,
       confirmedRent: 2700,
       commission: 300,
-      shopKeeps: 2400,
+      commissionOnSale: 0,
+      shopKeeps: 2700,
     })
     expect(rentalSalesBreakdown({
       startsOn: '2026-10-28',
@@ -400,14 +414,14 @@ describe('customer rental transitions', () => {
     })).toBe(false)
     expect(amountDue({ totalAmount: 1000, depositAmount: 500 })).toBe(1500)
     expect(amountToPay({ totalAmount: 1000 })).toBe(1000)
-    // Payment Receive collects the down payment (rent) only; deposit alone is not payable here.
+    // Payment Receive collects Total (rent + deposit), including a deposit-only total.
     expect(canMarkAdminRentalPaid({
       status: 'awaiting_payment',
       waiver: { uuid: 'waiver' } as never,
       identity: { submittedAt: '2026-09-13T00:00:00.000Z' },
       totalAmount: 0,
       depositAmount: 500,
-    })).toBe(false)
+    })).toBe(true)
   })
 
   it('releases a collected deposit from sales after the return time', () => {

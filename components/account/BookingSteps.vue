@@ -5,7 +5,12 @@ const props = defineProps<{
   current: number
 }>()
 
-const steps = ['Rental details', 'Sign waiver', 'Upload ID', 'Submit request']
+const steps = [
+  { label: 'Rental details', short: 'Details' },
+  { label: 'Sign waiver', short: 'Waiver' },
+  { label: 'Upload ID', short: 'Upload ID' },
+  { label: 'Submit request', short: 'Submit' },
+]
 
 function state(index: number) {
   if (index < props.current) {
@@ -16,15 +21,15 @@ function state(index: number) {
 </script>
 
 <template>
-  <div>
+  <div class="w-full sm:w-max">
     <ol
-      class="grid grid-cols-4 gap-2 text-[11px] sm:text-xs"
+      class="grid grid-cols-4 gap-1.5 text-[11px] sm:gap-3 sm:text-xs"
       aria-label="Booking steps"
     >
       <li
         v-for="(step, index) in steps"
-        :key="step"
-        class="flex flex-col gap-2"
+        :key="step.label"
+        class="flex min-w-0 flex-col gap-1.5 sm:min-w-max sm:gap-2"
         :aria-current="state(index) === 'current' ? 'step' : undefined"
       >
         <span class="h-1 overflow-hidden rounded-full bg-[#12201a]/10">
@@ -35,7 +40,7 @@ function state(index: number) {
           />
         </span>
         <span
-          class="flex items-center gap-1.5"
+          class="flex items-center gap-1 whitespace-nowrap sm:gap-1.5"
           :class="state(index) === 'current'
             ? 'font-semibold text-[#12201a]'
             : state(index) === 'done' ? 'text-[#12201a]' : 'text-[#5b6b64]'"
@@ -43,7 +48,7 @@ function state(index: number) {
           <UIcon
             v-if="state(index) === 'done'"
             name="i-lucide-check"
-            class="booking-step-check size-3.5 shrink-0 text-emerald-600"
+            class="booking-step-check size-3 shrink-0 text-emerald-600 sm:size-3.5"
             :style="{ animationDelay: `${index * 140 + 320}ms` }"
           />
           <span
@@ -60,7 +65,10 @@ function state(index: number) {
           <span
             class="booking-step-label"
             :style="{ animationDelay: `${index * 80}ms` }"
-          >{{ step }}</span>
+          >
+            <span class="sm:hidden">{{ step.short }}</span>
+            <span class="hidden sm:inline">{{ step.label }}</span>
+          </span>
         </span>
       </li>
     </ol>

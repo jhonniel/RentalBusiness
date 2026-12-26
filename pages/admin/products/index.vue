@@ -57,6 +57,10 @@ function rentableLabel(product: { status: string, availableQuantity: number }) {
     : 'None available to rent'
 }
 
+function stockTotal(product: { assetCount?: number, quantity: number }) {
+  return product.assetCount ?? product.quantity
+}
+
 watch([search, status, categoryUuid], () => {
   page.value = 1
 })
@@ -273,7 +277,7 @@ async function deleteProduct(uuid: string) {
                 </span>
               </td>
               <td class="px-4 py-3 text-stone-600">
-                {{ product.availableQuantity }} / {{ product.quantity }}
+                {{ product.availableQuantity }} / {{ stockTotal(product) }}
               </td>
               <td class="px-4 py-3">
                 <StatusBadge :status="product.status" />
@@ -364,7 +368,7 @@ async function deleteProduct(uuid: string) {
               {{ money(product.hourlyPrice) }}/hour
             </template>
           </template>
-          · {{ product.availableQuantity }} of {{ product.quantity }} in stock
+          · {{ product.availableQuantity }} of {{ stockTotal(product) }} in stock
         </p>
         <div class="mt-3 flex flex-wrap gap-2">
           <UButton

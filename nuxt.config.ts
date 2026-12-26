@@ -141,7 +141,7 @@ export default defineNuxtConfig({
     devErrorHandler: supportErrorHandler,
     compressPublicAssets: true,
     externals: {
-      external: ['sharp'],
+      external: ['sharp', 'tesseract.js'],
     },
     serverAssets: [
       {

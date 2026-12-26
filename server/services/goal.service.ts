@@ -43,6 +43,7 @@ import {
 import { findSettingByKey, upsertSetting } from '../repositories/setting.repository'
 import { recordAudit } from '../utils/audit'
 import { getProductAvailabilityCalendar } from './availability.service'
+import { attachCommissionSaleContext } from './commission-sale.service'
 
 type Client = SupabaseClient<Database>
 
@@ -413,7 +414,7 @@ function commissionerSalesForMonth(input: {
 }
 
 export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
-  const [payments, expenses, recurring, items, pipelineRows, commissionerRentals, settings] = await Promise.all([
+  const [payments, expenseRows, recurring, items, pipelineRows, commissionerRentals, settings] = await Promise.all([
     listAnalyticsPayments(client),
     listAnalyticsExpenses(client),
     listAnalyticsRecurringExpenses(client),
@@ -422,6 +423,7 @@ export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
     listGoalCommissionerRentals(client).catch(() => []),
     loadGoalSettings(client),
   ])
+  const expenses = await attachCommissionSaleContext(client, expenseRows)
 
   const today = calendarDateInZone()
   const currentMonth = monthKey(today)

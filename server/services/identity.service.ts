@@ -1,7 +1,8 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import type { PublicRentalIdentity } from '../../types/rental'
+import type { AdminRentalIdentityDetails, PublicRentalIdentity } from '../../types/rental'
+import { ageFromBirthday } from '../../utils/id-details'
 import { canUploadAdminIdentity, toPublicRentalIdentity } from '../../utils/identity'
 import { isRentalCode } from '../../utils/rental'
 import { isUuid } from '../../utils/slug'
@@ -9,6 +10,7 @@ import { STORAGE_BUCKETS } from '../../utils/storage'
 import { isWaiverInviteUnexpired } from '../../utils/waiver-invite'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
+import { assertIdentityPhotoSharp } from '../utils/image-blur'
 import { compressImageForStorage, type UploadPart } from '../utils/image-compress'
 import { findProfileById } from '../repositories/profile.repository'
 import {
@@ -18,6 +20,12 @@ import {
   findRentalIdentityById,
 } from '../repositories/rental.repository'
 import { findIdentityByRentalId, upsertIdentityVerification } from '../repositories/identity.repository'
+import {
+  deleteIdentityDetailsByRentalId,
+  findIdentityDetailsByRentalId,
+  upsertIdentityDetails,
+} from '../repositories/identity-details.repository'
+import { extractIdentityIdDetails } from '../utils/id-ocr'
 import { findWaiverInviteByUuid } from '../repositories/waiver-invite.repository'
 import { waiverInviteTokenMatches } from '../utils/waiver-invite-token'
 import { getSupabaseAdminClient } from '../utils/supabase'
@@ -159,6 +167,8 @@ async function persistIdentityDocuments(
 
   const governmentId = await compressImageForStorage(input.files.governmentId, { label: 'government ID' })
   const selfie = await compressImageForStorage(input.files.selfie, { label: 'selfie holding the ID' })
+  await assertIdentityPhotoSharp(governmentId.data, 'government ID')
+  await assertIdentityPhotoSharp(selfie.data, 'selfie holding the ID')
   const admin = getSupabaseAdminClient()
   const governmentPath = `${input.storageUserId}/rentals/${input.rentalUuid}/government-id.jpg`
   const selfiePath = `${input.storageUserId}/rentals/${input.rentalUuid}/selfie-with-id.jpg`
@@ -189,14 +199,15 @@ async function persistIdentityDocuments(
     government_id_path: governmentPath,
     selfie_path: selfiePath,
   })
+  await deleteIdentityDetailsByRentalId(admin, identity.id)
 
   const submitted = input.signUrls === false
     ? toPublicRentalIdentity(saved)
     : await attachAdminIdentityUrls(
-      admin,
-      input.rentalUuid,
-      toPublicRentalIdentity(saved),
-    )
+        admin,
+        input.rentalUuid,
+        toPublicRentalIdentity(saved),
+      )
   await recordAudit(event, admin, {
     action: input.action,
     entity: 'rental_identity_verifications',
@@ -213,6 +224,87 @@ async function persistIdentityDocuments(
   }
 
   return submitted
+}
+
+export async function getAdminRentalIdentityDetails(
+  event: H3Event,
+  client: Client,
+  identifier: string,
+): Promise<AdminRentalIdentityDetails> {
+  const row = isUuid(identifier)
+    ? await findRentalByUuid(client, identifier)
+    : isRentalCode(identifier)
+      ? await findRentalByCode(client, identifier)
+      : null
+
+  if (!row) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const rental = await findRentalIdentity(client, row.uuid)
+  const identity = rental ? await findIdentityByRentalId(client, rental.id) : null
+  if (!rental || !identity?.id || !identity.government_id_path) {
+    throw new AppError('Identity documents are not on this rental yet.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  const cached = await findIdentityDetailsByRentalId(client, rental.id)
+  if (cached && sameInstant(cached.source_submitted_at, identity.submitted_at)) {
+    await recordAudit(event, client, {
+      action: 'rental.identity.details.view',
+      entity: 'rental_identity_details',
+      entityId: rental.uuid,
+      next: { rentalUuid: rental.uuid, rentalCode: rental.code },
+    })
+    return toAdminIdentityDetails(cached)
+  }
+
+  const download = await getSupabaseAdminClient()
+    .storage
+    .from(STORAGE_BUCKETS.privateDocuments)
+    .download(identity.government_id_path)
+
+  if (download.error || !download.data) {
+    throw new AppError('We could not open that government ID.', 404, ERROR_CODES.NOT_FOUND, { cause: download.error })
+  }
+
+  const extracted = await extractIdentityIdDetails(Buffer.from(await download.data.arrayBuffer()))
+  const saved = await upsertIdentityDetails(client, {
+    identity_id: identity.id,
+    rental_id: rental.id,
+    full_name: extracted.name,
+    birth_date: extracted.birthday,
+    address: extracted.address,
+    id_number: extracted.idNumber,
+    source_submitted_at: identity.submitted_at,
+  })
+
+  await recordAudit(event, client, {
+    action: 'rental.identity.details.view',
+    entity: 'rental_identity_details',
+    entityId: rental.uuid,
+    next: { rentalUuid: rental.uuid, rentalCode: rental.code },
+  })
+
+  return toAdminIdentityDetails(saved)
+}
+
+function sameInstant(left: string, right: string) {
+  return new Date(left).getTime() === new Date(right).getTime()
+}
+
+function toAdminIdentityDetails(row: {
+  full_name: string | null
+  birth_date: string | null
+  address: string | null
+  id_number: string | null
+}): AdminRentalIdentityDetails {
+  return {
+    name: row.full_name,
+    age: row.birth_date ? ageFromBirthday(row.birth_date) : null,
+    birthday: row.birth_date,
+    address: row.address,
+    idNumber: row.id_number,
+  }
 }
 
 export async function attachAdminIdentityUrls(

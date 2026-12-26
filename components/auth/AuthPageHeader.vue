@@ -3,12 +3,22 @@ defineProps<{
   eyebrow?: string
   title: string
   description: string
+  logo?: boolean
 }>()
 </script>
 
 <template>
   <div>
-    <p class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5b6b64]">
+    <div
+      v-if="logo"
+      class="flex justify-center"
+    >
+      <AppLogo />
+    </div>
+    <p
+      v-else
+      class="text-xs font-semibold uppercase tracking-[0.18em] text-[#5b6b64]"
+    >
       {{ eyebrow || 'JRY Rentals' }}
     </p>
     <h1 class="font-display mt-3 text-3xl tracking-tight text-[#12201a]">

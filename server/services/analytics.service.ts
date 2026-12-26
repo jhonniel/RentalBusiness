@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import type { AdminAnalytics } from '../../types/analytics'
+import type { AdminAnalytics, AdminSalesChart } from '../../types/analytics'
 import type { RentalStatus } from '../../utils/constants'
 import { BUSINESS_TIMEZONE } from '../../utils/constants'
 import {
@@ -10,8 +10,12 @@ import {
   dashboardOpenMoney,
   dashboardTodayOps,
   kitUtilizationSnapshot,
+  calendarDaysInMonth,
+  calendarMonthsInYear,
   lastCalendarDays,
   monthStart,
+  salesByMonth,
+  salesPeriodsWithData,
   promoSaleComparison,
   rentalsByStatus,
   salesByDay,
@@ -19,6 +23,7 @@ import {
   type PromoSaleBookingRow,
 } from '../../utils/analytics'
 import { calendarDateInZone } from '../../utils/datetime'
+import { AppError, ERROR_CODES } from '../utils/errors'
 import {
   countCustomerProfiles,
   listAnalyticsAddonItems,
@@ -34,6 +39,7 @@ import {
   listPromoSaleRentals,
 } from '../repositories/analytics.repository'
 import { listExtensionAmountsByRentalIds } from '../repositories/rental-extension.repository'
+import { attachCommissionSaleContext } from './commission-sale.service'
 
 type Client = SupabaseClient<Database>
 
@@ -51,11 +57,64 @@ function paymentRows(value: unknown) {
   return value ? [value] : []
 }
 
+export async function getAdminSalesChart(client: Client, query: { month?: string, year?: string } = {}): Promise<AdminSalesChart> {
+  const today = calendarDateInZone()
+  const month = query.month
+  const year = query.year
+  if (month && month > today.slice(0, 7)) {
+    throw new AppError('Choose a month that has already started.', 400, ERROR_CODES.VALIDATION_ERROR)
+  }
+  if (year && year > today.slice(0, 4)) {
+    throw new AppError('Choose a year that has already started.', 400, ERROR_CODES.VALIDATION_ERROR)
+  }
+
+  const [payments, expenseRows] = await Promise.all([
+    listAnalyticsPayments(client),
+    listAnalyticsExpenses(client),
+  ])
+  const expenses = await attachCommissionSaleContext(client, expenseRows)
+  const periods = salesPeriodsWithData(payments, expenses, today)
+
+  if (year) {
+    const months = calendarMonthsInYear(year, today)
+    if (!months.length) {
+      throw new AppError('Choose a year that has already started.', 400, ERROR_CODES.VALIDATION_ERROR)
+    }
+    const points = salesByMonth(payments, months, expenses, today)
+    return {
+      points,
+      grain: 'month',
+      month: null,
+      year,
+      startsOn: `${months[0]}-01`,
+      endsOn: today.startsWith(year) ? today : `${year}-12-31`,
+      months: periods.months,
+      years: periods.years,
+    }
+  }
+
+  const days = month ? calendarDaysInMonth(month, today) : lastCalendarDays(14, today)
+  if (month && !days.length) {
+    throw new AppError('Choose a month that has already started.', 400, ERROR_CODES.VALIDATION_ERROR)
+  }
+
+  return {
+    points: salesByDay(payments, days, expenses),
+    grain: 'day',
+    month: month ?? null,
+    year: null,
+    startsOn: days[0] ?? today,
+    endsOn: days[days.length - 1] ?? today,
+    months: periods.months,
+    years: periods.years,
+  }
+}
+
 export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics> {
   const today = calendarDateInZone()
   const monthStartsOn = monthStart(today)
 
-  const [payments, rentals, expenses, recurringExpenses, products, items, commissions, customerCount, openMoneyRentals, promoRentals, addons, addonItems] = await Promise.all([
+  const [payments, rentals, expenseRows, recurringExpenses, products, items, commissions, customerCount, openMoneyRentals, promoRentals, addons, addonItems] = await Promise.all([
     listAnalyticsPayments(client),
     listAnalyticsRentals(client),
     listAnalyticsExpenses(client),
@@ -69,6 +128,7 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
     listAnalyticsAddons(client).catch(() => []),
     listAnalyticsAddonItems(client).catch(() => []),
   ])
+  const expenses = await attachCommissionSaleContext(client, expenseRows)
 
   const now = new Date()
   const days = lastCalendarDays(14, today)

@@ -91,7 +91,8 @@ Phase 4 additions:
 
 Phase 5 additions:
 
-- `GET /api/availability` uses the anon/session client and `product_booked_quantity` (security definer)
+- `GET /api/availability` uses the anon/session client and `product_booked_quantity` (security definer). Capacity is the count of equipment assets with status `available` when the kit has assets; the server reads those statuses with the service-role client and returns only availability, never asset rows
+- Public catalog `inStock` uses the same Available-asset count on the server. Asset statuses stay admin-only
 - Availability queries reject internal `id` and require `uuid` or `slug`
 - Pages display API results only; overlap math stays in `utils/availability.ts` and SQL
 - `GET /api/availability/calendar` uses security-definer `product_occupying_ranges` and `product_blocked_ranges` and returns booked dates, pickup/return windows, and public sale days only, never rental, customer, or blocked-date identifiers
@@ -152,7 +153,7 @@ Phase 9 additions:
 
 Phase 10 additions:
 
-- Analytics, admin rental, and customer lists require an admin session
+- Analytics, admin rental, and customer lists require an admin session. The dashboard sales chart series is `GET /api/admin/analytics/sales` and returns daily or monthly aggregates only
 - Confirm is server-side only from `pending` to `awaiting_payment` (or `approved` when a voucher covers the total) and writes an audit log
 - Approve is server-side only from `paid` to `approved` and writes an audit log
 - Notifications are readable and markable only by the recipient
@@ -199,10 +200,12 @@ Phase 17 additions:
 - `rental_identity_verifications` is forced RLS; customers insert/update only their own open rentals
 - Government ID and selfie files live in `private-documents` under `{auth.uid()}/rentals/{rentalUuid}/`
 - Public APIs never return storage paths. Admins receive short-lived signed URLs
+- Name, age, birthday, address, and ID number read from the government ID live in `rental_identity_details`. Forced RLS lets only admins select that table. `GET /api/admin/rentals/[id]/identity/details` is admin-only, rate-limited, and audited without those values. Customer, guest, and commissioner APIs never return them. The admin rental page keeps them hidden until **Show details**
 - Payment create requires a signed waiver, submitted identity documents, and a shop-confirmed (`awaiting_payment`) request
-- Admins may record a shop payment (`POST /api/admin/rentals/[id]/paid`) after the waiver and identity documents are on file. Full payment is the down payment (rent) only; deposit is excluded from Payment Receive. Partial payment accepts an `amount` less than that rent due; the booking still moves to `paid` and the remainder stays open as Balance unpaid until `POST /api/admin/rentals/[id]/balance/paid`. `POST /api/admin/rentals/[id]/complete` after the return time removes a held deposit from the paid amount when that payment included one. When a paid booking changes, the paid payment is left as it was; the rent difference stays open until an admin records it with `POST /api/admin/rentals/[id]/balance/paid` or `/balance/refunded`. Balance settle endpoints are admin-only, take only a payment method, work the amount out on the server, and are audited (`rental.balance.paid`, `rental.refund.given`)
+- Admins may record a shop payment (`POST /api/admin/rentals/[id]/paid`) after the waiver and identity documents are on file. Full payment is Total (rent + deposit). Partial payment accepts an `amount` less than that total; the booking still moves to `paid` and the remainder stays open as Balance unpaid until `POST /api/admin/rentals/[id]/balance/paid`. Balance unpaid is the unpaid rest of that total. A booking already marked paid after its rent was collected stays paid and is not reopened for the deposit. The deposit portion is not a sale. `POST /api/admin/rentals/[id]/complete` after the return time removes a held deposit from the paid amount when that payment included one. When a paid booking changes, the paid payment is left as it was; the rent difference stays open until an admin records it with `POST /api/admin/rentals/[id]/balance/paid` or `/balance/refunded`. Balance settle endpoints are admin-only, take only a payment method, work the amount out on the server, and are audited (`rental.balance.paid`, `rental.refund.given`)
+- Actual sales keep paid rent until a booking is fully paid and marked `completed`. The server then takes that booking’s commission off on the later of the Manila completion date and the full-payment date. The browser does not send the deduction date, payment state, or booking status used for that rule
 - Customers create rentals as `draft` only. `POST /api/rentals/[id]/submit` moves a draft to `pending` after the waiver and identity documents are on file
-- Customers photograph a government ID and selfie in the browser. Admins upload those files and do not use the camera. A signed-in customer still needs a signed waiver before uploading identity documents. A guest waiver link can upload those photos for a `draft` or `pending` rental before the waiver is signed. Admins may upload identity photos for a `draft` or `pending` rental without that waiver
+- Customers photograph a government ID and selfie in the browser. The capture screen shows where to place the ID and how to pose a selfie holding that ID. The Government ID camera detects when a card is in the frame, fills that card with a light blue 75% opacity shape on the live preview as the ID moves or tilts, then checks sharpness. On web, opening either camera shows the live preview in a larger modal. As soon as the ID photo or the selfie photo is taken, a modal shows that photo larger. A missing ID or a blurry photo still opens that larger view, is rejected in the browser, and must be retaken. A blurry photo is also rejected on the server. Admins upload those files and do not use the camera; a blurry file is still rejected. A signed-in customer still needs a signed waiver before uploading identity documents. A guest waiver link can upload those photos for a `draft` or `pending` rental before the waiver is signed. Admins may upload identity photos for a `draft` or `pending` rental without that waiver
 - Image uploads accept JPG, PNG, WebP, and HEIC up to 15 MB. The server compresses them to JPEG before writing to Supabase Storage (S3)
 - Waiver email and phone are copied from the server-loaded profile
 

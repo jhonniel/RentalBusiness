@@ -22,6 +22,7 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 import { getBookedQuantity, listBlockedRanges, listOccupyingRanges } from '../repositories/availability.repository'
 import { findProductBySlug, findProductByUuid } from '../repositories/product.repository'
 import { listOwnDraftPendingRanges } from '../repositories/rental.repository'
+import { loadProductAssetStockOrNull, rentableStockForProduct } from './asset-stock.service'
 
 type Client = SupabaseClient<Database>
 
@@ -80,11 +81,9 @@ export async function getProductAvailability(client: Client, query: {
     returnAt: window.returnAt,
   })
   const blockedRanges = await listBlockedRanges(client, row.id, window.startsOn, window.endsOn)
+  const stock = rentableStockForProduct(row, await loadProductAssetStockOrNull())
   const result = evaluateAvailability({
-    quantity: row.quantity,
-    damagedQuantity: row.damaged_quantity,
-    maintenanceQuantity: row.maintenance_quantity,
-    lostQuantity: row.lost_quantity,
+    ...stock,
     bookedQuantity: booked,
     requestedQuantity: query.quantity,
     hasBlockedDates: blockedRanges.length > 0,
@@ -143,13 +142,9 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
     returnAt: occupyingWindows[index]?.returnAt,
     status: 'approved' as const,
   }))
+  const stock = rentableStockForProduct(row, await loadProductAssetStockOrNull())
   const closedDates = unavailableDates({
-    stock: {
-      quantity: row.quantity,
-      damagedQuantity: row.damaged_quantity,
-      maintenanceQuantity: row.maintenance_quantity,
-      lostQuantity: row.lost_quantity,
-    },
+    stock,
     bookings,
     productUuid: row.uuid,
     requestedQuantity: query.quantity,
@@ -184,12 +179,7 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
     from,
     to,
     quantity: query.quantity,
-    capacity: rentableCapacity({
-      quantity: row.quantity,
-      damagedQuantity: row.damaged_quantity,
-      maintenanceQuantity: row.maintenance_quantity,
-      lostQuantity: row.lost_quantity,
-    }),
+    capacity: rentableCapacity(stock),
     unavailableDates: dates,
     bookedDates: bookingsOnDates,
     dailySaleDates: isPriceFieldHidden(parseHiddenPriceFields(row.hidden_price_fields), 'daily')

@@ -15,7 +15,7 @@ export interface PublicPaymentMethod {
 
 export interface PublicPayment {
   uuid: string
-  /** booking, extension, late_fee, balance (extra paid after a change), or refund (given back). */
+  /** booking, extension, late_fee, balance (extra paid after a change), deposit (hold, not a sale), or refund (given back). */
   kind: PaymentKind
   amount: number
   currency: string

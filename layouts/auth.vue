@@ -2,7 +2,7 @@
 const points = [
   'Check live availability before you book',
   'Sign the digital waiver in one step',
-  'Pay deposits and keep receipts in PHP',
+  'Pay deposits and keep receipts',
 ]
 </script>
 

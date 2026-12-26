@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { RentalPaymentChange, RentalQuote } from '~/types/rental'
 import { groupAddonQuoteLines } from '~/utils/addon'
+import { rentalBalanceUnpaid } from '~/utils/rental-balance'
 
 const props = defineProps<{
   quote: RentalQuote & { commissionAmount?: number, paymentChange?: RentalPaymentChange | null }
@@ -101,11 +102,11 @@ const depositChange = computed(() => payment.value
           <dd>{{ formatMoney(Math.abs(depositChange)) }}</dd>
         </div>
         <div
-          v-if="payment.balanceDue > 0"
+          v-if="rentalBalanceUnpaid(payment) > 0"
           class="flex justify-between gap-4 font-medium text-amber-800"
         >
           <dt>Balance unpaid</dt>
-          <dd>{{ formatMoney(payment.balanceDue) }}</dd>
+          <dd>{{ formatMoney(rentalBalanceUnpaid(payment)) }}</dd>
         </div>
         <div
           v-else-if="payment.refundDue > 0"
@@ -124,11 +125,11 @@ const depositChange = computed(() => payment.value
       </template>
     </dl>
     <p
-      v-if="payment && (payment.balanceDue > 0 || payment.refundDue > 0)"
+      v-if="payment && (rentalBalanceUnpaid(payment) > 0 || payment.refundDue > 0)"
       class="mt-3 text-xs text-stone-500"
     >
-      {{ payment.balanceDue > 0
-        ? 'This stays on the booking as an unpaid balance until you mark it paid. Sales count it on that day.'
+      {{ rentalBalanceUnpaid(payment) > 0
+        ? 'This stays on the booking as the unpaid rest of Total (rent + deposit) until you mark it paid. Rent counts in Sales on that day. The deposit is not a sale.'
         : 'This stays on the booking as an amount to refund until you mark it refunded. Sales drop on that day.' }}
     </p>
     <p

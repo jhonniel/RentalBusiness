@@ -7,6 +7,7 @@ import { ADMIN_RENTAL_GROUPS, RENTAL_STATUSES } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { personDisplayName } from '~/utils/person'
 import { adminRentalBadgeStatus, isAdminRentalLate } from '~/utils/rental'
+import { rentalBalanceUnpaid } from '~/utils/rental-balance'
 import { formatPickupClock } from '~/utils/rental-window'
 import { canModifyAdminRental, canOpenAdminContinue } from '~/utils/waiver-invite'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
@@ -416,10 +417,10 @@ async function removeRental(uuid: string) {
               </div>
 
               <p
-                v-if="rental.paymentBalance && rental.paymentBalance.balanceDue > 0"
+                v-if="rentalBalanceUnpaid(rental.paymentBalance) > 0"
                 class="text-xs font-medium text-amber-800"
               >
-                Balance unpaid · {{ formatMoney(rental.paymentBalance.balanceDue) }}
+                Balance unpaid · {{ formatMoney(rentalBalanceUnpaid(rental.paymentBalance)) }}
               </p>
               <p
                 v-if="(rental.pendingExtensionAmount ?? 0) > 0"
@@ -444,13 +445,13 @@ async function removeRental(uuid: string) {
               </p>
               <span
                 class="text-base font-semibold tabular-nums text-stone-900 lg:hidden"
-                title="Actual sale: rent after discounts, minus commissions, unpaid extensions and unpaid balances. Deposit not included."
+                title="Actual sale: rent after discounts, minus unpaid extensions and unpaid balances. Commission comes off when the booking is fully paid and done. Deposit not included."
               >{{ formatMoney(rental.actualSale ?? rental.totalAmount) }}</span>
             </div>
 
             <span
               class="hidden text-sm font-medium tabular-nums text-stone-900 lg:inline"
-              title="Actual sale: rent after discounts, minus commissions, unpaid extensions and unpaid balances. Deposit not included."
+              title="Actual sale: rent after discounts, minus unpaid extensions and unpaid balances. Commission comes off when the booking is fully paid and done. Deposit not included."
             >{{ formatMoney(rental.actualSale ?? rental.totalAmount) }}</span>
             <span class="hidden shrink-0 items-center gap-1.5 lg:flex">
               <StatusBadge

@@ -99,6 +99,17 @@ export interface DashboardUtilization {
 /** @deprecated Prefer DashboardUtilization */
 export type DashboardKitUtilization = DashboardUtilization
 
+export interface AdminSalesChart {
+  points: AnalyticsPoint[]
+  grain: 'day' | 'month'
+  month: string | null
+  year: string | null
+  startsOn: string
+  endsOn: string
+  months: string[]
+  years: string[]
+}
+
 export interface AdminAnalytics {
   kpis: AnalyticsKpis
   salesByDay: AnalyticsPoint[]

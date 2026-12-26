@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { InventoryListResponse, PublicCategory, PublicProduct } from '~/types/catalog'
-import { EQUIPMENT_STATUSES } from '~/utils/constants'
+import { EQUIPMENT_STATUSES, equipmentStatusLabel } from '~/utils/constants'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { equipmentInputSchema } from '~/utils/product-validation'
 
@@ -485,7 +485,7 @@ async function onSaved() {
                 :key="item"
                 :value="item"
               >
-                {{ item }}
+                {{ equipmentStatusLabel(item) }}
               </option>
             </select>
           </label>

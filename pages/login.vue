@@ -88,6 +88,7 @@ async function onGoogle() {
 <template>
   <div>
     <AuthPageHeader
+      logo
       title="Welcome back"
       description="Sign in to manage bookings, receipts, and your profile."
     />

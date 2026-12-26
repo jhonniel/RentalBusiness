@@ -3,6 +3,12 @@ import type { Database } from '../../types/database.types'
 import type { EquipmentStatus } from '../../utils/constants'
 import { AppError, ERROR_CODES } from '../utils/errors'
 
+export const EQUIPMENT_STATUS_SETUP_MESSAGE = 'Paste the equipment asset status SQL (20261227020000_equipment_asset_use_statuses.sql) in Supabase to use In Use, Personal Use, and In Merchant.'
+
+export function isMissingEquipmentStatusCheck(error: { code?: string, message?: string } | null) {
+  return error?.code === '23514' && Boolean(error.message?.includes('equipment_assets_status_check'))
+}
+
 type Client = SupabaseClient<Database>
 
 const ASSET_SELECT = `
@@ -58,12 +64,13 @@ export async function listCurrentRentalHolds(client: Client, now = new Date().to
   })
 }
 
-/** Units on paid/out bookings that are not past return yet (upcoming + currently rented). */
+/** Units currently out: pickup has started and return is still ahead. Future bookings stay available. */
 export async function listCommittedProductQuantities(client: Client, now = new Date().toISOString()) {
   const { data, error } = await client
     .from('rental_requests')
     .select('return_at, rental_items!inner(quantity, products(uuid))')
     .in('status', [...RENTED_NOW_STATUSES])
+    .lte('pickup_at', now)
     .gt('return_at', now)
 
   if (error) {
@@ -85,6 +92,30 @@ export async function listCommittedProductQuantities(client: Client, now = new D
     }
   }
   return totals
+}
+
+/** Serialized units used for product stock and available-to-rent counts. */
+export async function listAssetStockRows(client: Client) {
+  const { data, error } = await client
+    .from('equipment_assets')
+    .select('uuid, status, products(uuid)')
+
+  if (error) {
+    throw new AppError('We could not load inventory.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return (data ?? []).flatMap((row) => {
+    const product = Array.isArray(row.products) ? row.products[0] : row.products
+    if (!row.uuid || !product?.uuid) {
+      return []
+    }
+
+    return [{
+      uuid: row.uuid as string,
+      status: String(row.status || ''),
+      productUuid: product.uuid as string,
+    }]
+  })
 }
 
 /** Active registered-device assignments for inventory "rented" labeling. */
@@ -193,6 +224,9 @@ export async function insertAsset(client: Client, values: Database['public']['Ta
     .single()
 
   if (error || !data) {
+    if (isMissingEquipmentStatusCheck(error)) {
+      throw new AppError(EQUIPMENT_STATUS_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
     throw new AppError('We could not save that asset.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 
@@ -212,6 +246,9 @@ export async function updateAssetByUuid(
     .single()
 
   if (error || !data) {
+    if (isMissingEquipmentStatusCheck(error)) {
+      throw new AppError(EQUIPMENT_STATUS_SETUP_MESSAGE, 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
     throw new AppError('We could not update that asset.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
   }
 

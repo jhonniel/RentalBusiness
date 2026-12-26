@@ -7,7 +7,7 @@ type Client = SupabaseClient<Database>
 export async function listReportPayments(client: Client) {
   const { data, error } = await client
     .from('payment_transactions')
-    .select('uuid, amount, currency, status, payment_method, paid_at, created_at, metadata, rental_requests ( uuid, code, status, deposit_amount, archived_at, payment_transactions ( amount, status, paid_at, created_at, metadata ) )')
+    .select('uuid, amount, currency, status, payment_method, paid_at, created_at, metadata, rental_requests ( uuid, code, status, total_amount, deposit_amount, archived_at, payment_transactions ( amount, status, paid_at, created_at, metadata ) )')
     .in('status', ['paid', 'refunded'])
     .order('paid_at', { ascending: false })
 
@@ -21,9 +21,22 @@ export async function listReportPayments(client: Client) {
 export async function listReportExpenses(client: Client, startsOn: string, endsOn: string) {
   const { data, error } = await client
     .from('expenses')
-    .select('uuid, name, category, vendor, reference, description, amount, status, incurred_on')
+    .select('uuid, name, category, vendor, reference, description, amount, status, incurred_on, rental_id')
     .gte('incurred_on', startsOn)
     .lte('incurred_on', endsOn)
+    .order('incurred_on', { ascending: false })
+
+  if (error) {
+    throw new AppError('We could not load expenses.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+export async function listReportSaleExpenses(client: Client) {
+  const { data, error } = await client
+    .from('expenses')
+    .select('uuid, name, category, vendor, reference, description, amount, status, incurred_on, rental_id')
     .order('incurred_on', { ascending: false })
 
   if (error) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { InventoryListResponse, ProductListResponse } from '~/types/catalog'
-import { EQUIPMENT_STATUSES } from '~/utils/constants'
+import { EQUIPMENT_STATUSES, equipmentStatusLabel } from '~/utils/constants'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { equipmentInputSchema } from '~/utils/product-validation'
 
@@ -42,7 +42,7 @@ const assetCounts = computed(() => {
   const items = data.value?.items ?? []
   return {
     ready: items.filter(asset => !asset.rental && asset.status === 'available').length,
-    rented: items.filter(asset => asset.rental || asset.status === 'rented' || asset.status === 'reserved').length,
+    rented: items.filter(asset => asset.rental || asset.status === 'rented' || asset.status === 'reserved' || asset.status === 'in_use').length,
     attention: items.filter(asset => ['maintenance', 'damaged', 'lost'].includes(asset.status)).length,
   }
 })
@@ -174,7 +174,7 @@ async function saveAsset() {
           :key="item"
           :value="item"
         >
-          {{ item }}
+          {{ equipmentStatusLabel(item) }}
         </option>
       </select>
       <select
@@ -363,7 +363,7 @@ async function saveAsset() {
                 :key="item"
                 :value="item"
               >
-                {{ item }}
+                {{ equipmentStatusLabel(item) }}
               </option>
             </select>
           </label>

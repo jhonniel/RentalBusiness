@@ -72,6 +72,8 @@ export interface PublicProduct {
   maintenanceQuantity: number
   lostQuantity: number
   availableQuantity: number
+  /** Serialized units for this kit. Stock uses this instead of `quantity` when present. */
+  assetCount?: number
   status: ProductStatus
   condition: string
   specifications: Record<string, string>

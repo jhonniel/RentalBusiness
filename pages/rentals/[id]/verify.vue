@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicRental, PublicRentalIdentity } from '~/types/rental'
 import { identityUploadFormData } from '~/utils/browser-image'
+import { identityPairPhotoError } from '~/utils/browser-image-blur'
 
 definePageMeta({
   layout: 'account',
@@ -33,14 +34,16 @@ useSiteMeta({
 })
 
 const idTips = [
-  'Use good light and avoid glare on the card.',
-  'Fit the whole card in the frame.',
+  'Lay the ID flat inside the on-screen frame.',
+  'Keep all four corners visible, with no glare.',
   'Name, photo, and ID number should be readable.',
+  'The camera checks that the ID is in the frame and sharp. If it is blurry, retake it.',
 ]
 const selfieTips = [
   'Face the camera without a cap or sunglasses.',
-  'Hold the ID beside your face, not covering it.',
+  'Hold the ID beside your chin, not covering your face.',
   'Use the same ID as in the first photo.',
+  'Hold still. A blurry photo cannot be uploaded.',
 ]
 
 const canUpload = computed(() => ['draft', 'pending'].includes(rental.value?.status ?? ''))
@@ -54,6 +57,12 @@ async function onSubmit() {
   formError.value = ''
   if (!governmentFile.value || !selfieFile.value) {
     formError.value = 'Photograph your government ID and a selfie holding that same ID.'
+    return
+  }
+
+  const photoError = await identityPairPhotoError(governmentFile.value, selfieFile.value)
+  if (photoError) {
+    formError.value = `${photoError} Retake the photo before uploading.`
     return
   }
 
@@ -106,7 +115,7 @@ async function onSubmit() {
       </div>
       <BookingSteps
         :current="2"
-        class="lg:min-w-[26rem]"
+        class="lg:shrink-0"
       />
     </div>
 
@@ -223,7 +232,7 @@ async function onSubmit() {
                   Selfie with your ID
                 </h2>
                 <p class="mt-0.5 text-sm text-[#5b6b64]">
-                  Hold the same ID next to your face.
+                  Face the camera and hold the ID beside your chin.
                 </p>
               </div>
             </div>

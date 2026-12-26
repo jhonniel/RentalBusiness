@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicRental } from '~/types/rental'
+import { rentalBalanceUnpaid } from '~/utils/rental-balance'
 import { SHOP_PAYMENT_METHODS } from '~/utils/rental'
 
 const props = defineProps<{
@@ -15,7 +16,8 @@ const { formatMoney } = useCurrency()
 const method = ref<(typeof SHOP_PAYMENT_METHODS)[number]>('cash')
 const saving = ref(false)
 const balance = computed(() => props.rental.paymentBalance ?? null)
-const owed = computed(() => balance.value?.balanceDue ?? 0)
+const owed = computed(() => rentalBalanceUnpaid(balance.value))
+const depositDue = computed(() => balance.value?.depositDue ?? 0)
 const refund = computed(() => balance.value?.refundDue ?? 0)
 
 async function settle() {
@@ -32,7 +34,11 @@ async function settle() {
     })
     toast.add({
       title: paying ? 'Balance marked paid' : 'Refund marked given',
-      description: paying ? 'Sales count it today.' : 'Sales dropped by it today.',
+      description: paying
+        ? (depositDue.value > 0
+            ? 'This payment is part of Total. Sales count the rent today. The deposit is not a sale.'
+            : 'Sales count it today.')
+        : 'Sales dropped by it today.',
       color: 'success',
     })
     emit('changed')
@@ -75,11 +81,16 @@ async function settle() {
           class="mt-1"
           :class="owed > 0 ? 'text-amber-900/80' : 'text-sky-900/80'"
         >
-          Rent due {{ formatMoney(balance.newAmount) }} · rent paid {{ formatMoney(balance.paidAmount) }}.
-          Deposit / downpayment is not included in this balance.
-          {{ owed > 0
-            ? 'This rent balance is not in Sales until you mark it paid.'
-            : 'This amount stays in Sales until you mark it refunded.' }}
+          <template v-if="owed > 0">
+            This unpaid amount is the rest of Total (rent + deposit).
+            <template v-if="depositDue > 0">
+              The deposit in it is not a sale.
+            </template>
+            It stays out of Sales until you mark it paid.
+          </template>
+          <template v-else>
+            This amount stays in Sales until you mark it refunded.
+          </template>
         </p>
       </div>
       <div class="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">

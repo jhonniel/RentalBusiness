@@ -1,7 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionerPayoutLabel, commissionPayoutFromStatuses, commissionStillToRecord, isCommissionEarned, isWaitingCommission, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
+import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionDeductedFromSale, commissionerPayoutLabel, commissionPayoutFromStatuses, commissionStillToRecord, isCommissionEarned, isWaitingCommission, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
 
 describe('commission', () => {
+  it('takes commission off the sale only after the booking is fully paid and done', () => {
+    expect(commissionDeductedFromSale('approved', true)).toBe(false)
+    expect(commissionDeductedFromSale('active', true)).toBe(false)
+    expect(commissionDeductedFromSale('returned', true)).toBe(false)
+    expect(commissionDeductedFromSale('completed', false)).toBe(false)
+    expect(commissionDeductedFromSale('completed', true)).toBe(true)
+  })
+
   it('uses the equipment daily rate for each rented day and unit', () => {
     expect(commissionAmount(150, '2026-10-20', '2026-10-21', 1)).toBe(150)
     expect(commissionAmount(150, '2026-10-20', '2026-10-22', 2)).toBe(600)

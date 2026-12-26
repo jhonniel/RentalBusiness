@@ -122,6 +122,7 @@ export const RECEIPT_PURPOSE_LABELS: Record<ReceiptPurpose, string> = {
   extension: 'Booking extension',
   late_fee: 'Late fee',
   balance: 'Balance payment',
+  deposit: 'Deposit hold',
 }
 
 /**

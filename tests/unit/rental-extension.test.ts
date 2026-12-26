@@ -27,17 +27,26 @@ describe('rental actual sale', () => {
   const main = { status: 'paid', paid_at: '2026-10-20T05:00:00Z', created_at: '2026-10-20T05:00:00Z', metadata: { recordedBy: 'admin' } }
   const extension = { uuid: 'ext-1', added_amount: 1000, created_at: '2026-10-23T05:00:00Z', cancelled_at: null }
 
-  it('counts a paid extension and takes off the commission', () => {
+  it('counts a paid extension and takes off the commission after the booking is done', () => {
+    const paid = [main, { status: 'paid', paid_at: '2026-10-24T05:00:00Z', created_at: '2026-10-24T05:00:00Z', metadata: { kind: 'extension', extensionUuid: 'ext-1' } }]
     expect(rentalActualSale({
       totalAmount: 4600,
       commissionAmount: 500,
-      payments: [main, { status: 'paid', paid_at: '2026-10-24T05:00:00Z', created_at: '2026-10-24T05:00:00Z', metadata: { kind: 'extension', extensionUuid: 'ext-1' } }],
+      payments: paid,
       extensions: [extension],
+      status: 'active',
+    })).toBe(4600)
+    expect(rentalActualSale({
+      totalAmount: 4600,
+      commissionAmount: 500,
+      payments: paid,
+      extensions: [extension],
+      status: 'completed',
     })).toBe(4100)
   })
 
   it('leaves out an unpaid extension until it is paid', () => {
-    expect(rentalActualSale({ totalAmount: 4600, commissionAmount: 400, payments: [main], extensions: [extension] })).toBe(3200)
+    expect(rentalActualSale({ totalAmount: 4600, commissionAmount: 400, payments: [main], extensions: [extension], status: 'completed' })).toBe(3600)
   })
 
   it('is the rent when there is no commission or extension', () => {

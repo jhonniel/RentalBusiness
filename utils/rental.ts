@@ -2,11 +2,13 @@ import type { PublicRental, PublicRentalHistoryEntry, PublicRentalItem, RentalPa
 import type { RentalStatus } from './constants'
 import { toPublicRentalAddonItem, type RentalAddonItemRow } from './addon'
 import { toPublicRentalIdentity, type IdentityVerificationRow } from './identity'
-import { firstPayments, isRefundPayment, type PaymentRow } from './payment'
+import { firstPayments, isRefundPayment, paymentKind, type PaymentRow } from './payment'
 import { firstReceipts, type ReceiptRow } from './receipt'
 import { toPublicRentalVoucher, type VoucherRedemptionRow } from './voucher'
 import { firstWaiverAcceptance, type WaiverAcceptanceRow } from './waiver'
 import { fromMinorUnits, toMinorUnits } from './currency'
+import { commissionDeductedFromSale } from './commission'
+import { rentalBalanceUnpaid } from './rental-balance'
 import { calendarDateInZone } from './datetime'
 import { DEFAULT_PICKUP_TIME, pickupTimeFromInstant, rentalPeriodDays, resolveRentalWindow } from './rental-window'
 
@@ -371,18 +373,49 @@ export function amountDue(rental: { totalAmount: number, depositAmount?: number 
 }
 
 /**
- * What Payment Receive collects after the booking is confirmed: the down payment (rent) only.
- * Deposit is a separate hold and is not part of that payable amount.
+ * Rent still unpaid on a booking. Dashboard unpaid rent uses this.
+ * Payment Receive collects `amountDue` (rent + deposit) as one total.
  */
 export function amountToPay(rental: { totalAmount: number }) {
   return fromMinorUnits(toMinorUnits(Math.max(0, rental.totalAmount)))
 }
 
 /**
+ * Splits a payment against the booking total. Rent is covered first; any amount
+ * above the rent is the deposit portion of that same payment.
+ */
+export function splitTotalPayment(paidNow: number, rent: number, deposit: number) {
+  const paid = toMinorUnits(Math.max(0, paidNow))
+  const rentDue = toMinorUnits(Math.max(0, rent))
+  const depositDue = toMinorUnits(Math.max(0, deposit))
+  const rentAmount = Math.min(paid, rentDue)
+  const depositAmount = Math.min(depositDue, Math.max(0, paid - rentAmount))
+  return {
+    rentAmount: fromMinorUnits(rentAmount),
+    depositAmount: fromMinorUnits(depositAmount),
+    includesDeposit: depositAmount > 0,
+  }
+}
+
+/**
+ * Payment metadata for a shop collection against Total (rent + deposit).
+ * The deposit portion stays on this payment and is not a sale.
+ */
+export function shopCollectionFields(paidNow: number, rent: number, deposit: number) {
+  const split = splitTotalPayment(paidNow, rent, deposit)
+  return {
+    includesDeposit: split.includesDeposit,
+    depositAmount: split.depositAmount,
+    rentAmount: split.rentAmount,
+  }
+}
+
+/**
  * Where a paid booking stands against its rent: rent paid so far, rent due now,
  * and the rent still to collect or to give back.
  * Rent billed on its own (extensions added after the booking was paid) stays out of this.
- * Deposit / downpayment is never part of Balance unpaid — only rent is.
+ * The rent figures stay rent-only so Sales ignore the deposit. An unpaid deposit
+ * is the rest of Total (rent + deposit) and is added as depositDue.
  */
 export function paidPaymentChange(input: {
   /** Everything collected so far, the held deposit included. */
@@ -393,11 +426,11 @@ export function paidPaymentChange(input: {
   billedSeparately?: number
   /** The deposit inside paidAmount. Defaults to depositAmount, meaning the deposit did not change. */
   heldDeposit?: number
-}): RentalPaymentChange {
+}): Omit<RentalPaymentChange, 'depositDue'> {
   const paid = toMinorUnits(Math.max(0, input.paidAmount))
   const held = input.includesDeposit ? toMinorUnits(Math.max(0, input.heldDeposit ?? input.depositAmount ?? 0)) : 0
   const rent = Math.max(0, toMinorUnits(input.totalAmount) - toMinorUnits(Math.max(0, input.billedSeparately ?? 0)))
-  // Strip deposit out of "paid" so Balance unpaid is rent-only (never carries deposit/downpayment).
+  // Strip the deposit portion so Sales and unpaid rent stay rent-only.
   const rentPaid = Math.max(0, paid - held)
   return {
     paidAmount: fromMinorUnits(rentPaid),
@@ -422,9 +455,10 @@ export function paymentChangeNote(change: RentalPaymentChange, currency: string)
 export function paymentBalanceMoved(before: RentalPaymentChange | null, after: RentalPaymentChange | null) {
   return toMinorUnits(before?.balanceDue ?? 0) !== toMinorUnits(after?.balanceDue ?? 0)
     || toMinorUnits(before?.refundDue ?? 0) !== toMinorUnits(after?.refundDue ?? 0)
+    || toMinorUnits(before?.depositDue ?? 0) !== toMinorUnits(after?.depositDue ?? 0)
 }
 
-export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'walletAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance'>) {
+export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'walletAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance' | 'status'>) {
   const extensions = rental.extensionLines ?? []
   const baseEndsOn = extensions[0]?.previousEndsOn ?? rental.endsOn
   const days = rentalPeriodDays(rental.startsOn, rental.endsOn)
@@ -443,6 +477,10 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
   const pendingBalance = Math.min(rent - pendingExtension, toMinorUnits(Math.max(0, rental.paymentBalance?.balanceDue ?? 0)))
   const confirmedRent = rent - pendingExtension - pendingBalance
   const commission = rental.commissioner ? toMinorUnits(Math.max(0, rental.commissionAmount ?? 0)) : 0
+  const fullyPaid = rental.paymentBalance
+    ? rentalBalanceUnpaid(rental.paymentBalance) === 0 && (rental.pendingExtensionAmount ?? 0) <= 0
+    : rental.status === 'completed' && (rental.pendingExtensionAmount ?? 0) <= 0 && (rental.paymentBalance?.balanceDue ?? 0) <= 0
+  const commissionOnSale = commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
   const units = rental.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0)
   const perDay = rental.commissioner ? Math.max(0, rental.commissionPerDay ?? 0) : 0
   const commissionFor = (dayCount: number) => fromMinorUnits(toMinorUnits(perDay * dayCount * units))
@@ -469,9 +507,10 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
     pendingRefund: fromMinorUnits(toMinorUnits(Math.max(0, rental.paymentBalance?.refundDue ?? 0))),
     confirmedRent: fromMinorUnits(confirmedRent),
     commission: fromMinorUnits(commission),
+    commissionOnSale: fromMinorUnits(commissionOnSale),
     discounts: fromMinorUnits(Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     grossRent: fromMinorUnits(rent + Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
-    shopKeeps: fromMinorUnits(confirmedRent - commission),
+    shopKeeps: fromMinorUnits(confirmedRent - commissionOnSale),
   }
 }
 
@@ -527,6 +566,9 @@ export function paymentDepositHeld(metadata: unknown) {
 }
 
 export function paymentSaleAmount(payment: { amount: number | string, metadata?: unknown }) {
+  if (paymentKind(payment.metadata) === 'deposit') {
+    return 0
+  }
   return Math.max(0, Math.round((Number(payment.amount) - paymentDepositHeld(payment.metadata)) * 100) / 100)
 }
 
@@ -624,7 +666,7 @@ export function canMarkAdminRentalPaid(rental: Pick<PublicRental, 'status' | 'wa
   return ['draft', 'pending', 'awaiting_payment'].includes(rental.status)
     && Boolean(rental.waiver)
     && Boolean(rental.identity)
-    && amountToPay(rental) > 0
+    && amountDue(rental) > 0
 }
 
 export const CUSTOMER_PAYABLE_RENTAL_STATUSES = ['pending', 'awaiting_payment'] as const

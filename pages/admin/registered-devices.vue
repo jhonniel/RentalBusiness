@@ -6,7 +6,7 @@ import type {
   PublicDeviceUsage,
   PublicRegisteredDevice,
 } from '~/types/registered-device'
-import { EQUIPMENT_STATUSES } from '~/utils/constants'
+import { EQUIPMENT_STATUSES, equipmentStatusLabel } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { qrSvg } from '~/utils/qr'
 import { registeredDeviceInputSchema } from '~/utils/registered-device-validation'
@@ -477,7 +477,7 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
             :key="item"
             :value="item"
           >
-            {{ item }}
+            {{ equipmentStatusLabel(item) }}
           </option>
         </select>
         <select
@@ -583,7 +583,7 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
                     :key="item"
                     :value="item"
                   >
-                    {{ item }}
+                    {{ equipmentStatusLabel(item) }}
                   </option>
                 </select>
               </label>

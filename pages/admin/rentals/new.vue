@@ -5,6 +5,7 @@ import { bookableAddonOffers, groupAddonQuoteLines } from '~/utils/addon'
 import type { PublicRental, RentalQuote } from '~/types/rental'
 import { fieldErrors } from '~/utils/auth-validation'
 import { identityUploadFormData } from '~/utils/browser-image'
+import { identityFileBlurError, identityPairBlurError } from '~/utils/browser-image-blur'
 import { calendarDateInZone, formatBusinessDateTime } from '~/utils/datetime'
 import { IMAGE_UPLOAD_ACCEPT, IMAGE_UPLOAD_HELP } from '~/utils/image-upload'
 import { hourlyDiscountNote } from '~/utils/pricing'
@@ -57,6 +58,7 @@ const selfieFile = ref<File | null>(null)
 const voucherCode = ref('')
 const errors = ref<Record<string, string>>({})
 const formError = ref('')
+const identityError = ref('')
 const pending = ref(false)
 const created = ref<{ uuid: string, waiverUrl: string } | null>(null)
 const quoting = ref(false)
@@ -252,12 +254,30 @@ watch(
   },
 )
 
-function onGovernmentChange(event: Event) {
-  governmentFile.value = (event.target as HTMLInputElement).files?.[0] ?? null
+async function takeIdentityFile(event: Event, label: string) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0] ?? null
+  identityError.value = ''
+  if (!file) {
+    return null
+  }
+
+  const blurError = await identityFileBlurError(file, label)
+  if (blurError) {
+    identityError.value = blurError
+    input.value = ''
+    return null
+  }
+
+  return file
 }
 
-function onSelfieChange(event: Event) {
-  selfieFile.value = (event.target as HTMLInputElement).files?.[0] ?? null
+async function onGovernmentChange(event: Event) {
+  governmentFile.value = await takeIdentityFile(event, 'government ID')
+}
+
+async function onSelfieChange(event: Event) {
+  selfieFile.value = await takeIdentityFile(event, 'selfie holding the ID')
 }
 
 function requestErrorMessage(error: unknown, fallback: string) {
@@ -277,11 +297,20 @@ async function copyWaiverLink() {
 
 async function onSubmit() {
   formError.value = ''
+  identityError.value = ''
   const governmentId = governmentFile.value
   const selfie = selfieFile.value
   if ((governmentId && !selfie) || (!governmentId && selfie)) {
-    formError.value = 'Upload both ID photos, or leave both empty so the customer can photograph them.'
+    identityError.value = 'Upload both ID photos, or leave both empty so the customer can photograph them.'
     return
+  }
+
+  if (governmentId && selfie) {
+    const blurError = await identityPairBlurError(governmentId, selfie)
+    if (blurError) {
+      identityError.value = blurError
+      return
+    }
   }
 
   const parsed = createAdminRentalSchema.safeParse({
@@ -876,8 +905,13 @@ async function onSubmit() {
             </p>
           </div>
           <p class="mt-2 text-sm leading-6 text-stone-500">
-            Optional. If you leave these blank, the customer photographs them before they can sign. {{ IMAGE_UPLOAD_HELP }}
+            Optional. If you leave these blank, the customer photographs them before they can sign. Lay the ID flat with all four corners visible. For the selfie, hold the ID beside the chin. Blurry photos cannot be uploaded. {{ IMAGE_UPLOAD_HELP }}
           </p>
+          <AuthAlert
+            v-if="identityError"
+            class="mt-3"
+            :description="identityError"
+          />
           <div class="mt-4 grid gap-3 sm:grid-cols-2">
             <label
               class="flex cursor-pointer flex-col items-center rounded-lg border border-dashed px-4 py-5 text-center"

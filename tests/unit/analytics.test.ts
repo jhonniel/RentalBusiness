@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { adminRentalListQuerySchema } from '../../utils/admin-validation'
-import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, isOverdueAnalyticsRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, topBookedAddons, topRentedProducts } from '../../utils/analytics'
+import { adminRentalListQuerySchema, adminSalesChartQuerySchema } from '../../utils/admin-validation'
+import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, calendarDaysInMonth, calendarMonthsInYear, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, isOverdueAnalyticsRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, salesByMonth, salesPeriodsWithData, topBookedAddons, topRentedProducts } from '../../utils/analytics'
 import { paymentSaleAmount } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 
@@ -10,6 +10,46 @@ describe('analytics dates and sales', () => {
       '2026-09-11',
       '2026-09-12',
       '2026-09-13',
+    ])
+  })
+
+  it('lists a past month in full and stops the current month at today', () => {
+    expect(calendarDaysInMonth('2026-11', '2026-12-26')).toHaveLength(30)
+    expect(calendarDaysInMonth('2026-11', '2026-12-26')[0]).toBe('2026-11-01')
+    expect(calendarDaysInMonth('2026-11', '2026-12-26').at(-1)).toBe('2026-11-30')
+    expect(calendarDaysInMonth('2026-12', '2026-12-26')).toEqual(
+      Array.from({ length: 26 }, (_, index) => `2026-12-${String(index + 1).padStart(2, '0')}`),
+    )
+    expect(calendarDaysInMonth('2026-13', '2026-12-26')).toEqual([])
+    expect(adminSalesChartQuerySchema.parse({ month: '2026-12' })).toEqual({ month: '2026-12' })
+    expect(adminSalesChartQuerySchema.parse({ year: '2026' })).toEqual({ year: '2026' })
+    expect(adminSalesChartQuerySchema.safeParse({ month: '2026-13' }).success).toBe(false)
+    expect(adminSalesChartQuerySchema.safeParse({ month: '2026-12', year: '2026' }).success).toBe(false)
+  })
+
+  it('lists only months and years that have sales activity', () => {
+    const payments = [
+      { amount: 1500, status: 'paid' as const, paid_at: '2026-12-13T02:00:00.000Z' },
+      { amount: 900, status: 'failed' as const, paid_at: '2026-10-02T02:00:00.000Z' },
+      { amount: 2000, status: 'paid' as const, paid_at: '2025-11-04T02:00:00.000Z' },
+    ]
+    const expenses = [
+      { amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-08-20' },
+      { amount: 50, status: 'void', category: 'commission', incurred_on: '2026-07-01' },
+    ]
+
+    expect(salesPeriodsWithData(payments, expenses, '2026-12-26')).toEqual({
+      months: ['2026-12', '2026-08', '2025-11'],
+      years: ['2026', '2025'],
+    })
+    expect(calendarMonthsInYear('2026', '2026-12-26')).toEqual([
+      '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06',
+      '2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12',
+    ])
+    expect(calendarMonthsInYear('2025', '2026-12-26')).toHaveLength(12)
+    expect(salesByMonth(payments, ['2025-11', '2026-12'], expenses, '2026-12-26')).toEqual([
+      { label: '2025-11', value: 2000 },
+      { label: '2026-12', value: 1500 },
     ])
   })
 
@@ -217,6 +257,39 @@ describe('dashboard open money', () => {
     expect(result).toMatchObject({
       unpaidRentBalance: 1000,
       unpaidRentBookings: 1,
+      depositsHeld: 0,
+      depositsHeldCount: 0,
+    })
+  })
+
+  it('counts a held deposit only after the booking rent is fully paid', () => {
+    const result = dashboardOpenMoney(
+      [{
+        status: 'paid',
+        totalAmount: 2000,
+        depositAmount: 500,
+        payments: [
+          {
+            amount: 1500,
+            status: 'paid',
+            paid_at: '2026-12-01T02:00:00.000Z',
+            created_at: '2026-12-01T02:00:00.000Z',
+            metadata: { includesDeposit: true, depositAmount: 500 },
+          },
+          {
+            amount: 1000,
+            status: 'paid',
+            paid_at: '2026-12-02T02:00:00.000Z',
+            created_at: '2026-12-02T02:00:00.000Z',
+            metadata: { kind: 'balance' },
+          },
+        ],
+      }],
+    )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 0,
+      unpaidRentBookings: 0,
       depositsHeld: 500,
       depositsHeldCount: 1,
     })
@@ -273,12 +346,36 @@ describe('dashboard open money', () => {
     expect(result).toMatchObject({
       unpaidRentBalance: 2995,
       unpaidRentBookings: 1,
+      depositsHeld: 0,
+      depositsHeldCount: 0,
+    })
+  })
+
+  it('holds the kit deposit on a fully paid rent-only booking until the rental is finished', () => {
+    const result = dashboardOpenMoney(
+      [{
+        status: 'approved',
+        totalAmount: 1198,
+        depositAmount: 500,
+        payments: [{
+          amount: 1198,
+          status: 'paid',
+          paid_at: '2026-12-25T02:00:00.000Z',
+          created_at: '2026-12-25T02:00:00.000Z',
+          metadata: { includesDeposit: false, depositAmount: 0, rentAmount: 1198 },
+        }],
+      }],
+    )
+
+    expect(result).toMatchObject({
+      unpaidRentBalance: 0,
+      unpaidRentBookings: 0,
       depositsHeld: 500,
       depositsHeldCount: 1,
     })
   })
 
-  it('counts the booking deposit on paid open rentals even when Payment Receive recorded rent only', () => {
+  it('holds a deposit only after that deposit was collected', () => {
     const result = dashboardOpenMoney(
       [
         {
@@ -321,8 +418,23 @@ describe('dashboard open money', () => {
     )
 
     expect(result).toMatchObject({
-      depositsHeld: 1000,
-      depositsHeldCount: 2,
+      depositsHeld: 500,
+      depositsHeldCount: 1,
+    })
+    expect(dashboardOpenMoney([{
+      status: 'approved',
+      totalAmount: 2965.05,
+      depositAmount: 500,
+      payments: [{
+        amount: 569.05,
+        status: 'paid',
+        paid_at: '2026-12-20T02:00:00.000Z',
+        created_at: '2026-12-20T02:00:00.000Z',
+        metadata: { includesDeposit: false, depositAmount: 0 },
+      }],
+    }])).toMatchObject({
+      depositsHeld: 0,
+      depositsHeldCount: 0,
     })
   })
 
@@ -568,7 +680,7 @@ describe('promo sale comparison', () => {
       endsOn: '2026-12-12',
       saleBookings: 2,
       regularBookings: 1,
-      saleRentAmount: 1700,
+      saleRentAmount: 1800,
       regularRentAmount: 1000,
       leader: 'sale',
     })
@@ -588,11 +700,11 @@ describe('promo sale comparison', () => {
       },
     ], '2026-12-01', '2026-12-31')
 
-    // rent 800 - unpaid balance 400 - commission 50 = 350
+    // rent 800 - unpaid balance 400 = 400. Commission waits until the booking is done.
     expect(result).toMatchObject({
       saleBookings: 1,
       regularBookings: 0,
-      saleRentAmount: 350,
+      saleRentAmount: 400,
       leader: 'sale',
     })
   })
@@ -649,30 +761,53 @@ describe('actual sales', () => {
     expect(actualSalesOn(payments, expenses, '2026-10-20', '2026-10-20')).toBe(2300)
   })
 
-  it('takes each booking commission off on the day that booking was paid, not the day it was approved', () => {
+  it('takes each booking commission off on the day that booking is done, not the day it was paid or approved', () => {
     const payments = [
       { rental_id: 51, amount: 1500, status: 'paid' as const, paid_at: '2026-11-12T05:29:00.000Z', metadata: { includesDeposit: true, depositAmount: 500 } },
       { rental_id: 49, amount: 2500, status: 'paid' as const, paid_at: '2026-11-17T01:40:00.000Z', metadata: { includesDeposit: true, depositAmount: 500 } },
       { rental_id: 24, amount: 3600, status: 'paid' as const, paid_at: '2026-10-20T07:06:00.000Z' },
       { rental_id: 24, amount: 1000, status: 'paid' as const, paid_at: '2026-10-25T06:10:00.000Z', metadata: { kind: 'extension' } },
     ]
-    const expenses = [
-      { rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17' },
-      { rental_id: 49, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17' },
-      { rental_id: 24, amount: 500, status: 'pending', category: 'commission', incurred_on: '2026-10-23' },
-      { rental_id: 99, amount: 300, status: 'void', category: 'commission', incurred_on: '2026-11-17' },
+    const open = [
+      { rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active' },
+      { rental_id: 49, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'approved' },
+      { rental_id: 24, amount: 500, status: 'pending', category: 'commission', incurred_on: '2026-10-23', rentalStatus: 'returned' },
+      { rental_id: 99, amount: 300, status: 'void', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'completed', completedOn: '2026-11-20' },
+    ]
+    const done = [
+      { ...open[0], rentalStatus: 'completed', completedOn: '2026-11-20', fullyPaid: true, fullyPaidOn: '2026-11-12' },
+      { ...open[1], rentalStatus: 'completed', completedOn: '2026-11-22', fullyPaid: true, fullyPaidOn: '2026-11-17' },
+      { ...open[2], rentalStatus: 'completed', completedOn: '2026-10-28', fullyPaid: true, fullyPaidOn: '2026-10-25' },
+      open[3],
+    ]
+    const doneUnpaid = [
+      { ...open[0], rentalStatus: 'completed', completedOn: '2026-11-20', fullyPaid: false },
+      { ...open[1], rentalStatus: 'completed', completedOn: '2026-11-22', fullyPaid: false },
+      { ...open[2], rentalStatus: 'completed', completedOn: '2026-10-28', fullyPaid: false },
+      open[3],
     ]
 
     expect([...rentalSaleDates(payments)]).toEqual([[51, '2026-11-12'], [49, '2026-11-17'], [24, '2026-10-20']])
-    expect(salesByDay(payments, ['2026-11-12', '2026-11-17', '2026-10-20', '2026-10-23', '2026-10-25'], expenses)).toEqual([
-      { label: '2026-11-12', value: 900 },
-      { label: '2026-11-17', value: 1800 },
-      { label: '2026-10-20', value: 3100 },
+    expect(salesByDay(payments, ['2026-11-12', '2026-11-17', '2026-11-20', '2026-10-20', '2026-10-23', '2026-10-25'], open)).toEqual([
+      { label: '2026-11-12', value: 1000 },
+      { label: '2026-11-17', value: 2000 },
+      { label: '2026-11-20', value: 0 },
+      { label: '2026-10-20', value: 3600 },
       { label: '2026-10-23', value: 0 },
       { label: '2026-10-25', value: 1000 },
     ])
-    expect(actualSalesOn(payments, expenses, '2026-11-01', '2026-11-30')).toBe(2700)
-    expect(actualSalesOn(payments, expenses, '1970-01-01', '2026-11-30')).toBe(6800)
+    expect(salesByDay(payments, ['2026-11-12', '2026-11-20', '2026-11-22', '2026-10-28'], done)).toEqual([
+      { label: '2026-11-12', value: 1000 },
+      { label: '2026-11-20', value: -100 },
+      { label: '2026-11-22', value: -200 },
+      { label: '2026-10-28', value: -500 },
+    ])
+    expect(actualSalesOn(payments, open, '2026-11-01', '2026-11-30')).toBe(3000)
+    expect(actualSalesOn(payments, doneUnpaid, '2026-11-01', '2026-11-30')).toBe(3000)
+    expect(actualSalesOn(payments, done, '2026-11-01', '2026-11-30')).toBe(2700)
+    expect(actualSalesOn(payments, done, '1970-01-01', '2026-11-30')).toBe(6800)
+    expect(actualSalesOn(payments, [{ ...done[0], fullyPaidOn: '2026-11-25' }], '2026-11-20', '2026-11-20')).toBe(0)
+    expect(actualSalesOn(payments, [{ ...done[0], fullyPaidOn: '2026-11-25' }], '2026-11-25', '2026-11-25')).toBe(-100)
   })
 
   it('accepts the rental list groups and rejects unknown ones', () => {

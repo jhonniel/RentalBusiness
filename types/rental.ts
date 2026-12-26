@@ -13,6 +13,15 @@ export interface PublicRentalIdentity {
   selfieUrl?: string | null
 }
 
+/** Admin-only reading of a government ID. Never send this on customer or guest APIs. */
+export interface AdminRentalIdentityDetails {
+  name: string | null
+  age: number | null
+  birthday: string | null
+  address: string | null
+  idNumber: string | null
+}
+
 export interface PublicRentalItem {
   uuid: string
   quantity: number
@@ -206,6 +215,8 @@ export type RentalPaymentChange = {
   newAmount: number
   /** Rent still to collect from the customer. Zero when nothing more is owed. */
   balanceDue: number
+  /** Deposit still to collect as part of Total (rent + deposit). Not a sale. */
+  depositDue: number
   /** Rent to give back to the customer. Zero when nothing is owed back. */
   refundDue: number
 }

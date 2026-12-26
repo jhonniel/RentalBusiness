@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import type { PublicRental } from '~/types/rental'
+import type { AdminRentalIdentityDetails, PublicRental } from '~/types/rental'
 import type { AdminSystemUser } from '~/types/notification'
 import type { PublicRegisteredDevice, PublicRentalDeviceRecord } from '~/types/registered-device'
 import RentalSaleBadge from '~/components/RentalSaleBadge.vue'
-import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
+import { formatBookingDate, formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { RECEIPT_RECEIVED_BY } from '~/utils/constants'
-import { adminRentalBadgeStatus, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
+import { adminRentalBadgeStatus, amountDue, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canMarkAdminRentalPaid, rentalSalesBreakdown, SHOP_PAYMENT_METHODS } from '~/utils/rental'
+import { rentalBalanceUnpaid } from '~/utils/rental-balance'
 import { canSendFeedback } from '~/utils/feedback'
 import { LATE_FEE_OUT_STATUSES } from '~/utils/late-fee'
 import { renderWaiverBody } from '~/utils/waiver'
@@ -40,6 +41,10 @@ const deletePending = ref(false)
 const cancelOpen = ref(false)
 const cancelling = ref(false)
 const cancelReason = ref('')
+const identityDetailsOpen = ref(false)
+const identityDetailsPending = ref(false)
+const identityDetailsError = ref('')
+const identityDetails = ref<AdminRentalIdentityDetails | null>(null)
 
 const { data: rental, error, refresh } = await useFetch<PublicRental>(
   () => `/api/admin/rentals/${identifier.value}`,
@@ -262,6 +267,45 @@ function toggleRemoveAll(checked: boolean) {
 
 async function refreshRentalDevices() {
   await Promise.all([refreshDevices(), refreshAssignableCatalog(), refresh()])
+}
+
+function clearIdentityDetails() {
+  identityDetailsOpen.value = false
+  identityDetailsError.value = ''
+  identityDetails.value = null
+}
+
+async function onIdentityUploaded() {
+  clearIdentityDetails()
+  await refresh()
+}
+
+async function toggleIdentityDetails() {
+  if (!rental.value) {
+    return
+  }
+  if (identityDetailsOpen.value) {
+    identityDetailsOpen.value = false
+    return
+  }
+
+  identityDetailsPending.value = true
+  identityDetailsError.value = ''
+  try {
+    identityDetails.value = await $fetch<AdminRentalIdentityDetails>(
+      `/api/admin/rentals/${rental.value.uuid}/identity/details`,
+    )
+    identityDetailsOpen.value = true
+  }
+  catch (error) {
+    const payload = typeof error === 'object' && error && 'data' in error
+      ? (error as { data?: { message?: string } }).data
+      : null
+    identityDetailsError.value = payload?.message || 'We could not read those ID details.'
+  }
+  finally {
+    identityDetailsPending.value = false
+  }
 }
 
 async function assignRentalDevices() {
@@ -616,16 +660,15 @@ async function finishRental(options: { force?: boolean } = {}) {
   }
 }
 
-/** Rent only — deposit/downpayment hold is deducted from rent+deposit. */
-const markPaidDue = computed(() => rental.value ? amountToPay(rental.value) : 0)
+/** Payment Receive collects Total (rent + deposit). */
+const markPaidDue = computed(() => rental.value ? amountDue(rental.value) : 0)
 const markPaidTotal = computed(() => rental.value ? amountDue(rental.value) : 0)
-const markPaidDeposit = computed(() => rental.value ? Math.max(0, rental.value.depositAmount ?? 0) : 0)
 const balanceToPay = computed(() => {
   if (!rental.value) {
     return 0
   }
   const extensionDue = Math.max(0, rental.value.pendingExtensionAmount ?? 0)
-  const balanceDue = Math.max(0, rental.value.paymentBalance?.balanceDue ?? 0)
+  const balanceDue = rentalBalanceUnpaid(rental.value.paymentBalance)
   if (balanceDue > 0 || extensionDue > 0) {
     return Math.round((balanceDue + extensionDue) * 100) / 100
   }
@@ -693,7 +736,7 @@ async function markPaid() {
         ...(partial && amount !== null ? { amount } : {}),
       },
     })
-    const balanceLeft = updated.paymentBalance?.balanceDue ?? 0
+    const balanceLeft = rentalBalanceUnpaid(updated.paymentBalance)
     const customerEmail = updated.customer?.email?.trim() || ''
     const walkInEmail = !customerEmail
       || (customerEmail.toLowerCase().startsWith('booking.') && customerEmail.toLowerCase().endsWith('@guests.jryrentals.online'))
@@ -978,15 +1021,8 @@ async function removeRental() {
         >
           <div class="rounded-md bg-white px-3 py-2 text-sm tabular-nums text-stone-700">
             <div class="flex justify-between gap-2">
-              <span class="text-stone-500">Total</span>
+              <span class="text-stone-500">Total (rent + deposit)</span>
               <span>{{ formatMoney(markPaidTotal) }}</span>
-            </div>
-            <div
-              v-if="markPaidDeposit > 0"
-              class="mt-1 flex justify-between gap-2"
-            >
-              <span class="text-stone-500">Deposit / downpayment</span>
-              <span>−{{ formatMoney(markPaidDeposit) }}</span>
             </div>
             <div class="mt-1 flex justify-between gap-2 border-t border-stone-100 pt-1 font-medium text-stone-900">
               <span>Balance to pay</span>
@@ -1099,11 +1135,8 @@ async function removeRental() {
                     · {{ formatMoney(balanceToPay) }} left to pay
                   </template>
                 </template>
-                <template v-else-if="markPaidDeposit > 0">
-                  {{ formatMoney(markPaidTotal) }} total − {{ formatMoney(markPaidDeposit) }} deposit = {{ formatMoney(markPaidDue) }}
-                </template>
                 <template v-else>
-                  Not paid yet
+                  {{ formatMoney(markPaidTotal) }} total · not paid yet
                 </template>
               </dd>
             </div>
@@ -1780,6 +1813,69 @@ async function removeRental() {
                   </p>
                 </figure>
               </div>
+              <div class="mt-4">
+                <UButton
+                  type="button"
+                  color="neutral"
+                  variant="outline"
+                  size="sm"
+                  :loading="identityDetailsPending"
+                  @click="toggleIdentityDetails"
+                >
+                  {{ identityDetailsOpen ? 'Hide details' : 'Show details' }}
+                </UButton>
+                <p
+                  v-if="identityDetailsError"
+                  class="mt-2 text-sm text-red-700"
+                >
+                  {{ identityDetailsError }}
+                </p>
+                <dl
+                  v-if="identityDetailsOpen && identityDetails"
+                  class="mt-3 grid gap-2 rounded-xl border border-stone-100 bg-stone-50 p-3 sm:grid-cols-2"
+                >
+                  <div>
+                    <dt class="text-xs text-stone-500">
+                      Name
+                    </dt>
+                    <dd class="mt-0.5 text-stone-900">
+                      {{ identityDetails.name || 'Not found' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-stone-500">
+                      Age
+                    </dt>
+                    <dd class="mt-0.5 text-stone-900">
+                      {{ identityDetails.age ?? 'Not found' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-stone-500">
+                      Birthday
+                    </dt>
+                    <dd class="mt-0.5 text-stone-900">
+                      {{ identityDetails.birthday ? formatBookingDate(identityDetails.birthday) : 'Not found' }}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-stone-500">
+                      ID number
+                    </dt>
+                    <dd class="mt-0.5 break-words text-stone-900">
+                      {{ identityDetails.idNumber || 'Not found' }}
+                    </dd>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <dt class="text-xs text-stone-500">
+                      Address
+                    </dt>
+                    <dd class="mt-0.5 text-stone-900">
+                      {{ identityDetails.address || 'Not found' }}
+                    </dd>
+                  </div>
+                </dl>
+              </div>
             </template>
             <p
               v-else
@@ -1791,7 +1887,7 @@ async function removeRental() {
               class="mt-4"
               plain
               :rental="rental"
-              @uploaded="refresh"
+              @uploaded="onIdentityUploaded"
             />
           </section>
 
@@ -1869,7 +1965,12 @@ async function removeRental() {
                     Commissions
                   </dt>
                   <dd class="mt-0.5 text-sm font-medium tabular-nums">
-                    −{{ formatMoney(sales.commission) }}
+                    <template v-if="sales.commissionOnSale > 0">
+                      −{{ formatMoney(sales.commission) }}
+                    </template>
+                    <template v-else>
+                      {{ formatMoney(sales.commission) }} when fully paid and done
+                    </template>
                   </dd>
                 </div>
                 <div>
@@ -1898,6 +1999,12 @@ async function removeRental() {
                 class="mt-3 text-xs text-sky-200"
               >
                 {{ formatMoney(sales.pendingRefund) }} is still to refund. Sales reports keep it until it is marked refunded.
+              </p>
+              <p
+                v-if="rental.commissioner && sales.commission > 0 && sales.commissionOnSale <= 0"
+                class="mt-3 text-xs text-white/70"
+              >
+                Commission of {{ formatMoney(sales.commission) }} comes off this sale when the booking is fully paid and done.
               </p>
             </div>
             <ul class="mt-3 divide-y divide-stone-100">
@@ -2056,8 +2163,8 @@ async function removeRental() {
                 v-if="rental.commissioner"
                 class="flex justify-between gap-4 text-stone-600"
               >
-                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}</dt>
-                <dd>−{{ formatMoney(sales.commission) }}</dd>
+                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}{{ sales.commissionOnSale > 0 ? '' : ' · comes off when fully paid and done' }}</dt>
+                <dd>{{ sales.commissionOnSale > 0 ? '−' : '' }}{{ formatMoney(sales.commission) }}</dd>
               </div>
               <div class="flex justify-between gap-4 font-medium text-stone-900">
                 <dt>Shop sales</dt>
@@ -2071,19 +2178,19 @@ async function removeRental() {
                 v-if="rental.depositAmount > 0"
                 class="flex justify-between gap-4 text-stone-600"
               >
-                <dt>Deposit / downpayment</dt>
-                <dd>−{{ formatMoney(rental.depositAmount) }}</dd>
+                <dt>Deposit in this total</dt>
+                <dd>{{ formatMoney(rental.depositAmount) }}</dd>
               </div>
               <div class="flex justify-between gap-4 font-medium text-stone-900">
                 <dt>Balance to pay</dt>
                 <dd>{{ formatMoney(balanceToPay) }}</dd>
               </div>
               <div
-                v-if="(rental.paymentBalance?.balanceDue ?? 0) > 0"
+                v-if="rentalBalanceUnpaid(rental.paymentBalance) > 0"
                 class="flex justify-between gap-4 font-medium text-amber-800"
               >
                 <dt>Still unpaid after payment</dt>
-                <dd>{{ formatMoney(rental.paymentBalance!.balanceDue) }}</dd>
+                <dd>{{ formatMoney(rentalBalanceUnpaid(rental.paymentBalance)) }}</dd>
               </div>
             </dl>
           </section>

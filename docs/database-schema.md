@@ -101,7 +101,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 
 - `id`, `uuid`, `product_id`, `asset_code` (unique, e.g. `CAM-0001`)
 - `serial_number`, `condition`, `status`
-- statuses: `available` \| `reserved` \| `rented` \| `maintenance` \| `damaged` \| `lost` \| `retired`
+- statuses: `available` \| `reserved` \| `rented` \| `in_use` \| `personal_use` \| `in_merchant` \| `maintenance` \| `damaged` \| `lost` \| `retired`. Admin labels are Available, Reserved, Rented, In Use, Personal Use, In Merchant, Maintenance, Damaged, Lost, and Retired. Needs `20261227020000_equipment_asset_use_statuses.sql` before In Use, Personal Use, or In Merchant can be saved.
 - `purchase_cost`, `purchase_date`, `replacement_value`
 - Registered-device fields (`20261125100000_registered_devices.sql`): `public_code` (unique `jry-dev-…` QR token, auto-generated), optional `label`, `bag_pin`, `wifi_name`, `wifi_password`, `bag_contents` (jsonb string array). Empty `bag_contents` falls back to product `included_accessories` on the public scan page.
 
@@ -175,6 +175,13 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `submitted_at`
 
 **Relationship:** `rental_requests` 1 → 0..1 `rental_identity_verifications`
+
+**rental_identity_details**
+- `id`, `uuid`, `identity_id` (unique), `rental_id` (unique)
+- `full_name`, `birth_date`, `address`, `id_number` (admin-only reading of the government ID; age is computed from `birth_date`)
+- `source_submitted_at`, `extracted_at`
+
+**Relationship:** `rental_identity_verifications` 1 → 0..1 `rental_identity_details`. Forced RLS; only admins may select. Customers and guests have no access.
 
 **product_booked_window(product_id, pickup_at, return_at)**
 
@@ -461,7 +468,7 @@ Product-level rollups (derived, not blindly trusted from the client):
 
 - `total_quantity`
 - `available_quantity` (generated from quantity minus reserved/rented/damaged/maintenance/lost; date-aware stock uses `product_booked_quantity`)
-- Admin product APIs overwrite response `availableQuantity` / `rentedQuantity` with live holds: sellable capacity (`quantity − damaged − maintenance − lost`) minus units on paid/approved/ready_for_pickup/active/overdue rentals with `return_at` still in the future. Do not trust the generated column alone for “available to rent” badges. Public catalog APIs expose `inStock` only (no unit counts).
+- Admin product APIs overwrite response `availableQuantity` / `rentedQuantity` / `assetCount` from equipment assets. Stock is the asset count. Available to rent counts only assets whose status is `available` and that are not on a paid/approved/ready_for_pickup/active/overdue rental whose pickup has started and whose `return_at` is still in the future. Other asset statuses stay out of available to rent. A booking that has not started yet stays in available stock. Date booking capacity uses the Available asset count when the kit has assets, then holds units only on the days that booking covers. Kits with no assets keep sellable product quantity. Do not trust the generated column alone for “available to rent” badges. Public catalog APIs expose `inStock` only (no unit counts).
 - `reserved_quantity`
 - `rented_quantity`
 - `damaged_quantity`
@@ -487,6 +494,8 @@ Phase 15: `quote_rental_line` and item triggers copy catalog prices onto `rental
 Phase 16: `payment_methods` stores admin QR payment options. Authenticated customers may select active rows. Writes are admin-only. QR files live in the public `payment-qr-images` bucket.
 
 Phase 17: `rental_identity_verifications` stores government ID and selfie-with-ID paths in `private-documents`. Customers write only their own open rentals. Public APIs never return storage paths.
+
+Phase 70: `rental_identity_details` stores the name, birthday, address, and ID number read from that government ID (`supabase/migrations/20261226120000_identity_details.sql`). Only admins can select the row. Customer and guest APIs never return those fields.
 
 Vouchers: `vouchers` is admin-only. `voucher_redemptions` is one per rental and cascades on rental delete. Item-total sync preserves `discount_amount`.
 

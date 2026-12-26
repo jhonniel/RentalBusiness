@@ -40,6 +40,13 @@ export const adminCalendarQuerySchema = z.object({
   status: z.enum(CALENDAR_RENTAL_STATUSES).optional(),
 }).strict()
 
+export const adminSalesChartQuerySchema = z.object({
+  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Choose a month as YYYY-MM.').optional(),
+  year: z.string().regex(/^\d{4}$/, 'Choose a year as YYYY.').optional(),
+}).strict().refine(query => !(query.month && query.year), {
+  message: 'Choose a month or a year.',
+})
+
 export const adminCalendarFindQuerySchema = z.object({
   code: z.string()
     .trim()

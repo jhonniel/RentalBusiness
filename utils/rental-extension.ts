@@ -1,3 +1,4 @@
+import { commissionDeductedFromSale } from './commission'
 import { paymentKind } from './payment'
 
 export type ExtensionPaymentStatus = 'included' | 'unpaid' | 'paid'
@@ -35,6 +36,9 @@ export function rentalActualSale(input: {
   extensions: Array<{ uuid: string, added_amount: number | string, created_at: string, cancelled_at?: string | null }>
   /** Rent still unpaid after the booking changed. It is not a sale until it is marked paid. */
   pendingBalance?: number
+  /** Commission comes off the sale only after the booking is fully paid and marked done. */
+  status?: string | null
+  fullyPaid?: boolean
 }) {
   const paid = input.payments.filter(payment => payment.status === 'paid')
   const main = paid
@@ -54,8 +58,10 @@ export function rentalActualSale(input: {
     .reduce((sum, extension) => sum + Math.round(Number(extension.added_amount) * 100), 0)
     + Math.round(Math.max(0, input.pendingBalance ?? 0) * 100)
   const rent = Math.round(Math.max(0, input.totalAmount) * 100)
-  const commission = Math.round(Math.max(0, input.commissionAmount) * 100)
-  return Math.max(0, rent - Math.min(rent, pending) - commission) / 100
+  const unpaid = Math.min(rent, pending)
+  const fullyPaid = input.fullyPaid ?? unpaid === 0
+  const commission = commissionDeductedFromSale(input.status, fullyPaid) ? Math.round(Math.max(0, input.commissionAmount) * 100) : 0
+  return Math.max(0, rent - unpaid - commission) / 100
 }
 
 export function separatelyBilledExtensionTotal(extensions: {

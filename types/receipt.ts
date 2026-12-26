@@ -20,7 +20,7 @@ export interface ReceiptSnapshotAddonItem {
   lineTotal: number
 }
 
-export type ReceiptPurpose = 'booking' | 'extension' | 'late_fee' | 'balance'
+export type ReceiptPurpose = 'booking' | 'extension' | 'late_fee' | 'balance' | 'deposit'
 
 export interface ReceiptStatementLine {
   receiptNumber: string

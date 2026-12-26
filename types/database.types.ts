@@ -12,7 +12,7 @@ export type Json
 
 export type ProfileRole = 'admin' | 'customer' | 'commissioner'
 export type ProductStatus = 'draft' | 'active' | 'coming_soon' | 'hidden' | 'archived'
-export type EquipmentStatus = 'available' | 'reserved' | 'rented' | 'maintenance' | 'damaged' | 'lost' | 'retired'
+export type EquipmentStatus = 'available' | 'reserved' | 'rented' | 'in_use' | 'personal_use' | 'in_merchant' | 'maintenance' | 'damaged' | 'lost' | 'retired'
 export type RentalStatus
   = | 'draft'
     | 'pending'
@@ -1005,6 +1005,58 @@ export interface Database {
             columns: ['customer_id']
             isOneToOne: false
             referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      rental_identity_details: {
+        Row: {
+          id: number
+          uuid: string
+          identity_id: number
+          rental_id: number
+          full_name: string | null
+          birth_date: string | null
+          address: string | null
+          id_number: string | null
+          source_submitted_at: string
+          extracted_at: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          identity_id: number
+          rental_id: number
+          source_submitted_at: string
+          uuid?: string
+          full_name?: string | null
+          birth_date?: string | null
+          address?: string | null
+          id_number?: string | null
+          extracted_at?: string
+        }
+        Update: {
+          full_name?: string | null
+          birth_date?: string | null
+          address?: string | null
+          id_number?: string | null
+          source_submitted_at?: string
+          extracted_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'rental_identity_details_identity_id_fkey'
+            columns: ['identity_id']
+            isOneToOne: true
+            referencedRelation: 'rental_identity_verifications'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'rental_identity_details_rental_id_fkey'
+            columns: ['rental_id']
+            isOneToOne: true
+            referencedRelation: 'rental_requests'
             referencedColumns: ['id']
           },
         ]
