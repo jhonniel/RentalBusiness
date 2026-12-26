@@ -164,7 +164,7 @@ watch(selectedTime, (value) => {
 <template>
   <label class="block text-sm tracking-normal">
     <span class="mb-2 block text-xs font-medium text-[#5b6b64]">
-      {{ label || 'Pickup time' }}
+      {{ label || 'Pickup & Return time' }}
     </span>
     <select
       :value="!flexible && !visibleSlots.length ? '' : selectedTime"

@@ -402,7 +402,7 @@ async function onSubmit() {
               <div
                 v-if="hourlyBooking"
                 key="hour"
-                class="mt-5 grid gap-4 sm:grid-cols-3"
+                class="mt-5 grid gap-4"
               >
                 <BookingDateField
                   v-model="form.startsOn"
@@ -448,7 +448,7 @@ async function onSubmit() {
               <div
                 v-else
                 key="day"
-                class="mt-5 grid gap-4 sm:grid-cols-3"
+                class="mt-5 grid gap-4"
               >
                 <BookingDateRange
                   v-model:starts-on="form.startsOn"
@@ -541,30 +541,30 @@ async function onSubmit() {
                     />
                   </span>
                   <span class="min-w-0">
-                  <span class="block font-medium text-[#12201a]">
-                    {{ addonGroupName(group.members) }}
-                  </span>
-                  <span
-                    v-if="group.unitPrice > 0 || !group.bookable || group.available < 1"
-                    class="mt-0.5 block text-[#5b6b64]"
-                  >
-                    <template v-if="group.unitPrice > 0">
-                      {{ formatMoney(group.unitPrice) }}
-                    </template>
-                    <template v-if="!group.bookable || group.available < 1">
+                    <span class="block font-medium text-[#12201a]">
+                      {{ addonGroupName(group.members) }}
+                    </span>
+                    <span
+                      v-if="group.unitPrice > 0 || !group.bookable || group.available < 1"
+                      class="mt-0.5 block text-[#5b6b64]"
+                    >
                       <template v-if="group.unitPrice > 0">
-                        ·
+                        {{ formatMoney(group.unitPrice) }}
                       </template>
-                      Not available
-                    </template>
-                  </span>
-                  <span
-                    v-for="member in group.members.filter(item => item.description)"
-                    :key="`${member.uuid}-description`"
-                    class="mt-1 block text-xs leading-5 text-[#5b6b64]"
-                  >
-                    {{ member.description }}
-                  </span>
+                      <template v-if="!group.bookable || group.available < 1">
+                        <template v-if="group.unitPrice > 0">
+                          ·
+                        </template>
+                        Not available
+                      </template>
+                    </span>
+                    <span
+                      v-for="member in group.members.filter(item => item.description)"
+                      :key="`${member.uuid}-description`"
+                      class="mt-1 block text-xs leading-5 text-[#5b6b64]"
+                    >
+                      {{ member.description }}
+                    </span>
                   </span>
                 </span>
               </label>

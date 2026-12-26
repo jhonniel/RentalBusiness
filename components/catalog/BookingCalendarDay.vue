@@ -2,6 +2,7 @@
 defineProps<{
   day: number
   closed?: boolean
+  disabled?: boolean
   showStatus?: boolean
   available?: boolean
   ownHold?: boolean
@@ -11,7 +12,7 @@ defineProps<{
 
 <template>
   <span class="relative flex size-full flex-col items-center justify-center leading-none">
-    <span :class="closed && !showStatus ? 'text-stone-400 line-through' : ''">
+    <span :class="closed && !showStatus ? 'text-stone-400 line-through' : disabled ? 'text-stone-400' : ''">
       {{ day }}
     </span>
     <span

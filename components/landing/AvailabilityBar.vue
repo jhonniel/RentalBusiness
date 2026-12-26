@@ -54,7 +54,7 @@ function onSubmit() {
       class="storefront-card rounded-3xl p-4 tracking-normal sm:rounded-[1.75rem] sm:p-5"
       @submit.prevent="onSubmit"
     >
-      <div class="grid items-end gap-4 sm:grid-cols-2 2xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_auto]">
+      <div class="grid items-end gap-3 xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.7fr)_minmax(0,0.9fr)_auto] xl:gap-4">
         <label class="block text-sm tracking-normal">
           <span class="mb-2 block text-xs font-medium text-[#5b6b64]">Find your gear</span>
           <select
@@ -79,21 +79,19 @@ function onSubmit() {
           v-model:ends-on="endsOn"
           :product-slug="productSlug || undefined"
           login-availability
-        >
-          <template #between>
-            <BookingPickupTime
-              v-model="pickupTime"
-              :product-slug="productSlug || undefined"
-              :starts-on="startsOn"
-              :ends-on="endsOn"
-            />
-          </template>
-        </BookingDateRange>
+        />
+
+        <BookingPickupTime
+          v-model="pickupTime"
+          :product-slug="productSlug || undefined"
+          :starts-on="startsOn"
+          :ends-on="endsOn"
+        />
 
         <UButton
           type="submit"
           color="neutral"
-          class="h-12 w-full justify-center rounded-full px-6 tracking-normal sm:col-span-2 2xl:col-span-1 2xl:w-auto"
+          class="h-12 w-full shrink-0 justify-center rounded-full px-5 tracking-normal whitespace-nowrap xl:w-auto"
         >
           <UIcon
             name="i-lucide-search"
@@ -102,7 +100,7 @@ function onSubmit() {
           <span class="tracking-normal">Check availability</span>
         </UButton>
       </div>
-      <p class="mt-3 text-xs leading-5 text-[#5b6b64]">
+      <p class="mt-3 text-center text-xs leading-5 text-[#5b6b64]">
         Return {{ formatRentalReturnLabel(window.endsOn, window.pickupTime) }}
       </p>
     </form>

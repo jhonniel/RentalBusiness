@@ -141,11 +141,18 @@ export function toPublicRental(row: RentalRow): PublicRental {
           pickupAt: row.pickup_at,
           returnAt: row.return_at,
         }
-      : resolveRentalWindow({
-          startsOn: row.starts_on,
-          endsOn: row.ends_on,
-          pickupTime: DEFAULT_PICKUP_TIME,
-        })),
+      : (() => {
+          const window = resolveRentalWindow({
+            startsOn: row.starts_on,
+            endsOn: row.ends_on,
+            pickupTime: DEFAULT_PICKUP_TIME,
+          })
+          return {
+            pickupTime: window.pickupTime,
+            pickupAt: window.pickupAt,
+            returnAt: window.returnAt,
+          }
+        })()),
     billingUnit: row.billing_unit === 'hour' ? 'hour' : 'day',
     billedHours: row.billing_unit === 'hour' && row.billed_hours ? Number(row.billed_hours) : null,
     subtotal: Number(row.subtotal),
@@ -479,7 +486,7 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
   const commission = rental.commissioner ? toMinorUnits(Math.max(0, rental.commissionAmount ?? 0)) : 0
   const fullyPaid = rental.paymentBalance
     ? rentalBalanceUnpaid(rental.paymentBalance) === 0 && (rental.pendingExtensionAmount ?? 0) <= 0
-    : rental.status === 'completed' && (rental.pendingExtensionAmount ?? 0) <= 0 && (rental.paymentBalance?.balanceDue ?? 0) <= 0
+    : rental.status === 'completed' && (rental.pendingExtensionAmount ?? 0) <= 0
   const commissionOnSale = commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
   const units = rental.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0)
   const perDay = rental.commissioner ? Math.max(0, rental.commissionPerDay ?? 0) : 0

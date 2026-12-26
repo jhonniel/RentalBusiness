@@ -233,25 +233,24 @@ async function copyLink() {
         </span>
       </label>
 
-      <div class="grid gap-4 sm:grid-cols-2">
-        <BookingDateRange
-          v-model:starts-on="form.startsOn"
-          v-model:ends-on="form.endsOn"
-          :availability="calendar"
-          :quantity="form.quantity"
-          :disabled="pending"
-        />
-      </div>
-      <div class="grid gap-4 sm:grid-cols-2">
-        <BookingPickupTime
-          v-model="form.pickupTime"
-          :availability="calendar"
-          :quantity="form.quantity"
-          :starts-on="form.startsOn"
-          :ends-on="form.endsOn"
-          :disabled="pending"
-        />
-      </div>
+      <BookingDateRange
+        v-model:starts-on="form.startsOn"
+        v-model:ends-on="form.endsOn"
+        :availability="calendar"
+        :quantity="form.quantity"
+        :disabled="pending"
+      >
+        <template #between>
+          <BookingPickupTime
+            v-model="form.pickupTime"
+            :availability="calendar"
+            :quantity="form.quantity"
+            :starts-on="form.startsOn"
+            :ends-on="form.endsOn"
+            :disabled="pending"
+          />
+        </template>
+      </BookingDateRange>
       <p
         v-if="errors.startsOn || errors.endsOn || errors.pickupTime"
         class="text-xs text-red-700"

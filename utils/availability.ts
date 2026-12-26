@@ -376,6 +376,34 @@ export function nextBookingRange(
   return { startsOn: picked.start, endsOn: end, complete: true, error: '' as const }
 }
 
+export function nextBookingReturn(
+  current: { startsOn: string, endsOn: string },
+  picked: string,
+  options: { min?: string, closed?: Iterable<string>, flexible?: boolean } = {},
+) {
+  const min = options.min || ''
+  const closed = options.closed instanceof Set ? options.closed : new Set(options.closed ?? [])
+  const flexible = options.flexible ?? false
+
+  if (!current.startsOn || !picked || picked <= current.startsOn) {
+    return { startsOn: current.startsOn, endsOn: current.endsOn, complete: false, error: 'order' as const }
+  }
+
+  if (min && picked < min) {
+    return { startsOn: current.startsOn, endsOn: current.endsOn, complete: false, error: 'closed' as const }
+  }
+
+  if (!flexible && closed.has(picked)) {
+    return { startsOn: current.startsOn, endsOn: current.endsOn, complete: false, error: 'closed' as const }
+  }
+
+  if (!flexible && rangeIncludesUnavailableDates(current.startsOn, picked, closed)) {
+    return { startsOn: current.startsOn, endsOn: current.endsOn, complete: false, error: 'blocked' as const }
+  }
+
+  return { startsOn: current.startsOn, endsOn: picked, complete: true, error: '' as const }
+}
+
 export function evaluateAvailability(input: AvailabilityInput): AvailabilityResult {
   const capacity = rentableCapacity(input)
   const booked = Math.max(0, input.bookedQuantity)

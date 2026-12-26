@@ -145,7 +145,7 @@ async function save() {
       v-if="open"
       class="mt-4 space-y-4"
     >
-      <div class="grid gap-3 sm:grid-cols-2">
+      <div class="grid gap-3">
         <BookingDateRange
           v-model:starts-on="startsOn"
           v-model:ends-on="endsOn"

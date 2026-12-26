@@ -432,7 +432,7 @@ async function onSubmit() {
 
           <div
             v-if="hourlyBooking"
-            class="mt-4 grid gap-3 sm:grid-cols-2"
+            class="mt-4 grid gap-3"
           >
             <BookingDateField
               v-model="form.startsOn"
@@ -471,7 +471,7 @@ async function onSubmit() {
           </div>
           <div
             v-else
-            class="mt-4 grid gap-3 sm:grid-cols-2"
+            class="mt-4 grid gap-3"
           >
             <BookingDateRange
               v-model:starts-on="form.startsOn"
@@ -497,8 +497,12 @@ async function onSubmit() {
             </BookingDateRange>
           </div>
           <p class="mt-3 text-sm text-stone-600">
-            <template v-if="hourlyBooking">Return {{ formatBusinessDateTime(rentalWindow.returnAt) }}</template>
-            <template v-else>Return {{ formatRentalReturnLabel(rentalWindow.endsOn, rentalWindow.pickupTime) }}</template>
+            <template v-if="hourlyBooking">
+              Return {{ formatBusinessDateTime(rentalWindow.returnAt) }}
+            </template>
+            <template v-else>
+              Return {{ formatRentalReturnLabel(rentalWindow.endsOn, rentalWindow.pickupTime) }}
+            </template>
           </p>
           <p
             v-if="quoteError"

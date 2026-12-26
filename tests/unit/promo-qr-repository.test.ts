@@ -86,10 +86,11 @@ describe('promotion QR codes before the Join Wi-Fi SQL is pasted', () => {
       giveawayReady: true,
       wifiReady: false,
       voucherLogoReady: false,
+      commissionerReady: false,
     })
-    expect(attempts).toHaveLength(3)
-    expect(attempts[2]?.select).not.toContain('wifi_')
-    expect(attempts[2]?.select).toContain('giveaway_pool')
+    expect(attempts).toHaveLength(4)
+    expect(attempts[3]?.select).not.toContain('wifi_')
+    expect(attempts[3]?.select).toContain('giveaway_pool')
   })
 
   it('still opens the public promotion page', async () => {
@@ -102,7 +103,7 @@ describe('promotion QR codes before the Join Wi-Fi SQL is pasted', () => {
     const saved = await createPromoQr(client, 'jry-k7m2p9xq4n', content)
     expect(saved).toMatchObject({ code: 'jry-k7m2p9xq4n', name: 'Summer promo', giveaway_pool: [] })
     expect(saved).not.toHaveProperty('wifi_ssid')
-    expect(attempts).toHaveLength(3)
+    expect(attempts).toHaveLength(4)
   })
 
   it('refuses to save Wi-Fi it cannot store, and names the SQL file', async () => {
@@ -112,8 +113,8 @@ describe('promotion QR codes before the Join Wi-Fi SQL is pasted', () => {
       message: PROMO_QR_WIFI_SETUP_MESSAGE,
     })
     expect(PROMO_QR_WIFI_SETUP_MESSAGE).toContain('20261208140000_promo_qr_wifi.sql')
-    // Logo select fails, then Wi-Fi select fails with the Wi-Fi the admin asked for.
-    expect(attempts).toHaveLength(2)
+    // Full select fails, voucher logo select fails, then Wi-Fi select fails with the Wi-Fi the admin asked for.
+    expect(attempts).toHaveLength(3)
   })
 
   it('lists with Wi-Fi ready when only the voucher logo SQL is missing', async () => {
@@ -123,10 +124,11 @@ describe('promotion QR codes before the Join Wi-Fi SQL is pasted', () => {
       giveawayReady: true,
       wifiReady: true,
       voucherLogoReady: false,
+      commissionerReady: false,
     })
-    expect(attempts).toHaveLength(2)
-    expect(attempts[1]?.select).toContain('wifi_')
-    expect(attempts[1]?.select).not.toContain('voucher_logo_storage_path')
+    expect(attempts).toHaveLength(3)
+    expect(attempts[2]?.select).toContain('wifi_')
+    expect(attempts[2]?.select).not.toContain('voucher_logo_storage_path')
   })
 })
 

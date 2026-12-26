@@ -447,8 +447,12 @@ async function onUploadIdentity() {
                 Return
               </dt>
               <dd class="mt-1 text-sm text-[#12201a]">
-                <template v-if="hourlyBooking && invite.canEditSchedule">{{ formatBusinessDateTime(hourlyWindow.returnAt) }}</template>
-                <template v-else>{{ formatRentalReturnLabel(invite.canEditSchedule ? endsOn : invite.rental.endsOn, invite.canEditSchedule ? pickupTime : invite.rental.pickupTime) }}</template>
+                <template v-if="hourlyBooking && invite.canEditSchedule">
+                  {{ formatBusinessDateTime(hourlyWindow.returnAt) }}
+                </template>
+                <template v-else>
+                  {{ formatRentalReturnLabel(invite.canEditSchedule ? endsOn : invite.rental.endsOn, invite.canEditSchedule ? pickupTime : invite.rental.pickupTime) }}
+                </template>
               </dd>
             </div>
           </dl>
@@ -459,7 +463,7 @@ async function onUploadIdentity() {
             <p class="text-sm leading-6 text-[#4a5a54]">
               Change the dates if you need to. The equipment must still be free.
             </p>
-            <div class="mt-4 grid min-w-0 gap-4 sm:grid-cols-2">
+            <div class="mt-4 grid min-w-0 gap-4">
               <BookingDateRange
                 v-model:starts-on="startsOn"
                 v-model:ends-on="endsOn"

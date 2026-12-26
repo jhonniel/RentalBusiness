@@ -77,6 +77,7 @@ const window = computed(() => hourly.value
     }))
 
 const datesChosen = computed(() => Boolean(window.value.pickupAt && window.value.returnAt))
+const hourlyHours = computed(() => 'hours' in window.value ? window.value.hours : 0)
 
 watch(startsOn, (value, previous) => {
   if (!value) {
@@ -98,7 +99,7 @@ const rentQuery = computed(() => withCommissionerReferralQuery({
   endsOn: window.value.endsOn,
   pickupTime: window.value.pickupTime,
   quantity: '1',
-  ...(hourly.value ? { hours: String(window.value.hours) } : {}),
+  ...(hourly.value ? { hours: String(hourlyHours.value) } : {}),
 }))
 
 const rentTo = computed(() => {
@@ -125,7 +126,7 @@ async function loadAvailability() {
       endsOn: window.value.endsOn,
       pickupTime: window.value.pickupTime,
       quantity: 1,
-      ...(hourly.value ? { hours: window.value.hours } : {}),
+      ...(hourly.value ? { hours: hourlyHours.value } : {}),
     },
   })
 }
@@ -233,7 +234,7 @@ async function goRent() {
         <div
           v-if="hourly"
           key="hour"
-          class="mt-5 grid gap-4 sm:grid-cols-2"
+          class="mt-5 grid gap-4"
         >
           <BookingDateField
             v-model="startsOn"
@@ -279,7 +280,7 @@ async function goRent() {
         <div
           v-else
           key="day"
-          class="mt-5 grid gap-4 sm:grid-cols-2"
+          class="mt-5 grid gap-4"
         >
           <BookingDateRange
             v-model:starts-on="startsOn"
@@ -310,7 +311,7 @@ async function goRent() {
       class="mt-3 text-sm leading-6 text-[#12201a]"
     >
       Return {{ formatBusinessDateTime(window.returnAt) }}
-      · {{ window.hours }} hour{{ window.hours === 1 ? '' : 's' }}
+      · {{ hourlyHours }} hour{{ hourlyHours === 1 ? '' : 's' }}
     </p>
     <p
       v-else-if="datesChosen"

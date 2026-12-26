@@ -316,11 +316,10 @@ async function onSubmit() {
   const parsed = createAdminRentalSchema.safeParse({
     productUuid: selectedProduct.value?.uuid,
     startsOn: form.startsOn,
-    endsOn: form.endsOn,
+    endsOn: rentalWindow.value.endsOn || form.endsOn,
     pickupTime: form.pickupTime,
     quantity: form.quantity,
     hours: hourlyBooking.value ? form.hours : undefined,
-    endsOn: rentalWindow.value.endsOn || form.endsOn,
     addons: addonSelections.value,
     notes: form.notes,
     customerUuid: clientMode.value === 'existing' ? selectedCustomer.value?.uuid : undefined,
@@ -790,7 +789,7 @@ async function onSubmit() {
               <div
                 v-if="hourlyBooking"
                 key="hour"
-                class="mt-4 grid gap-4 sm:grid-cols-2"
+                class="mt-4 grid gap-4"
               >
                 <BookingDateField
                   v-model="form.startsOn"
@@ -844,7 +843,7 @@ async function onSubmit() {
               <div
                 v-else
                 key="day"
-                class="mt-4 grid gap-4 sm:grid-cols-2"
+                class="mt-4 grid gap-4"
               >
                 <BookingDateRange
                   v-model:starts-on="form.startsOn"
