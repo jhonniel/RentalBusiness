@@ -46,6 +46,11 @@ function queryHours(value: unknown) {
   return parsed >= MIN_RENTAL_HOURS && parsed <= MAX_RENTAL_HOURS ? parsed : null
 }
 
+function queryBilling(value: unknown): 'day' | 'hour' | null {
+  const text = queryText(value)
+  return text === 'hour' || text === 'day' ? text : null
+}
+
 const form = reactive({
   productSlug: '',
   startsOn: today,
@@ -78,7 +83,10 @@ function applyBookingQuery() {
   form.quantity = queryQuantity(route.query.quantity)
   form.hours = queryHours(route.query.hours) ?? 1
   form.commissionerUuid = referralCommissionerUuid || form.commissionerUuid
-  billing.value = queryHours(route.query.hours) !== null ? 'hour' : 'day'
+  const chosenBilling = queryBilling(route.query.billing)
+  billing.value = chosenBilling === 'hour' || (chosenBilling !== 'day' && queryHours(route.query.hours) !== null)
+    ? 'hour'
+    : 'day'
 }
 
 applyBookingQuery()
@@ -360,21 +368,17 @@ async function onSubmit() {
               <h2 class="font-semibold text-[#12201a]">
                 Pickup and return
               </h2>
-              <p class="mt-0.5 text-sm text-[#5b6b64]">
-                {{ hourlyBooking
-                  ? 'Choose the pickup and how many hours. Return is that many hours later.'
-                  : 'Crossed-out days are already booked. Return is at the same time as pickup.' }}
+              <p
+                v-if="hourlyBooking"
+                class="mt-0.5 text-sm text-[#5b6b64]"
+              >
+                Choose the pickup and how many hours. Return is that many hours later.
               </p>
             </div>
           </div>
-          <BillingUnitSwitch
-            v-if="product?.hourlyEnabled"
-            v-model="billing"
-            class="mt-5"
-          />
           <p
             v-if="product?.hourlyEnabled"
-            class="mt-3 min-h-6 text-sm font-medium text-[#12201a]"
+            class="mt-5 min-h-6 text-sm font-medium text-[#12201a]"
           >
             <Transition
               name="billing-fade"
@@ -410,6 +414,7 @@ async function onSubmit() {
                   :product-slug="form.productSlug || undefined"
                   :quantity="form.quantity"
                   :disabled="pending"
+                  login-availability
                 />
                 <BookingPickupTime
                   v-model="form.pickupTime"
@@ -456,6 +461,7 @@ async function onSubmit() {
                   :product-slug="form.productSlug || undefined"
                   :quantity="form.quantity"
                   :disabled="pending"
+                  login-availability
                 >
                   <template #between>
                     <BookingPickupTime
@@ -716,9 +722,13 @@ async function onSubmit() {
                   Rent ·
                   <template v-if="quote.billingUnit === 'hour'">
                     {{ quote.hours }} hour{{ quote.hours === 1 ? '' : 's' }}
+                    <template v-if="quote.hourlyPrice != null">
+                      × {{ formatMoney(quote.hourlyPrice) }}
+                    </template>
                   </template>
                   <template v-else>
                     {{ quote.days }} day{{ quote.days === 1 ? '' : 's' }}
+                    × {{ formatMoney(quote.dailyPrice) }}
                   </template>
                   <template v-if="quote.quantity > 1">
                     × {{ quote.quantity }} units

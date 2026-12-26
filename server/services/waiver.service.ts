@@ -636,16 +636,29 @@ export async function updateWaiverInviteSchedule(
 ) {
   await expireUnconfirmedRentals(event).catch(() => undefined)
   const { identity, rental, item } = await requireEditableWaiverInvite(client, uuid, input.token)
+  const hourlyBooking = rental.billingUnit === 'hour'
+  if (!hourlyBooking && typeof input.hours === 'number') {
+    throw new AppError('This booking stays on daily rental. The rental length is set before the waiver.', 409, ERROR_CODES.CONFLICT)
+  }
+  const hours = hourlyBooking
+    ? (input.hours ?? rental.billedHours ?? undefined)
+    : undefined
+  if (hourlyBooking && typeof hours !== 'number') {
+    throw new AppError('Choose how many hours for this hourly booking.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
   const quote = await buildQuote(client, {
     productUuid: item.product.uuid,
     startsOn: input.startsOn,
     endsOn: input.endsOn,
     pickupTime: input.pickupTime,
     quantity: item.quantity,
-    hours: input.hours ?? rental.billedHours ?? undefined,
+    hours,
   }, {
     exceptRentalUuid: rental.uuid,
   })
+  if (quote.billingUnit !== rental.billingUnit) {
+    throw new AppError('This booking keeps the daily or hourly rental chosen before the waiver.', 409, ERROR_CODES.CONFLICT)
+  }
 
   if (!quote.canFulfill) {
     throw new AppError(

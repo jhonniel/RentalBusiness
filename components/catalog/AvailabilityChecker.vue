@@ -99,6 +99,7 @@ const rentQuery = computed(() => withCommissionerReferralQuery({
   endsOn: window.value.endsOn,
   pickupTime: window.value.pickupTime,
   quantity: '1',
+  ...(props.hourlyEnabled ? { billing: hourly.value ? 'hour' : 'day' } : {}),
   ...(hourly.value ? { hours: String(hourlyHours.value) } : {}),
 }))
 
