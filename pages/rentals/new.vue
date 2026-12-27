@@ -116,7 +116,7 @@ watch(() => route.fullPath, () => {
   applyBookingQuery()
 })
 
-const { data: product, error: productError, refresh: refreshProduct } = await useFetch<CatalogProduct>(
+const { data: product, error: productError, refresh: refreshProduct } = await usePublicFetch<CatalogProduct>(
   () => `/api/products/${encodeURIComponent(form.productSlug || 'missing')}`,
   {
     immediate: Boolean(form.productSlug),

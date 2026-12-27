@@ -84,6 +84,9 @@ describe('weekly database backup', () => {
     expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallet_entries')).toBeGreaterThan(
       DATABASE_BACKUP_TABLES.indexOf('customer_referrals'),
     )
+    expect(DATABASE_BACKUP_TABLES.indexOf('landing_popup_ad_images')).toBeGreaterThan(
+      DATABASE_BACKUP_TABLES.indexOf('landing_popup_ads'),
+    )
     expect(DATABASE_BACKUP_TABLES.indexOf('referral_wallet_entries')).toBeGreaterThan(
       DATABASE_BACKUP_TABLES.indexOf('rental_requests'),
     )

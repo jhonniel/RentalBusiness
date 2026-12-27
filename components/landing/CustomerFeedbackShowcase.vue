@@ -12,7 +12,7 @@ const GAP_MS = 40
 const FADE_FALLBACK_MS = 2500
 const DESKTOP_MQ = '(min-width: 640px)'
 
-const { data } = await useFetch<PublicLandingFeedbackList>('/api/feedback/showcase', {
+const { data } = await usePublicFetch<PublicLandingFeedbackList>('/api/feedback/showcase', {
   fatal: false,
 })
 

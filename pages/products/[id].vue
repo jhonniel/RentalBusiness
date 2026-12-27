@@ -8,7 +8,7 @@ const identifier = computed(() => String(route.params.id))
 const { isAdmin } = useAuth()
 const { formatMoney } = useCurrency()
 
-const { data: product, error } = await useFetch<CatalogProduct>(
+const { data: product, error } = await usePublicFetch<CatalogProduct>(
   () => `/api/products/${identifier.value}`,
 )
 

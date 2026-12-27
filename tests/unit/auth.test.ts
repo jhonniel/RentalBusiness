@@ -121,6 +121,12 @@ describe('auth helpers', () => {
 
   it('hides provider error details', () => {
     expect(mapAuthError('Invalid login credentials')).toBe('Email or password is incorrect.')
+    expect(mapAuthError('Too many attempts. Please wait and try again.')).toBe(
+      'Too many attempts. Please wait and try again.',
+    )
+    expect(mapAuthError('Too many sign-in attempts. Please wait 5 minutes and try again.')).toBe(
+      'Too many attempts. Please wait and try again.',
+    )
     expect(mapAuthError('relation "secret" does not exist')).toBe(
       'Contact the JRY Rentals for support, or message us on Facebook.',
     )
@@ -138,6 +144,8 @@ describe('auth helpers', () => {
     expect(authCallbackOtpType('unknown')).toBe('signup')
     expect(buildAuthConfirmUrl('http://localhost:3000', 'token-1', 'signup'))
       .toBe('http://localhost:3000/confirm?token_hash=token-1&type=signup')
+    expect(buildAuthConfirmUrl('http://localhost:3000', 'token-2', 'recovery', '/reset-password'))
+      .toBe('http://localhost:3000/confirm?token_hash=token-2&type=recovery&next=%2Freset-password')
     expect(oauthConfirmUrl('https://jryrentals.vercel.app')).toMatch(/\/confirm$/)
     expect(extractAuthErrorMessage({
       data: { message: 'An account with this email already exists.' },

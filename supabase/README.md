@@ -52,6 +52,10 @@ Apply `20261013000000_waiver_v1_2_late_fee.sql` to publish `JRY-WAIVER-v1.2`. A 
 
 Apply `20261013010000_commissioner_role.sql` to add the commissioner role, a per-day commission on each product, and commission expenses. Paste it before using commissioner bookings or opening rentals, because rental reads include the new commissioner link.
 
+Apply `20261227150000_login_attempt_lock.sql` so failed password sign-in locks are stored in `login_attempts`. Five failed attempts for the same email lock that sign-in for 5 minutes. The table stores a hash of the email only. Until that SQL is pasted, sign-in still works and the lock stays in server memory.
+
+Apply `20261227160000_landing_popup_ads.sql` so Admin → Advertise can keep many landing ads with image, title, text, and an optional link. Until that SQL is pasted, the landing page still loads and the popup stays hidden. If an earlier one-ad copy of that file was already pasted, also apply `20261227170000_landing_popup_ads_many.sql`. Apply `20261227180000_landing_popup_ads_link.sql` so Advertise can save a Read more link. Apply `20261227190000_landing_popup_ads_images.sql` so one advertise can keep several photos. Until that images file is pasted, each ad can still keep one image.
+
 Do not hard-code admin emails in the application.
 
 ## Availability

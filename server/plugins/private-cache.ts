@@ -1,3 +1,5 @@
+import { isPublicCacheableApiPath, PUBLIC_CACHE_CONTROL } from '../../utils/public-cache'
+
 const PRIVATE_PREFIXES = [
   '/api/',
   '/admin',
@@ -17,7 +19,12 @@ function isPrivatePath(path: string) {
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('beforeResponse', (event) => {
-    if (isPrivatePath(event.path || '')) {
+    const path = event.path || ''
+    if (isPublicCacheableApiPath(path) && event.method === 'GET') {
+      setHeader(event, 'cache-control', PUBLIC_CACHE_CONTROL)
+      return
+    }
+    if (isPrivatePath(path)) {
       setHeader(event, 'cache-control', 'private, no-store')
     }
   })

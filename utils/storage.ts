@@ -6,6 +6,7 @@ export const STORAGE_BUCKETS = {
   profileAvatars: 'profile-avatars',
   socialAdImages: 'social-ad-images',
   deviceLookupAdImages: 'device-lookup-ad-images',
+  landingAdImages: 'landing-ad-images',
   privateDocuments: 'private-documents',
 } as const
 

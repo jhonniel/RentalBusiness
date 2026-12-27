@@ -22,7 +22,8 @@ Nitro sets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`,
 
 ## Authentication
 
-- Supabase Auth: email/password, Google OAuth, verification, password reset
+- Supabase Auth: email/password, Google OAuth, verification, password reset. Password-reset mail is sent by `POST /api/auth/forgot-password` through Resend SMTP, not by Supabase Auth.
+- Password sign-in goes through `POST /api/auth/login`. Five failed password attempts for the same email lock that sign-in for 5 minutes. The lock stores a SHA-256 hash of the email, never the password. During the wait, `/login` keeps **Sign in** disabled for that email. `POST /api/auth/login-lock` only reports whether that email is locked. Google sign-in is unchanged.
 - Session cookies via `@nuxtjs/supabase` (`useSsrCookies`). Do not set `httpOnly` on those cookies; the browser client must persist them after Google and email sign-in so `/api/auth/me` can see the session
 - API auth also accepts the session access token as `Authorization: Bearer`
 - A missing profile fetch is not treated as “needs policies.” Only a loaded profile without Terms or Privacy versions goes to `/accept-policies`
@@ -47,6 +48,8 @@ Clients cannot change rental status, payment status, or another user’s records
 ## Row Level Security
 
 RLS is enabled and forced on every application table.
+
+Landing Advertise (`landing_popup_ads` and `landing_popup_ad_images`) is forced RLS. The public may read active ads and their images. Only administrators can change them. Public `GET /api/advertise` never returns the storage path or database id. Optional `linkUrl` values must be `http` or `https`.
 
 Profile rules:
 
@@ -192,8 +195,8 @@ Phase 15 additions:
 - `settings` is admin-select only
 - Placeholder webhook/cron/service-role secrets are rejected
 - Session cookies are `httpOnly`, `SameSite=Lax`, and `Secure` in production
-- API and account routes send `cache-control: private, no-store`
-- In-memory rate limits are best-effort on Vercel (per isolate). Sign-in throttling stays with Supabase Auth.
+- Account, booking, payment, availability, and admin API routes send `cache-control: private, no-store`. Public catalog, category, advertise, FAQ, and landing feedback GET responses may be cached briefly and never include private account or booking data
+- In-memory rate limits are best-effort on Vercel (per isolate). Password sign-in also locks an email for 5 minutes after 5 failed attempts. That lock is stored in `login_attempts` when `20261227150000_login_attempt_lock.sql` is pasted; until then it stays in server memory.
 
 Phase 17 additions:
 
@@ -288,7 +291,7 @@ Private buckets for waivers, receipts, and customer documents. Catalog photos, p
 - Structured server logs with redacted secret-like keys
 - Audit log for admin actions: actor, action, entity, previous/new values, timestamp, IP when appropriate
 - Email sends recorded in `email_logs`
-- Signup confirmation links are generated on the server and emailed over Resend SMTP. Tokens and `token_hash` values are never returned to the browser in the register or resend response.
+- Signup confirmation and password-reset links are generated on the server and emailed over Resend SMTP. Tokens and `token_hash` values are never returned to the browser in the register, resend, or forgot-password response.
 
 ## Search engines
 

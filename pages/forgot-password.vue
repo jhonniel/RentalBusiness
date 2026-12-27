@@ -11,8 +11,6 @@ useSiteMeta({
   path: '/forgot-password',
 })
 
-const supabase = useSupabaseClient()
-const config = useRuntimeConfig()
 const { isConfigured, authErrorMessage } = useAuth()
 
 const email = ref('')
@@ -39,14 +37,10 @@ async function onSubmit() {
   pending.value = true
 
   try {
-    const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
-      redirectTo: `${config.public.siteUrl}/confirm?next=/reset-password`,
+    await $fetch('/api/auth/forgot-password', {
+      method: 'POST',
+      body: parsed.data,
     })
-
-    if (error) {
-      formError.value = authErrorMessage(error)
-      return
-    }
 
     sent.value = true
   }

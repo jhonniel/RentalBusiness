@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { emailPayloadHash } from '../../server/utils/email-hash'
 import { escapeHtml } from '../../utils/email'
-import { feedbackRequestEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalReceivedCustomerEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
+import { feedbackRequestEmail, passwordResetEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalReceivedCustomerEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
 import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptItemSaleOriginal, receiptKitDays, receiptKitItems, receiptSaleOriginalPrice, snapshotHasInternalId, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { receiptEmailSchema, receiptIdentifierSchema, rentalReminderSchema } from '../../utils/receipt-validation'
 
@@ -269,6 +269,20 @@ describe('email templates', () => {
     expect(confirm.html).toContain('&lt;script&gt;')
     expect(confirm.html).not.toContain('<script>alert(1)</script>')
     expect(confirm.html).toContain('token_hash=abc')
+
+    const reset = passwordResetEmail({
+      firstName: '<script>alert(1)</script>',
+      resetUrl: 'http://localhost:3000/confirm?token_hash=reset&type=recovery&next=%2Freset-password',
+    })
+    expect(reset.subject).toContain('Reset your')
+    expect(reset.html).toContain('Reset my password')
+    expect(reset.html).toContain('&lt;script&gt;')
+    expect(reset.html).not.toContain('<script>alert(1)</script>')
+    expect(reset.html).toContain('type=recovery')
+    expect(reset.html).toContain('https://www.facebook.com/jryrentals/')
+    expect(reset.html).toContain('https://www.instagram.com/jryrentals')
+    expect(reset.html).toContain('jryrentals@gmail.com')
+    expect(reset.html).toContain('+63 969 521 7476')
 
     const staff = rentalSubmittedStaffEmail({
       rentalCode: 'LUM-20260913-00001',

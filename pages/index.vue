@@ -37,7 +37,7 @@ useHead({
   ],
 })
 
-const { data: catalog } = await useFetch<CatalogListResponse>('/api/products', {
+const { data: catalog } = await usePublicFetch<CatalogListResponse>('/api/products', {
   query: { pageSize: 24 },
   fatal: false,
 })
@@ -47,6 +47,7 @@ const catalogProducts = computed(() => catalog.value?.items ?? [])
 
 <template>
   <div>
+    <LandingAdvertiseModal />
     <StorefrontHero />
     <AvailabilityBar :products="catalogProducts" />
     <FeaturedRentals

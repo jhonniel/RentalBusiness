@@ -365,6 +365,26 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 85 — Public storefront cache (completed)
+
+Public catalog, category, advertise, FAQ, and landing feedback reads are cached for a short time so the storefront does not ask the server for the same data on every visit. The browser keeps a 60-second copy for the tab, and those public GET responses can be reused for 30 seconds. Availability, bookings, account, payment, and admin APIs stay uncached. Admin saves clear the server copy. No new SQL.
+
+## Phase 84 — Landing Advertise multiple images (completed)
+
+Admin → Advertise can upload several photos on one ad, up to 8. The landing popup loops those photos smoothly in one direction, continuing from the last photo into the first, and still has previous and next controls. Needs `supabase/migrations/20261227190000_landing_popup_ads_images.sql`. Until that SQL is pasted, each ad can still keep one image, the landing page still loads, and saving a second image returns a 409 that names the file.
+
+## Phase 83 — Landing Advertise popup (completed)
+
+Admin sidebar **Advertise** (`/admin/advertise`) can add many landing ads, each with an image, title, text, and optional link. Active ads show together in the landing popup on `/` once per browser session. If an ad has a link, the popup shows **Read more**. If it has no link, that button stays hidden. Closing it or refreshing keeps it hidden for that session. A new session shows it again. Needs `supabase/migrations/20261227160000_landing_popup_ads.sql`. If that file was already pasted as a one-ad table, also paste `supabase/migrations/20261227170000_landing_popup_ads_many.sql`. Paste `supabase/migrations/20261227180000_landing_popup_ads_link.sql` before saving a Read more link. Until the first SQL is pasted, the landing page still loads and the popup stays hidden.
+
+## Phase 82 — Password reset email through Resend (completed)
+
+`/forgot-password` sends the email to `POST /api/auth/forgot-password`. The server creates a recovery link and emails it through the active SMTP provider, Resend first. The reset email includes the shop website, Facebook, Instagram, email, and phone number. Supabase Auth does not send the reset message. The response never includes the reset link. Opening the link goes through `/confirm` and then `/reset-password`. No new SQL.
+
+## Phase 81 — Password sign-in attempt lock (completed)
+
+`/login` sends email and password to `POST /api/auth/login`. Five failed password attempts for the same email lock that sign-in for 5 minutes. During that wait, **Sign in** stays disabled for that email. A successful sign-in clears the count. The lock stores a hash of the email only. Google sign-in is unchanged. Needs `supabase/migrations/20261227150000_login_attempt_lock.sql`. Until that SQL is pasted, sign-in still works and the same lock stays in server memory.
+
 ## Phase 80 — Products stock follows equipment assets (completed)
 
 Admin → Products **Stock** and **Available to rent** count equipment assets. Only units whose status is **Available** can be available to rent. In Use, Personal Use, In Merchant, Reserved, Rented, Maintenance, Damaged, Lost, and Retired stay out of that count. A unit that is still Available on a started rental is not free until that rental ends. A later booking stays in available stock until pickup. Date booking capacity uses the same Available asset count, then subtracts bookings on the selected dates. Kits with no assets keep the previous product-quantity capacity. Public catalog still exposes `inStock` only. Dashboard Utilization is unchanged. No new SQL.

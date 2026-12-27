@@ -1,7 +1,7 @@
 import type { RegisterAccountInput } from '../../utils/auth-validation'
 import { authCallbackOtpType, buildAuthConfirmUrl } from '../../utils/auth'
 import { EMAIL_TEMPLATES } from '../../utils/email'
-import { signupConfirmationEmail } from '../../utils/email-templates'
+import { passwordResetEmail, signupConfirmationEmail } from '../../utils/email-templates'
 import { CURRENT_PRIVACY_POLICY_VERSION } from '../../utils/privacy-policy'
 import { isSmtpConfigured, resolveSmtpConfigFromRuntime } from '../../utils/smtp'
 import { CURRENT_TERMS_VERSION } from '../../utils/terms'
@@ -158,6 +158,55 @@ export async function registerWithConfirmationEmail(input: RegisterAccountInput)
     email: input.email,
     requiresConfirmation: true,
   }
+}
+
+export async function sendPasswordResetEmail(email: string) {
+  assertSmtpReady()
+
+  const admin = getSupabaseAdminClient()
+  const { data, error } = await admin.auth.admin.generateLink({
+    type: 'recovery',
+    email,
+    options: {
+      redirectTo: `${siteUrl()}/confirm?next=/reset-password`,
+    },
+  })
+
+  const token = confirmationToken(data)
+  if (error || !token) {
+    logger.warn('Password reset email was skipped', {
+      errorName: error?.name || 'UnknownError',
+      errorMessage: error?.message || 'missing-token',
+    })
+    return { sent: true }
+  }
+
+  const metadata = data.user?.user_metadata as Record<string, unknown> | undefined
+  const firstName = typeof metadata?.first_name === 'string' && metadata.first_name.trim()
+    ? metadata.first_name.trim()
+    : 'there'
+  const mail = passwordResetEmail({
+    firstName,
+    resetUrl: buildAuthConfirmUrl(siteUrl(), token.tokenHash, 'recovery', '/reset-password'),
+  })
+
+  const sent = await sendTemplatedEmail(admin, {
+    to: email,
+    template: EMAIL_TEMPLATES.AUTH_PASSWORD_RESET,
+    entityKey: `${email}:${token.tokenHash}`,
+    subject: mail.subject,
+    html: mail.html,
+  })
+
+  if (sent?.status === 'failed') {
+    throw new AppError(
+      'We could not send the reset email. Please try again in a moment.',
+      503,
+      ERROR_CODES.INTERNAL_ERROR,
+    )
+  }
+
+  return { sent: true }
 }
 
 export async function resendSignupConfirmationEmail(email: string) {

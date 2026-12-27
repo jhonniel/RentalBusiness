@@ -10,7 +10,7 @@ useSiteMeta({
   path: '/faq',
 })
 
-const { data } = await useFetch<PublicFaq[]>('/api/faqs', {
+const { data } = await usePublicFetch<PublicFaq[]>('/api/faqs', {
   default: () => STARTER_FAQS,
 })
 const faqs = computed(() => data.value?.length ? data.value : STARTER_FAQS)

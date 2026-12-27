@@ -1,3 +1,5 @@
+import { isPublicCacheableApiPath, PUBLIC_CACHE_CONTROL } from '../../utils/public-cache'
+
 const SECURITY_HEADERS: Record<string, string> = {
   'x-content-type-options': 'nosniff',
   'referrer-policy': 'strict-origin-when-cross-origin',
@@ -38,6 +40,10 @@ export default defineEventHandler((event) => {
   }
 
   const path = event.path || ''
+  if (isPublicCacheableApiPath(path) && event.method === 'GET') {
+    setHeader(event, 'cache-control', PUBLIC_CACHE_CONTROL)
+    return
+  }
   if (PRIVATE_PREFIXES.some(prefix => path === prefix.replace(/\/$/, '') || path.startsWith(prefix))) {
     setHeader(event, 'cache-control', 'private, no-store')
   }

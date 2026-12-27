@@ -155,7 +155,9 @@ async function finishSignedIn() {
     return
   }
 
-  await navigateTo(redirectAfterLogin(next || route.query.next, profile?.role))
+  const recovery = authCallbackOtpType(route.query.type) === 'recovery'
+    || route.query.next === '/reset-password'
+  await navigateTo(recovery ? '/reset-password' : redirectAfterLogin(next || route.query.next, profile?.role))
 }
 
 const showLoginLink = computed(() =>

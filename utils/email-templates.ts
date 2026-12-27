@@ -1,5 +1,5 @@
 import type { PublicReceipt, ReceiptSnapshot, ReceiptSnapshotItem } from '~/types/receipt'
-import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, FACEBOOK_URL, INSTAGRAM_URL, RECEIPT_RECEIVED_BY } from './constants'
+import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, BUSINESS_PHONE_DISPLAY, FACEBOOK_URL, INSTAGRAM_URL, RECEIPT_RECEIVED_BY } from './constants'
 import { formatMoney } from './currency'
 import { formatBusinessDate, formatBusinessDateTime } from './datetime'
 import { escapeHtml } from './email'
@@ -74,6 +74,42 @@ export function signupConfirmationEmail(input: {
 
   return {
     subject: `Confirm your ${APP_NAME} account`,
+    html,
+  }
+}
+
+export function passwordResetEmail(input: {
+  firstName: string
+  resetUrl: string
+}) {
+  const html = layout('Reset your JRY Rentals password', `
+    <p style="margin:0 0 16px;font-size:16px;">Hi ${escapeHtml(input.firstName)},</p>
+    <p style="margin:0 0 16px;color:#57534e;line-height:1.6;">
+      We received a request to reset the password for your JRY Rentals account. Use the button below to choose a new password.
+    </p>
+    <p style="margin:0 0 24px;">
+      <a href="${escapeHtml(input.resetUrl)}" style="display:inline-block;background:#0f1c17;color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:10px;font-weight:600;">
+        Reset my password
+      </a>
+    </p>
+    <p style="margin:0 0 16px;color:#57534e;font-size:14px;line-height:1.6;">
+      This link expires after a short time. If the button does not work, copy this address:
+    </p>
+    <p style="margin:0 0 16px;color:#325348;font-size:13px;word-break:break-all;">${escapeHtml(input.resetUrl)}</p>
+    <p style="margin:0 0 8px;color:#78716c;font-size:13px;line-height:1.6;">
+      If you did not ask to reset your password, you can ignore this email.
+    </p>
+    ${bookingSocialFooter(publicOrigin())}
+    <p style="margin:12px 0 0;color:#57534e;font-size:14px;line-height:1.7;">
+      Email:
+      <a href="mailto:${escapeHtml(BUSINESS_EMAIL)}" style="color:#325348;text-decoration:none;">${escapeHtml(BUSINESS_EMAIL)}</a><br>
+      Phone:
+      <a href="tel:${escapeHtml(BUSINESS_PHONE)}" style="color:#325348;text-decoration:none;">${escapeHtml(BUSINESS_PHONE_DISPLAY)}</a>
+    </p>
+  `)
+
+  return {
+    subject: `Reset your ${APP_NAME} password`,
     html,
   }
 }

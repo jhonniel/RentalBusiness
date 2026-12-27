@@ -720,6 +720,55 @@ describe('product add-ons', () => {
     expect(uniqueInvites).toContain('Invite code must be unique.')
   })
 
+  it('stores password sign-in locks without exposing them to clients', () => {
+    const loginAttempts = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227150000_login_attempt_lock.sql'),
+      'utf8',
+    )
+    expect(loginAttempts).toContain('create table if not exists public.login_attempts')
+    expect(loginAttempts).toContain('email_hash')
+    expect(loginAttempts).toContain('force row level security')
+    expect(loginAttempts).toContain('grant select, insert, update, delete on public.login_attempts to service_role')
+    expect(loginAttempts).not.toContain('grant select on public.login_attempts to anon')
+    expect(loginAttempts).not.toContain('grant select on public.login_attempts to authenticated')
+  })
+
+  it('keeps landing popup advertisements public to read and open to many ads', () => {
+    const landingAds = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227160000_landing_popup_ads.sql'),
+      'utf8',
+    )
+    const manyAds = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227170000_landing_popup_ads_many.sql'),
+      'utf8',
+    )
+    const linkAds = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227180000_landing_popup_ads_link.sql'),
+      'utf8',
+    )
+    const imageAds = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261227190000_landing_popup_ads_images.sql'),
+      'utf8',
+    )
+    expect(landingAds).toContain('create table if not exists public.landing_popup_ads')
+    expect(landingAds).toContain('sort_order')
+    expect(landingAds).toContain('link_url')
+    expect(landingAds).toContain('landing-ad-images')
+    expect(landingAds).toContain('force row level security')
+    expect(landingAds).toContain('grant select on public.landing_popup_ads to anon, authenticated')
+    expect(landingAds).toContain('drop index if exists public.landing_popup_ads_one_row_idx')
+    expect(landingAds).not.toContain('create unique index')
+    expect(landingAds).not.toContain('grant select on public.landing_popup_ads to public')
+    expect(manyAds).toContain('drop index if exists public.landing_popup_ads_one_row_idx')
+    expect(manyAds).toContain('sort_order')
+    expect(linkAds).toContain('link_url')
+    expect(linkAds).toContain('https?://')
+    expect(imageAds).toContain('create table if not exists public.landing_popup_ad_images')
+    expect(imageAds).toContain('landing_popup_ad_images_public_read')
+    expect(imageAds).toContain('force row level security')
+    expect(imageAds).not.toContain('grant select on public.landing_popup_ad_images to public')
+  })
+
   it('adds in use, personal use, and in merchant equipment asset statuses', () => {
     const statuses = readFileSync(
       resolve(process.cwd(), 'supabase/migrations/20261227020000_equipment_asset_use_statuses.sql'),

@@ -123,9 +123,9 @@ You can configure **both** providers. When both are ready, the app **tries Resen
 
 **Gmail:** set `SMTP_USER`, `SMTP_PASS` (App Password), and `SMTP_FROM`. Defaults are `smtp.gmail.com:587`.
 
-Receipt confirmations, signup confirmation, reminders, and waiver invites go through the active SMTP path. Failed sends are stored on `email_logs` and do not undo a paid payment or issued receipt.
+Receipt confirmations, signup confirmation, password reset, reminders, and waiver invites go through the active SMTP path. Failed sends are stored on `email_logs` and do not undo a paid payment or issued receipt.
 
-Signup confirmation mail is sent by the Nuxt API (not by Supabase Auth). Password-reset mail is still sent by Supabase Auth — point Custom SMTP at Resend or Gmail in the Supabase dashboard if you want those on the same provider. Keep `http://localhost:3000/confirm` and `{NUXT_PUBLIC_SITE_URL}/confirm` in the Auth redirect allow list.
+Signup confirmation and password-reset mail are sent by the Nuxt API (not by Supabase Auth). Keep `http://localhost:3000/confirm` and `{NUXT_PUBLIC_SITE_URL}/confirm` in the Auth redirect allow list.
 
 ## Payments
 

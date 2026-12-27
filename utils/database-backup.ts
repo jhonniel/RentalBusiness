@@ -20,6 +20,8 @@ export const DATABASE_BACKUP_TABLES = [
   'social_links',
   'social_ads',
   'device_lookup_ads',
+  'landing_popup_ads',
+  'landing_popup_ad_images',
   'promo_qr_codes',
   'settings',
   'business_profiles',

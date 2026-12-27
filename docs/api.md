@@ -14,8 +14,17 @@ All application APIs live under `/api`. Handlers validate input with Zod and aut
 | Dates | ISO-8601 request values; business rules in `Asia/Manila`. Rentals collect `pickupTime` (`HH:mm`). Return is the same clock time on the return date. |
 | Money | Decimal amounts in PHP unless a future currency setting says otherwise |
 | Idempotency | Required for payments, cron, and receipt issuance |
+| Cache | Public `GET /api/products`, `/api/products/:id`, `/api/categories`, `/api/advertise`, `/api/faqs`, and `/api/feedback/showcase` may be reused for a short time. Other APIs stay `private, no-store`. Availability is never cached. |
 
 ## Implemented
+
+### `GET /api/advertise`
+
+Public landing popup. Returns `{ items: [{ uuid, title, body, imageUrl, images, linkUrl, sortOrder, isActive }] }` for active ads that have a title, text, or image. `images` is `{ uuid, url, sortOrder }[]`. `imageUrl` is the first image. `linkUrl` is null when the ad has no link. Empty when the SQL is not pasted. The response never includes the storage path or database id.
+
+**Auth:** public  
+**Rate limit:** 60 requests / minute / IP  
+**Cache:** short public cache; admin Advertise saves clear the server copy
 
 ### `GET /api/health`
 
@@ -42,6 +51,40 @@ Liveness check used by local development and future uptime monitors.
 
 `status` is liveness (`ok` when the process can answer). The boolean flags never include secret values. `ready` is true only when Supabase anon config, the service-role key, `CRON_SECRET`, `PAYMENT_WEBHOOK_SECRET`, and email SMTP (Resend and/or Gmail via `EMAIL_PROVIDER`) are all non-empty and not placeholders. `resendConfigured` is true when the active email SMTP provider is configured.
 
+### `POST /api/auth/login`
+
+Checks the email and password with Supabase Auth and returns the session tokens for the browser to store. Five failed password attempts for the same email lock that sign-in for 5 minutes. A successful sign-in clears the count. The response never includes the password. The lock is stored in `login_attempts` as a hash of the email. Until `20261227150000_login_attempt_lock.sql` is pasted, the same lock stays in server memory.
+
+**Auth:** public  
+**Body:** `{ email, password }`  
+**Rate limit:** 30 requests / 15 minutes / IP
+
+```json
+{
+  "accessToken": "…",
+  "refreshToken": "…"
+}
+```
+
+A wrong password returns 401 with `Email or password is incorrect.` The fifth failed attempt, and any sign-in during the lock, returns 429 with `Too many attempts. Please wait and try again.` During that wait, `/login` keeps **Sign in** disabled for that email.
+
+### `POST /api/auth/login-lock`
+
+Returns whether password sign-in is locked for an email. The response never includes the password, the raw attempt count, or whether an account exists.
+
+**Auth:** public  
+**Body:** `{ email }`  
+**Rate limit:** 60 requests / 15 minutes / IP
+
+```json
+{
+  "locked": true,
+  "lockedUntil": "2026-12-27T06:45:00.000Z"
+}
+```
+
+When the email is not locked, `locked` is `false` and `lockedUntil` is `null`.
+
 ### `POST /api/auth/register`
 
 Creates an unconfirmed customer account and emails a confirmation link through the active email SMTP provider (Resend or Gmail). The handler uses the service-role `generateLink` API so Supabase Auth does not send its own message. The response never includes tokens, hashes, or the confirmation URL.
@@ -54,6 +97,20 @@ Creates an unconfirmed customer account and emails a confirmation link through t
 {
   "email": "ana@example.com",
   "requiresConfirmation": true
+}
+```
+
+### `POST /api/auth/forgot-password`
+
+Creates a password recovery link on the server and emails it through the active email SMTP provider (Resend or Gmail). The reset email includes the shop website, Facebook, Instagram, email, and phone number. The handler uses the service-role `generateLink` API so Supabase Auth does not send its own message. The response is always `{ "sent": true }` so callers cannot probe whether an email is registered. The response never includes tokens, hashes, or the reset URL.
+
+**Auth:** public  
+**Body:** `{ email }`  
+**Rate limit:** 8 requests / 15 minutes / IP, 5 / 15 minutes / email
+
+```json
+{
+  "sent": true
 }
 ```
 
@@ -605,6 +662,13 @@ Questions are built from the rented equipment when the link is sent (Starlink: s
 | POST | `/api/devices/[code]/unlock` | Public. Body `{ rentalCode }`. Unlocks bag pin, Wi‑Fi, bag contents, and booking only when that rental is actively assigned to this device and still ongoing. 403 if not assigned / wrong code / not active. 10 / minute / IP |
 | POST | `/api/devices/lookup` | Public. Body `{ rentalCode }` (same schema as unlock). Resolves an active/ongoing booking and returns `{ devices }` with bag pin, Wi‑Fi, bag contents, and booking for every registered device still assigned to that rental. 403 with a generic message when the booking is missing, finished, or has no active assignment (no enumeration). 10 / minute / IP. Used by `/devices/lookup` (Settings main device QR) |
 | GET | `/api/devices/lookup/promos` | Public. `{ ads, theme, accentColor }` active Device lookup promotions plus the page style (same theme list as promotion QR codes; default `night` / `#34d399`). 60 / minute / IP. Empty ads until `20261201120000_device_lookup_ads.sql` is pasted |
+| GET | `/api/admin/advertise` | Admin. `{ items, ready, manyReady, linkReady, imagesReady }`. `ready` false until `20261227160000_landing_popup_ads.sql`. `manyReady` false until `20261227170000_landing_popup_ads_many.sql` if the first file was applied as a one-ad table. `linkReady` false until `20261227180000_landing_popup_ads_link.sql`. `imagesReady` false until `20261227190000_landing_popup_ads_images.sql` |
+| POST | `/api/admin/advertise` | Admin. Body `{ title, body, linkUrl, sortOrder, isActive }`. `linkUrl` is optional `http`/`https`. Active ads need a title, text, or image. Up to 20 ads. Audited. 40 / minute |
+| PATCH | `/api/admin/advertise/[uuid]` | Admin. Same body. Audited |
+| DELETE | `/api/admin/advertise/[uuid]` | Admin. Removes the ad and its images. Audited |
+| POST | `/api/admin/advertise/[uuid]/image` | Admin. Multipart `file` advertise image or images (compressed). Up to 8 images per ad after `20261227190000_landing_popup_ads_images.sql`. Public `landing-ad-images` bucket |
+| DELETE | `/api/admin/advertise/[uuid]/image` | Admin. Removes every image on that advertise |
+| DELETE | `/api/admin/advertise/[uuid]/images/[imageUuid]` | Admin. Removes one advertise image. 409 until `20261227190000_landing_popup_ads_images.sql` |
 | GET | `/api/admin/device-lookup-ads` | Admin. `{ items, ready, theme, accentColor }`. Manage from Settings → Main device QR |
 | PATCH | `/api/admin/device-lookup-ads/appearance` | Admin. Body `{ theme, accentColor }` (`#RRGGBB`). Saves Settings key `device_lookup_page` for `/devices/lookup`. Audited. 40 / minute |
 | POST | `/api/admin/device-lookup-ads` | Admin. Body `{ title, subtitle?, linkUrl?, sortOrder, isActive }`. Active ads need a title and/or image |

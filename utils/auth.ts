@@ -15,11 +15,19 @@ export function authCallbackOtpType(value: unknown): AuthCallbackOtpType {
     : 'signup'
 }
 
-export function buildAuthConfirmUrl(siteUrl: string, tokenHash: string, type: AuthCallbackOtpType = 'signup') {
+export function buildAuthConfirmUrl(
+  siteUrl: string,
+  tokenHash: string,
+  type: AuthCallbackOtpType = 'signup',
+  next?: string,
+) {
   const origin = siteUrl.replace(/\/$/, '') || 'http://localhost:3000'
   const url = new URL('/confirm', `${origin}/`)
   url.searchParams.set('token_hash', tokenHash)
   url.searchParams.set('type', type)
+  if (typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
+    url.searchParams.set('next', next)
+  }
   return url.toString()
 }
 

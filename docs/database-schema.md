@@ -357,6 +357,16 @@ Status changes are server-side only. Clients cannot write status columns. Custom
 - Admin Give Aways lists today’s wins with claimed winner name, email, and phone (via `profile_id`).
 - Service role writes; admins may select. Public draw/claim go through Nitro + service role.
 
+**landing_popup_ads** (`20261227160000_landing_popup_ads.sql`, `20261227170000_landing_popup_ads_many.sql`, `20261227180000_landing_popup_ads_link.sql`)
+
+- `id`, `uuid`, `title` (max 120), `body` (max 800), `image_storage_path` (first image in the public `landing-ad-images` bucket), `link_url` (optional http/https), `sort_order`, `is_active`, `created_at`, `updated_at`
+- Admin → Advertise can keep many ads. An active ad needs an image, title, or text. Public `GET /api/advertise` returns `uuid` plus title, text, image URL, images, optional link, order, and active state. It never returns the storage path or database id. Until the first SQL is pasted, the landing page still loads and the popup stays hidden. If the first file was applied as a one-ad table, paste the many-ads file before adding another advertise. Paste the link file before saving a Read more URL.
+
+**landing_popup_ad_images** (`20261227190000_landing_popup_ads_images.sql`)
+
+- `id`, `uuid`, `ad_id` → `landing_popup_ads` (`ON DELETE CASCADE`), `storage_path`, `sort_order`, `created_at`
+- Up to 8 images per ad. Existing `image_storage_path` values are copied in when this SQL is pasted. Public read follows the parent ad. Until this SQL is pasted, each ad can still keep one image.
+
 **device_lookup_ads** (`20261201120000_device_lookup_ads.sql`)
 
 - `id`, `uuid` (unique), `title` (max 120), `subtitle` (max 240), `image_storage_path` (public `device-lookup-ad-images` bucket), `link_url` (optional http/https)
@@ -441,6 +451,11 @@ Expense categories: `internet`, `electricity`, `maintenance`, `repairs`, `softwa
 - `previous_value` (jsonb), `new_value` (jsonb)
 - `ip_address`, `metadata`, `created_at`
 - Append-only. Admins list rows through `GET /api/admin/audit-logs`. Public APIs never return `id` or `actor_id`. Stored IPs are public addresses only.
+
+**login_attempts** (`20261227150000_login_attempt_lock.sql`)
+
+- `email_hash` (SHA-256 of the lowercased sign-in email), `failed_count`, `locked_until`, `updated_at`
+- Service-role only. Forced RLS. No anon or authenticated grants. Five failed password attempts set `locked_until` 5 minutes ahead. A successful sign-in deletes the row. The raw email and password are not stored. Until this SQL is pasted, the same lock stays in server memory.
 
 **site_visits**
 
