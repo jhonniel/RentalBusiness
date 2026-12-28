@@ -64,7 +64,7 @@ export async function listReportRentals(client: Client, startsOn: string, endsOn
 export async function listReportBookings(client: Client, startsOn: string, endsOn: string) {
   const { data, error } = await client
     .from('rental_requests')
-    .select('status, starts_on, total_amount, rental_items ( quantity, line_total, products ( name ) )')
+    .select('status, starts_on, ends_on, billing_unit, total_amount, rental_items ( quantity, line_total, products ( name ) )')
     .gte('starts_on', startsOn)
     .lte('starts_on', endsOn)
     .neq('status', 'draft')

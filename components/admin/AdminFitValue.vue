@@ -1,10 +1,18 @@
 <script setup lang="ts">
 const props = withDefaults(defineProps<{
   value: string
+  fitValue?: string
   wide?: boolean
+  large?: boolean
 }>(), {
+  fitValue: undefined,
   wide: false,
+  large: false,
 })
+
+const emit = defineEmits<{
+  fit: [size: string]
+}>()
 
 defineOptions({
   inheritAttrs: false,
@@ -15,7 +23,7 @@ const probe = ref<HTMLElement | null>(null)
 const fontSize = ref<string>()
 const wrap = ref(false)
 
-const sizeClass = computed(() => props.wide ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl')
+const sizeClass = computed(() => props.large ? 'text-5xl sm:text-6xl' : props.wide ? 'text-3xl sm:text-4xl' : 'text-xl sm:text-2xl')
 
 function fit() {
   const container = box.value
@@ -30,7 +38,7 @@ function fit() {
   }
 
   sample.style.fontSize = ''
-  const max = Number.parseFloat(getComputedStyle(sample).fontSize) || (props.wide ? 30 : 20)
+  const max = Number.parseFloat(getComputedStyle(sample).fontSize) || (props.large ? 48 : props.wide ? 30 : 20)
   const min = 10
   let size = max
   sample.style.fontSize = `${size}px`
@@ -42,13 +50,14 @@ function fit() {
 
   wrap.value = sample.scrollWidth > available
   fontSize.value = `${size}px`
+  emit('fit', fontSize.value)
 }
 
 useResizeObserver(box, () => {
   fit()
 })
 
-watch(() => [props.value, props.wide] as const, () => {
+watch(() => [props.value, props.fitValue, props.wide, props.large] as const, () => {
   nextTick(fit)
 })
 
@@ -68,7 +77,7 @@ onMounted(() => {
       class="invisible absolute left-0 top-0 whitespace-nowrap font-semibold tabular-nums tracking-tight"
       :class="sizeClass"
     >
-      {{ value }}
+      {{ fitValue || value }}
     </span>
     <p
       class="font-semibold tabular-nums tracking-tight"

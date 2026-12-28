@@ -293,17 +293,21 @@ describe('report charts and commissions', () => {
     expect(reportPeriodRange('this_year', '2026-10-24')).toEqual({ startsOn: '2026-01-01', endsOn: '2026-12-31' })
 
     const stats = bookingStats([
-      { status: 'approved', starts_on: '2026-10-21', total_amount: 4700, rental_items: [{ quantity: 1, line_total: 4700, products: { name: 'Starlink Mini' } }] },
-      { status: 'completed', starts_on: '2026-10-16', total_amount: 2700, rental_items: [{ quantity: 1, line_total: 2700, products: { name: 'Starlink Mini' } }] },
-      { status: 'pending', starts_on: '2026-10-25', total_amount: 900, rental_items: [{ quantity: 1, line_total: 900, products: { name: 'Starlink Mini' } }] },
-      { status: 'cancelled', starts_on: '2026-10-05', total_amount: 900, rental_items: [] },
+      { status: 'approved', starts_on: '2026-10-21', ends_on: '2026-10-25', total_amount: 4700, rental_items: [{ quantity: 1, line_total: 4700, products: { name: 'Starlink Mini' } }] },
+      { status: 'completed', starts_on: '2026-10-16', ends_on: '2026-10-18', billing_unit: 'day', total_amount: 2700, rental_items: [{ quantity: 1, line_total: 2700, products: { name: 'Starlink Mini' } }] },
+      { status: 'paid', starts_on: '2026-10-28', ends_on: '2026-10-28', billing_unit: 'hour', total_amount: 500, rental_items: [] },
+      { status: 'pending', starts_on: '2026-10-25', ends_on: '2026-10-26', total_amount: 900, rental_items: [{ quantity: 1, line_total: 900, products: { name: 'Starlink Mini' } }] },
+      { status: 'cancelled', starts_on: '2026-10-05', ends_on: '2026-10-09', total_amount: 900, rental_items: [] },
     ], '2026-10-01', '2026-10-31')
-    expect(stats).toMatchObject({ bookings: 2, bookedValue: 7400, averageBooking: 3700 })
+    // 4 days + 2 days + 1 hourly day. Pending and cancelled bookings are not counted.
+    expect(stats).toMatchObject({ bookings: 3, bookedDays: 7, bookedValue: 7900 })
+    expect(stats.averageBooking).toBeCloseTo(7900 / 3, 2)
     expect(stats.topEquipment).toEqual([{ label: 'Starlink Mini', value: 7400, count: 2 }])
     expect(stats.rentalsByStatus.map(point => [point.label, point.value])).toEqual([
       ['approved', 1],
       ['cancelled', 1],
       ['completed', 1],
+      ['paid', 1],
       ['pending', 1],
     ])
   })

@@ -11,8 +11,14 @@ withDefaults(defineProps<{
   wide?: boolean
   valueTone?: 'good' | 'bad' | null
   odometer?: number
+  large?: boolean
+  centered?: boolean
+  fitValue?: string
 }>(), {
   odometer: undefined,
+  large: false,
+  centered: false,
+  fitValue: undefined,
   hint: undefined,
   icon: undefined,
   to: undefined,
@@ -20,6 +26,12 @@ withDefaults(defineProps<{
   wide: false,
   valueTone: null,
 })
+
+const fittedSize = ref<string>()
+
+function onFit(size: string) {
+  fittedSize.value = size
+}
 
 const TONES: Record<StatTone, string> = {
   default: 'border-stone-200 bg-white text-stone-900',
@@ -69,18 +81,37 @@ const TONES: Record<StatTone, string> = {
       </div>
     </div>
     <div
-      class="min-w-0"
-      :class="$slots.corner ? 'relative z-10 pointer-events-none' : ''"
+      class="relative min-w-0"
+      :class="[
+        $slots.corner ? 'relative z-10 pointer-events-none' : '',
+        centered ? 'text-center' : '',
+      ]"
     >
       <AdminOdometer
         v-if="odometer !== undefined"
         :value="odometer"
+        :large="large"
+        :font-size="fitValue ? fittedSize : undefined"
         class="mb-2"
       />
+      <div
+        v-if="odometer !== undefined && fitValue"
+        class="pointer-events-none absolute inset-x-0 top-0 opacity-0"
+        aria-hidden="true"
+      >
+        <AdminFitValue
+          :value="fitValue"
+          :fit-value="fitValue"
+          :large="large"
+          @fit="onFit"
+        />
+      </div>
       <AdminFitValue
-        v-else
+        v-else-if="odometer === undefined"
         :value="value"
+        :fit-value="fitValue"
         :wide="wide"
+        :large="large"
         :class="valueTone === 'bad' ? 'text-red-600' : valueTone === 'good' ? 'text-emerald-700' : ''"
       >
         <AdminCount :value="value" />
@@ -88,6 +119,7 @@ const TONES: Record<StatTone, string> = {
       <div
         v-if="$slots.badge"
         class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5"
+        :class="centered ? 'justify-center' : ''"
       >
         <slot name="badge" />
       </div>

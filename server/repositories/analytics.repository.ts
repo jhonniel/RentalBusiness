@@ -60,6 +60,25 @@ export async function listAnalyticsRentalStatuses(client: Client, rentalIds: num
   return data ?? []
 }
 
+export async function listApprovedRentalDates(client: Client, rentalIds: number[]) {
+  if (!rentalIds.length) {
+    return []
+  }
+
+  const { data, error } = await client
+    .from('rental_status_history')
+    .select('rental_id, created_at')
+    .eq('to_status', 'approved')
+    .in('rental_id', rentalIds)
+    .order('created_at', { ascending: true })
+
+  if (error) {
+    throw new AppError('We could not load rental history.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
 export async function listCompletedRentalDates(client: Client, rentalIds: number[]) {
   if (!rentalIds.length) {
     return []

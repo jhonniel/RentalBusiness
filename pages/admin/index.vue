@@ -291,7 +291,7 @@ const promoBars = computed(() => {
         tone="dark"
         label="Actual sales · all time"
         :value="salesMoney(kpis?.totalSales)"
-        hint="Paid rent after discounts. Deposits are held. Commission comes off when the booking is fully paid and done."
+        hint="Paid rent after discounts. Deposits are held. Commission comes off when the booking is fully paid and confirmed, even before the rental is done."
         to="/admin/sales"
       >
         <template #corner>
@@ -500,7 +500,7 @@ const promoBars = computed(() => {
         size="half"
         title="Promo Sale"
         icon="i-lucide-badge-percent"
-        description="Sale vs regular this month. Amounts are actual sales after discounts. Commission comes off when the booking is fully paid and done."
+        description="Sale vs regular this month. Amounts are actual sales after discounts. Commission comes off when the booking is fully paid and confirmed, even before the rental is done."
         to="/admin/rentals"
       >
         <template v-if="promoBars.some(bar => bar.value > 0)">

@@ -1977,7 +1977,7 @@ async function removeRental() {
                       −{{ formatMoney(sales.commission) }}
                     </template>
                     <template v-else>
-                      {{ formatMoney(sales.commission) }} when fully paid and done
+                      {{ formatMoney(sales.commission) }} when fully paid and confirmed
                     </template>
                   </dd>
                 </div>
@@ -2012,7 +2012,7 @@ async function removeRental() {
                 v-if="rental.commissioner && sales.commission > 0 && sales.commissionOnSale <= 0"
                 class="mt-3 text-xs text-white/70"
               >
-                Commission of {{ formatMoney(sales.commission) }} comes off this sale when the booking is fully paid and done.
+                Commission of {{ formatMoney(sales.commission) }} comes off this sale when the booking is fully paid and confirmed, even before the rental is done.
               </p>
             </div>
             <ul class="mt-3 divide-y divide-stone-100">
@@ -2171,7 +2171,7 @@ async function removeRental() {
                 v-if="rental.commissioner"
                 class="flex justify-between gap-4 text-stone-600"
               >
-                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}{{ sales.commissionOnSale > 0 ? '' : ' · comes off when fully paid and done' }}</dt>
+                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}{{ sales.commissionOnSale > 0 ? '' : ' · comes off when fully paid and confirmed' }}</dt>
                 <dd>{{ sales.commissionOnSale > 0 ? '−' : '' }}{{ formatMoney(sales.commission) }}</dd>
               </div>
               <div class="flex justify-between gap-4 font-medium text-stone-900">

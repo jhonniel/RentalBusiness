@@ -56,6 +56,9 @@ interface SummaryCard {
   odometer?: number
   costComparison?: ReportComparison
   costLabel?: string
+  comparison?: ReportComparison
+  large?: boolean
+  centered?: boolean
 }
 
 function percent(value: number) {
@@ -66,6 +69,17 @@ function profitTone(value: number): SummaryCard['tone'] {
   return value < 0 ? 'bad' : value > 0 ? 'good' : undefined
 }
 
+const sharedFitValue = computed(() => {
+  if (data.value?.type !== 'overview') {
+    return undefined
+  }
+
+  return summaryCards.value
+    .filter(card => card.label !== 'Actual sales' && card.odometer === undefined)
+    .map(card => card.value)
+    .sort((left, right) => right.length - left.length)[0]
+})
+
 const summaryCards = computed<SummaryCard[]>(() => {
   const report = data.value
   if (!report) {
@@ -75,19 +89,20 @@ const summaryCards = computed<SummaryCard[]>(() => {
   if (report.type === 'overview') {
     const summary = report.summary
     return [
-      { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid done bookings` },
-      { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses' },
-      { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed`, costComparison: summary.commissionsComparison, costLabel: 'commissions' },
-      { label: 'Net profit', value: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit) },
-      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings },
-      { label: 'Booking value', value: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions' },
-      { label: 'Average booking', value: formatMoney(summary.averageBooking) },
+      { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid and confirmed bookings`, large: true },
+      { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses', large: true },
+      { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed`, costComparison: summary.commissionsComparison, costLabel: 'commissions', large: true },
+      { label: 'Net profit', value: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit), large: true },
+      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings, large: true },
+      { label: 'Days booked', value: summary.bookedDays.toLocaleString('en-PH'), hint: 'Days rented across those bookings, counting an hourly booking as 1 day', comparison: summary.bookedDaysComparison, large: true, centered: true },
+      { label: 'Booking value', value: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions', large: true },
+      { label: 'Average booking', value: formatMoney(summary.averageBooking), large: true },
     ]
   }
 
   if (report.type === 'sales') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid done bookings' },
+      { label: 'Actual sales', value: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid and confirmed bookings' },
       { label: 'Paid payments', value: String(report.summary.count) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions) },
       { label: 'Deposits held', value: formatMoney(report.summary.depositsHeld), hint: 'Not counted as sales' },
@@ -115,7 +130,7 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'profit') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid done bookings, deposits not counted' },
+      { label: 'Actual sales', value: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid and confirmed bookings, deposits not counted' },
       { label: 'Expenses', value: formatMoney(report.summary.otherExpenses) },
       { label: 'Profit', value: formatMoney(report.summary.profit), hint: `Actual sales minus expenses · ${percent(report.summary.margin)}`, tone: profitTone(report.summary.profit) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions), hint: 'Already taken off actual sales' },
@@ -350,6 +365,9 @@ const mobileRows = computed(() => {
             :label="card.label"
             :value="card.value"
             :odometer="card.odometer"
+            :large="card.large"
+            :centered="card.centered"
+            :fit-value="index === 0 ? undefined : sharedFitValue"
             :hint="card.hint || undefined"
             :value-tone="card.tone === 'bad' ? 'bad' : card.tone === 'good' ? 'good' : null"
           >
@@ -364,6 +382,16 @@ const mobileRows = computed(() => {
                 inverted
               />
               <span class="text-xs text-stone-500">vs {{ card.costComparison.label }}</span>
+            </template>
+            <template
+              v-else-if="card.comparison"
+              #badge
+            >
+              <AdminDeltaBadge
+                :delta="card.comparison.delta"
+                :comparison="card.comparison.label"
+                empty-label="days booked"
+              />
             </template>
           </AdminStat>
         </AdminBento>

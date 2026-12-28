@@ -1,9 +1,14 @@
 <script setup lang="ts">
 import { odometerDigitCount, odometerValue, odometerWheels } from '~/utils/odometer'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   value: number
-}>()
+  large?: boolean
+  fontSize?: string
+}>(), {
+  large: false,
+  fontSize: undefined,
+})
 
 const WHEEL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0]
 const ROLL_MS = 1400
@@ -34,20 +39,56 @@ function roll(to: number) {
   frame = requestAnimationFrame(step)
 }
 
+const box = ref<HTMLElement | null>(null)
+const meter = ref<HTMLElement | null>(null)
+const fittedFont = ref<string>()
+
+function fitMeter() {
+  if (!props.fontSize || !box.value || !meter.value) {
+    fittedFont.value = props.fontSize
+    return
+  }
+
+  const available = box.value.clientWidth
+  if (available <= 0) {
+    return
+  }
+
+  let size = Number.parseFloat(props.fontSize)
+  meter.value.style.fontSize = `${size}px`
+  while (meter.value.scrollWidth > available && size > 10) {
+    size -= 0.5
+    meter.value.style.fontSize = `${size}px`
+  }
+  fittedFont.value = `${size}px`
+}
+
 watch(target, roll)
-onMounted(() => roll(target.value))
+watch(() => [props.fontSize, digits.value] as const, () => {
+  nextTick(fitMeter)
+})
+useResizeObserver(box, () => {
+  fitMeter()
+})
+onMounted(() => {
+  roll(target.value)
+  nextTick(fitMeter)
+})
 onUnmounted(() => cancelAnimationFrame(frame))
 </script>
 
 <template>
   <div
+    ref="box"
     class="odometer-box"
+    :class="large ? 'odometer-box--large' : ''"
     role="img"
     :aria-label="String(target)"
   >
     <div
+      ref="meter"
       class="odometer"
-      :style="{ '--digits': digits }"
+      :style="{ '--digits': digits, 'fontSize': fittedFont }"
       aria-hidden="true"
     >
       <span
@@ -90,6 +131,10 @@ onUnmounted(() => cancelAnimationFrame(frame))
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
+}
+
+.odometer-box--large .odometer {
+  font-size: min(2.75rem, calc(100cqw / (var(--digits) * 1.45 + 0.9)));
 }
 
 .odometer-wheel {

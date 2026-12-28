@@ -20,6 +20,7 @@ import { calendarDateInZone, inclusiveDayCount, overlapDayCount } from './dateti
 import { addCalendarDays } from './expense'
 import { rentableCapacity } from './availability'
 import { rentalOccupiesInventory } from './rental-status'
+import { rentalPeriodDays } from './rental-window'
 import { rentalDepositHeld } from './analytics'
 import { isRefundPayment, paymentKind } from './payment'
 import { paymentDepositHeld, paymentSaleEffect } from './rental'
@@ -607,6 +608,8 @@ export function commissionsByCommissioner(rows: CommissionReportRow[]): ReportCo
 export interface ReportBookingRow {
   status: RentalStatus
   starts_on: string
+  ends_on: string
+  billing_unit?: string | null
   total_amount: number
   rental_items?: Array<{
     quantity: number
@@ -621,9 +624,12 @@ export function bookingStats(rows: ReportBookingRow[], startsOn: string, endsOn:
   const inRange = rows.filter(row => row.status !== 'draft' && inCalendarRange(row.starts_on, startsOn, endsOn))
   const booked = inRange.filter(row => REPORT_BOOKED_STATUSES.includes(row.status))
   const bookedValue = roundMoney(booked.reduce((sum, row) => sum + Number(row.total_amount), 0))
+  // Same day count the booking was billed on. An hourly booking is rented within one day.
+  const bookedDays = booked.reduce((sum, row) => sum + rentalPeriodDays(row.starts_on, row.billing_unit === 'hour' ? row.starts_on : row.ends_on), 0)
 
   return {
     bookings: booked.length,
+    bookedDays,
     bookedValue,
     averageBooking: booked.length ? roundMoney(bookedValue / booked.length) : 0,
     topEquipment: breakdown(booked.flatMap(row => (row.rental_items ?? []).map(item => ({

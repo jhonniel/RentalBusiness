@@ -67,16 +67,17 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   const bucket = reportBucketFor(startsOn, endsOn)
 
   if (type === 'overview') {
-    const [payments, everyExpense, recordedExpenses, bookings] = await Promise.all([
+    const previousRange = previousReportRange(startsOn, endsOn)
+    const [payments, everyExpense, recordedExpenses, bookings, previousBookings] = await Promise.all([
       listReportPayments(client),
       allSaleExpenses(client),
       listReportExpenses(client, startsOn, endsOn),
       listReportBookings(client, startsOn, endsOn),
+      listReportBookings(client, previousRange.startsOn, previousRange.endsOn),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(saleReportExpenses(everyExpense, startsOn, endsOn), startsOn, endsOn)
     const finance = financeSummary(sales, expenseRows)
-    const previousRange = previousReportRange(startsOn, endsOn)
     const previousFinance = financeSummary([], toExpenseRows(
       saleReportExpenses(everyExpense, previousRange.startsOn, previousRange.endsOn),
       previousRange.startsOn,
@@ -99,6 +100,8 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
         commissionsComparison: compare(finance.commissions, previousFinance.commissions),
         paidCount: sales.length,
         bookings: stats.bookings,
+        bookedDays: stats.bookedDays,
+        bookedDaysComparison: compare(stats.bookedDays, bookingStats(previousBookings, previousRange.startsOn, previousRange.endsOn).bookedDays),
         bookedValue: stats.bookedValue,
         averageBooking: stats.averageBooking,
         unclaimedCommissions: commissionRows.filter(row => row.status === 'unclaimed').reduce((sum, row) => sum + row.amount, 0),

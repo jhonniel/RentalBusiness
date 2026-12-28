@@ -41,10 +41,12 @@ export interface AnalyticsExpenseRow {
   category?: string
   incurred_on?: string
   rental_id?: number | null
-  /** Booking status for a linked commission. Sales deduct it only after the booking is fully paid and done. */
+  /** Booking status for a linked commission. Sales deduct it once the booking is fully paid and confirmed, even before it is done. */
   rentalStatus?: string | null
   /** Manila date the booking was marked done. */
   completedOn?: string | null
+  /** Manila date the shop confirmed the booking. */
+  confirmedOn?: string | null
   /** True when Total and any extension are fully paid. */
   fullyPaid?: boolean | null
   /** Manila date the booking became fully paid. */
@@ -273,6 +275,7 @@ export function saleReportExpenses<T extends {
   rental_id?: number | null
   rentalStatus?: string | null
   completedOn?: string | null
+  confirmedOn?: string | null
   fullyPaid?: boolean | null
   fullyPaidOn?: string | null
 }>(expenses: T[], startsOn: string, endsOn: string): T[] {
@@ -290,8 +293,8 @@ export function saleReportExpenses<T extends {
 
 /**
  * Date a commission comes off sales.
- * A booking commission waits until the booking is fully paid and marked done.
- * It then comes off on the later of those two Manila dates.
+ * A booking commission comes off once the booking is fully paid and confirmed, even if the rental is not done.
+ * It comes off on the later of the Manila full-payment date and the Manila confirmation date.
  * A commission with no booking still comes off on the day it was recorded.
  */
 export function commissionSaleDate(expense: AnalyticsExpenseRow): string | null {
@@ -304,7 +307,7 @@ export function commissionSaleDate(expense: AnalyticsExpenseRow): string | null 
   if (!commissionDeductedFromSale(expense.rentalStatus, expense.fullyPaid === true)) {
     return null
   }
-  return commissionSaleDeductionDate(expense.completedOn, expense.fullyPaidOn, expense.incurred_on)
+  return commissionSaleDeductionDate(expense.confirmedOn, expense.fullyPaidOn, expense.incurred_on)
 }
 
 export function actualSalesOn(
@@ -515,13 +518,13 @@ export interface PromoSaleBookingRow {
   bookedOnSale: boolean
   totalAmount: number
   depositAmount: number
-  /** Commission to deduct from this booking’s sale after it is fully paid and marked done. */
+  /** Commission to deduct from this booking’s sale once it is fully paid and confirmed, even before it is done. */
   commissionAmount: number
   payments: BalancePaymentRow[]
   extensions?: BalanceExtensionRow[]
 }
 
-/** Compare sale-priced vs regular-priced bookings using actual sales (after discounts and unpaid balance; commission comes off after the booking is fully paid and done). */
+/** Compare sale-priced vs regular-priced bookings using actual sales (after discounts and unpaid balance; commission comes off once the booking is fully paid and confirmed, even before it is done). */
 export function promoSaleComparison(
   bookings: PromoSaleBookingRow[],
   startsOn: string,

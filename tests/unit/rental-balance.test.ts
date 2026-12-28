@@ -200,9 +200,9 @@ describe('balance and refund in sales', () => {
     expect(paymentSaleEffect({ amount: 900, status: 'refunded', metadata: {} })).toBe(0)
     expect(rentalSaleDates(payments).get(51)).toBe('2026-11-12')
     expect(actualSalesOn(payments, commission, '2026-11-12', '2026-11-12')).toBe(1000)
-    expect(actualSalesOn(payments, commission, '2026-11-20', '2026-11-20')).toBe(1000)
+    expect(actualSalesOn(payments, commission, '2026-11-20', '2026-11-20')).toBe(800)
     expect(actualSalesOn(payments, commission, '2026-11-22', '2026-11-22')).toBe(-1000)
-    expect(actualSalesOn(payments, commission, '2026-11-25', '2026-11-25')).toBe(-200)
+    expect(actualSalesOn(payments, commission, '2026-11-25', '2026-11-25')).toBe(0)
     expect(actualSalesOn(payments, commission, '2026-11-01', '2026-11-30')).toBe(800)
   })
 
@@ -217,23 +217,21 @@ describe('balance and refund in sales', () => {
     expect(commissionForPaidRent(200, 0, 0)).toBe(200)
   })
 
-  it('keeps paid rent in sales until the booking is done, then takes the commission off', () => {
+  it('takes the commission off once the booking is fully paid and confirmed, even before it is done', () => {
     const paid = { ...main, status: 'paid' as const, rental_id: 51 }
     const unpaid = [{ rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active' }]
     expect(actualSalesOn([paid], unpaid, '2026-11-12', '2026-11-12')).toBe(1000)
 
     const settled = [paid, { ...balancePaid, status: 'paid' as const, rental_id: 51, metadata: { kind: 'balance', commissionAmount: 100 } }]
-    const full = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active' }]
+    const full = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active', fullyPaid: true, fullyPaidOn: '2026-11-20' }]
     expect(actualSalesOn(settled, full, '2026-11-12', '2026-11-12')).toBe(1000)
-    expect(actualSalesOn(settled, full, '2026-11-20', '2026-11-20')).toBe(1000)
-    expect(actualSalesOn(settled, full, '2026-11-01', '2026-11-30')).toBe(2000)
-    const done = [{ ...full[0], rentalStatus: 'completed', completedOn: '2026-11-25', fullyPaid: true, fullyPaidOn: '2026-11-20' }]
+    expect(actualSalesOn(settled, full, '2026-11-20', '2026-11-20')).toBe(800)
+    expect(actualSalesOn(settled, full, '2026-11-01', '2026-11-30')).toBe(1800)
     const doneUnpaid = [{ ...full[0], rentalStatus: 'completed', completedOn: '2026-11-25', fullyPaid: false }]
     expect(actualSalesOn(settled, doneUnpaid, '2026-11-25', '2026-11-25')).toBe(0)
-    expect(actualSalesOn(settled, done, '2026-11-25', '2026-11-25')).toBe(-200)
-    expect(actualSalesOn(settled, done, '2026-11-01', '2026-11-30')).toBe(1800)
-    expect(actualSalesOn(settled, [{ ...done[0], amount: 50 }], '2026-11-25', '2026-11-25')).toBe(-50)
-    expect(actualSalesOn(settled, [{ ...done[0], status: 'void' }], '2026-11-25', '2026-11-25')).toBe(0)
+    expect(actualSalesOn(settled, full, '2026-11-25', '2026-11-25')).toBe(0)
+    expect(actualSalesOn(settled, [{ ...full[0], amount: 50 }], '2026-11-20', '2026-11-20')).toBe(950)
+    expect(actualSalesOn(settled, [{ ...full[0], status: 'void' }], '2026-11-20', '2026-11-20')).toBe(1000)
   })
 
   it('lists the refund as a negative sales row', () => {
@@ -250,6 +248,7 @@ describe('balance and refund in sales', () => {
     expect(rentalActualSale({ totalAmount: 2000, commissionAmount: 200, payments: [main], extensions: [], pendingBalance: 1000, status: 'paid' })).toBe(1000)
     expect(rentalActualSale({ totalAmount: 2000, commissionAmount: 200, payments: [main], extensions: [], pendingBalance: 1000, status: 'completed' })).toBe(1000)
     expect(rentalActualSale({ totalAmount: 2000, commissionAmount: 200, payments: [main], extensions: [], pendingBalance: 0, status: 'completed', fullyPaid: true })).toBe(1800)
+    expect(rentalActualSale({ totalAmount: 2000, commissionAmount: 200, payments: [main], extensions: [], pendingBalance: 0, status: 'active', fullyPaid: true })).toBe(1800)
     const rental = {
       items: [{ uuid: 'i', quantity: 1, dailyPrice: 1000, lineTotal: 2000, product: { uuid: 'p', slug: 's', name: 'Kit', sku: 'K' } }],
       startsOn: '2026-11-28',

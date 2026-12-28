@@ -36,7 +36,7 @@ export function rentalActualSale(input: {
   extensions: Array<{ uuid: string, added_amount: number | string, created_at: string, cancelled_at?: string | null }>
   /** Rent still unpaid after the booking changed. It is not a sale until it is marked paid. */
   pendingBalance?: number
-  /** Commission comes off the sale only after the booking is fully paid and marked done. */
+  /** Commission comes off the sale once the booking is fully paid and confirmed, even if the rental is not done. */
   status?: string | null
   fullyPaid?: boolean
 }) {

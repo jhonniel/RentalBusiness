@@ -176,6 +176,8 @@ export type AdminReport
     summary: FinanceSummary & {
       paidCount: number
       bookings: number
+      bookedDays: number
+      bookedDaysComparison: ReportComparison
       bookedValue: number
       averageBooking: number
       unclaimedCommissions: number

@@ -719,7 +719,7 @@ describe('promo sale comparison', () => {
       },
     ], '2026-12-01', '2026-12-31')
 
-    // rent 800 - unpaid balance 400 = 400. Commission waits until the booking is done.
+    // rent 800 - unpaid balance 400 = 400. Commission waits until the booking is fully paid.
     expect(result).toMatchObject({
       saleBookings: 1,
       regularBookings: 0,
@@ -780,7 +780,7 @@ describe('actual sales', () => {
     expect(actualSalesOn(payments, expenses, '2026-10-20', '2026-10-20')).toBe(2300)
   })
 
-  it('takes each booking commission off on the day that booking is done, not the day it was paid or approved', () => {
+  it('takes each booking commission off once that booking is fully paid and confirmed, even before it is done', () => {
     const payments = [
       { rental_id: 51, amount: 1500, status: 'paid' as const, paid_at: '2026-11-12T05:29:00.000Z', metadata: { includesDeposit: true, depositAmount: 500 } },
       { rental_id: 49, amount: 2500, status: 'paid' as const, paid_at: '2026-11-17T01:40:00.000Z', metadata: { includesDeposit: true, depositAmount: 500 } },
@@ -788,9 +788,9 @@ describe('actual sales', () => {
       { rental_id: 24, amount: 1000, status: 'paid' as const, paid_at: '2026-10-25T06:10:00.000Z', metadata: { kind: 'extension' } },
     ]
     const open = [
-      { rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active' },
-      { rental_id: 49, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'approved' },
-      { rental_id: 24, amount: 500, status: 'pending', category: 'commission', incurred_on: '2026-10-23', rentalStatus: 'returned' },
+      { rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-12', rentalStatus: 'active', fullyPaid: true, fullyPaidOn: '2026-11-12', confirmedOn: '2026-11-12' },
+      { rental_id: 49, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'approved', fullyPaid: true, fullyPaidOn: '2026-11-17', confirmedOn: '2026-11-17' },
+      { rental_id: 24, amount: 500, status: 'pending', category: 'commission', incurred_on: '2026-10-23', rentalStatus: 'returned', fullyPaid: true, fullyPaidOn: '2026-10-25', confirmedOn: '2026-10-23' },
       { rental_id: 99, amount: 300, status: 'void', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'completed', completedOn: '2026-11-20' },
     ]
     const done = [
@@ -808,25 +808,28 @@ describe('actual sales', () => {
 
     expect([...rentalSaleDates(payments)]).toEqual([[51, '2026-11-12'], [49, '2026-11-17'], [24, '2026-10-20']])
     expect(salesByDay(payments, ['2026-11-12', '2026-11-17', '2026-11-20', '2026-10-20', '2026-10-23', '2026-10-25'], open)).toEqual([
-      { label: '2026-11-12', value: 1000 },
-      { label: '2026-11-17', value: 2000 },
+      { label: '2026-11-12', value: 900 },
+      { label: '2026-11-17', value: 1800 },
       { label: '2026-11-20', value: 0 },
       { label: '2026-10-20', value: 3600 },
       { label: '2026-10-23', value: 0 },
-      { label: '2026-10-25', value: 1000 },
+      { label: '2026-10-25', value: 500 },
     ])
-    expect(salesByDay(payments, ['2026-11-12', '2026-11-20', '2026-11-22', '2026-10-28'], done)).toEqual([
-      { label: '2026-11-12', value: 1000 },
-      { label: '2026-11-20', value: -100 },
-      { label: '2026-11-22', value: -200 },
-      { label: '2026-10-28', value: -500 },
+    expect(salesByDay(payments, ['2026-11-12', '2026-11-17', '2026-11-20', '2026-10-25'], done)).toEqual([
+      { label: '2026-11-12', value: 900 },
+      { label: '2026-11-17', value: 1800 },
+      { label: '2026-11-20', value: 0 },
+      { label: '2026-10-25', value: 500 },
     ])
-    expect(actualSalesOn(payments, open, '2026-11-01', '2026-11-30')).toBe(3000)
+    expect(actualSalesOn(payments, open, '2026-11-01', '2026-11-30')).toBe(2700)
     expect(actualSalesOn(payments, doneUnpaid, '2026-11-01', '2026-11-30')).toBe(3000)
     expect(actualSalesOn(payments, done, '2026-11-01', '2026-11-30')).toBe(2700)
     expect(actualSalesOn(payments, done, '1970-01-01', '2026-11-30')).toBe(6800)
     expect(actualSalesOn(payments, [{ ...done[0], fullyPaidOn: '2026-11-25' }], '2026-11-20', '2026-11-20')).toBe(0)
     expect(actualSalesOn(payments, [{ ...done[0], fullyPaidOn: '2026-11-25' }], '2026-11-25', '2026-11-25')).toBe(-100)
+    expect(actualSalesOn(payments, [{ ...open[0], rentalStatus: 'paid' }], '2026-11-12', '2026-11-12')).toBe(1000)
+    expect(actualSalesOn(payments, [{ ...open[0], confirmedOn: '2026-11-18' }], '2026-11-12', '2026-11-12')).toBe(1000)
+    expect(actualSalesOn(payments, [{ ...open[0], confirmedOn: '2026-11-18' }], '2026-11-18', '2026-11-18')).toBe(-100)
   })
 
   it('accepts the rental list groups and rejects unknown ones', () => {

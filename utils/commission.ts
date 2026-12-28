@@ -4,7 +4,7 @@ import type {
   AdminCommissionerSummary,
   CommissionPayout,
 } from '~/types/commission'
-import { CANCELLED_RENTAL_STATUSES } from './constants'
+import { CANCELLED_RENTAL_STATUSES, SHOP_APPROVED_RENTAL_STATUSES } from './constants'
 import { rentalPeriodDays } from './rental-window'
 
 export const COMMISSIONER_RELEASE_STATUSES = ['draft', 'pending', 'awaiting_payment'] as const
@@ -32,22 +32,24 @@ export function isCommissionEarned(rentalStatus: string) {
   return (COMMISSION_EARNED_STATUSES as readonly string[]).includes(rentalStatus)
 }
 
-/** Sales keep the rent until the booking is fully paid and marked done. Commission comes off then. */
+/** Commission comes off the sale once the booking is fully paid and confirmed, even if the rental is not done yet. */
 export function commissionDeductedFromSale(rentalStatus: string | null | undefined, fullyPaid = false) {
-  return rentalStatus === 'completed' && fullyPaid
+  return Boolean(fullyPaid)
+    && Boolean(rentalStatus)
+    && (SHOP_APPROVED_RENTAL_STATUSES as readonly string[]).includes(rentalStatus as string)
 }
 
-/** Later of the day the booking was done and the day it became fully paid. */
-export function commissionSaleDeductionDate(completedOn: string | null | undefined, fullyPaidOn: string | null | undefined, fallback?: string | null) {
-  const doneOn = completedOn || fallback || null
-  const paidOn = fullyPaidOn || doneOn
-  if (!doneOn) {
+/** Later of the Manila full-payment date and the Manila confirmation date. */
+export function commissionSaleDeductionDate(confirmedOn: string | null | undefined, fullyPaidOn: string | null | undefined, fallback?: string | null) {
+  const confirmed = confirmedOn || fallback || null
+  const paidOn = fullyPaidOn || confirmed
+  if (!confirmed) {
     return paidOn
   }
   if (!paidOn) {
-    return doneOn
+    return confirmed
   }
-  return paidOn > doneOn ? paidOn : doneOn
+  return paidOn > confirmed ? paidOn : confirmed
 }
 
 /**

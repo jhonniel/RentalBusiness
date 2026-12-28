@@ -27,7 +27,7 @@ describe('rental actual sale', () => {
   const main = { status: 'paid', paid_at: '2026-10-20T05:00:00Z', created_at: '2026-10-20T05:00:00Z', metadata: { recordedBy: 'admin' } }
   const extension = { uuid: 'ext-1', added_amount: 1000, created_at: '2026-10-23T05:00:00Z', cancelled_at: null }
 
-  it('counts a paid extension and takes off the commission after the booking is done', () => {
+  it('counts a paid extension and takes off the commission once the booking is fully paid and confirmed', () => {
     const paid = [main, { status: 'paid', paid_at: '2026-10-24T05:00:00Z', created_at: '2026-10-24T05:00:00Z', metadata: { kind: 'extension', extensionUuid: 'ext-1' } }]
     expect(rentalActualSale({
       totalAmount: 4600,
@@ -35,6 +35,13 @@ describe('rental actual sale', () => {
       payments: paid,
       extensions: [extension],
       status: 'active',
+    })).toBe(4100)
+    expect(rentalActualSale({
+      totalAmount: 4600,
+      commissionAmount: 500,
+      payments: paid,
+      extensions: [extension],
+      status: 'paid',
     })).toBe(4600)
     expect(rentalActualSale({
       totalAmount: 4600,

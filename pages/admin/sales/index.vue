@@ -110,7 +110,7 @@ const csvHref = computed(() => {
           icon="i-lucide-trending-up"
           label="Actual sales"
           :value="formatMoney(data?.summary.total ?? 0)"
-          hint="Payments minus deposits held and commissions on fully paid done bookings"
+          hint="Payments minus deposits held and commissions on fully paid and confirmed bookings"
         />
         <AdminStat
           icon="i-lucide-badge-check"

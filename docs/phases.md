@@ -301,7 +301,7 @@ Math stays in `utils/analytics.ts`. Aggregates only; no customer PII.
 
 ## Phase 46 — Sale booking badge and Promo Sale dashboard (completed)
 
-Kit lines store `booked_on_sale` when the booking was charged under a daily or hourly sale. Admin and customer rental screens show a small SALE badge beside the product name so staff can see later that the booking used sale pricing. The admin dashboard adds a **Promo Sale** tile for the current Asia/Manila month: booking counts and actual sales (after discounts and unpaid rent balance; commission comes off after the booking is fully paid and done) at sale price versus regular price, and which side leads. Draft, cancelled, and rejected rentals are left out. A multi-item booking counts as sale when any kit line was on sale.
+Kit lines store `booked_on_sale` when the booking was charged under a daily or hourly sale. Admin and customer rental screens show a small SALE badge beside the product name so staff can see later that the booking used sale pricing. The admin dashboard adds a **Promo Sale** tile for the current Asia/Manila month: booking counts and actual sales (after discounts and unpaid rent balance; commission comes off once the booking is fully paid and confirmed, even before the rental is done) at sale price versus regular price, and which side leads. Draft, cancelled, and rejected rentals are left out. A multi-item booking counts as sale when any kit line was on sale.
 
 Needs `supabase/migrations/20261212020000_rental_item_booked_on_sale.sql`. Until it is pasted, rentals still load, badges stay off, and Promo Sale treats every line as regular.
 
@@ -364,6 +364,14 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 ## Phase 55 — Check availability SALE days (completed)
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
+
+## Phase 94 — Commission comes off before the rental is done (completed)
+
+A booking’s commission comes off Actual sales once the booking is fully paid and confirmed (`approved` or later), even if the rental is not done yet. A booking that is paid but not yet approved keeps the commission in sales until the shop confirms it. Partial payment, Balance unpaid, and an unpaid extension still keep the paid rent in sales until that rest is collected. The deduction uses the later of the Manila full-payment date and the Manila confirmation date. Dashboard, Goal, Promo Sale, booking Actual sale, and finance reports use this rule so the admin can see the sale after commission before the rental is finished. Commissioner earning and payout stay the same. No new SQL.
+
+## Phase 93 — Reports days booked (completed)
+
+The Reports overview shows **Days booked** next to **Bookings**: the total days rented across the confirmed bookings starting in the range, counted the way each booking was billed. An hourly booking counts as 1 day. The overview card numbers share one size, except Actual sales, which stays larger on the wide card. Days booked is centered with a delta badge under it that compares it with the period just before the range. `GET /api/admin/reports/overview` returns `summary.bookedDays` and `summary.bookedDaysComparison`. No new SQL.
 
 ## Phase 92 — Admin page redirect (completed)
 

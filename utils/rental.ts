@@ -526,7 +526,7 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
   const commission = rental.commissioner ? toMinorUnits(Math.max(0, rental.commissionAmount ?? 0)) : 0
   const fullyPaid = rental.paymentBalance
     ? rentalBalanceUnpaid(rental.paymentBalance) === 0 && (rental.pendingExtensionAmount ?? 0) <= 0
-    : rental.status === 'completed' && (rental.pendingExtensionAmount ?? 0) <= 0
+    : ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue', 'returned', 'completed'].includes(rental.status) && (rental.pendingExtensionAmount ?? 0) <= 0
   const commissionOnSale = commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
   const units = rental.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0)
   const perDay = rental.commissioner ? Math.max(0, rental.commissionPerDay ?? 0) : 0

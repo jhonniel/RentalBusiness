@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import { calendarDateInZone } from '../../utils/datetime'
 import { bookingFullyPaid, bookingFullyPaidOn, type BalancePaymentRow } from '../../utils/rental-balance'
-import { listAnalyticsRentalStatuses, listCompletedRentalDates } from '../repositories/analytics.repository'
+import { listAnalyticsRentalStatuses, listApprovedRentalDates, listCompletedRentalDates } from '../repositories/analytics.repository'
 import { listExtensionAmountsByRentalIds } from '../repositories/rental-extension.repository'
 
 type Client = SupabaseClient<Database>
@@ -33,18 +33,19 @@ function paymentRows(value: unknown): BalancePaymentRow[] {
 export async function attachCommissionSaleContext<T extends CommissionSaleExpense>(
   client: Client,
   expenses: T[],
-): Promise<Array<T & { rentalStatus: string | null, completedOn: string | null, fullyPaid: boolean, fullyPaidOn: string | null }>> {
+): Promise<Array<T & { rentalStatus: string | null, completedOn: string | null, confirmedOn: string | null, fullyPaid: boolean, fullyPaidOn: string | null }>> {
   const rentalIds = [...new Set(expenses.flatMap(expense => (
     expense.category === 'commission' && expense.rental_id != null ? [expense.rental_id] : []
   )))]
 
   if (!rentalIds.length) {
-    return expenses.map(expense => ({ ...expense, rentalStatus: null, completedOn: null, fullyPaid: false, fullyPaidOn: null }))
+    return expenses.map(expense => ({ ...expense, rentalStatus: null, completedOn: null, confirmedOn: null, fullyPaid: false, fullyPaidOn: null }))
   }
 
-  const [rentals, history, extensions] = await Promise.all([
+  const [rentals, history, approvals, extensions] = await Promise.all([
     listAnalyticsRentalStatuses(client, rentalIds),
     listCompletedRentalDates(client, rentalIds).catch(() => []),
+    listApprovedRentalDates(client, rentalIds).catch(() => []),
     listExtensionAmountsByRentalIds(client, rentalIds).catch(() => []),
   ])
   const rentalById = new Map(rentals.map(row => [row.id, row]))
@@ -54,6 +55,13 @@ export async function attachCommissionSaleContext<T extends CommissionSaleExpens
       continue
     }
     completedOn.set(row.rental_id, calendarDateInZone(row.created_at))
+  }
+  const confirmedOn = new Map<number, string>()
+  for (const row of approvals) {
+    if (row.rental_id == null || !row.created_at || confirmedOn.has(row.rental_id)) {
+      continue
+    }
+    confirmedOn.set(row.rental_id, calendarDateInZone(row.created_at))
   }
 
   return expenses.map((expense) => {
@@ -82,6 +90,7 @@ export async function attachCommissionSaleContext<T extends CommissionSaleExpens
       ...expense,
       rentalStatus: rental?.status ?? null,
       completedOn: expense.rental_id == null ? null : completedOn.get(expense.rental_id) ?? null,
+      confirmedOn: expense.rental_id == null ? null : confirmedOn.get(expense.rental_id) ?? null,
       fullyPaid,
       fullyPaidOn: paidAt ? calendarDateInZone(paidAt) : null,
     }

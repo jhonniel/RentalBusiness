@@ -328,10 +328,10 @@ describe('customer rental transitions', () => {
       voucherDiscount: 0,
       rent: 4700,
       commission: 500,
-      commissionOnSale: 0,
+      commissionOnSale: 500,
       discounts: 300,
       grossRent: 5000,
-      shopKeeps: 4700,
+      shopKeeps: 4200,
     })
     expect(rentalSalesBreakdown({
       startsOn: '2026-10-21',
