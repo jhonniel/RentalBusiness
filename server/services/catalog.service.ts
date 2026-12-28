@@ -63,7 +63,7 @@ import { recordProductPriceHistory } from './product-price-history.service'
 
 type Client = SupabaseClient<Database>
 
-async function withLiveProductStock<T extends {
+type StockedProduct = {
   uuid: string
   quantity: number
   availableQuantity: number
@@ -72,15 +72,35 @@ async function withLiveProductStock<T extends {
   maintenanceQuantity?: number
   lostQuantity?: number
   assetCount?: number
-}>(products: T[]) {
+}
+
+async function loadLiveProductStock() {
   const assetStock = await loadProductAssetStockOrNull()
   if (assetStock) {
-    return products.map(product => withAssetStock(product, assetStock))
+    return <T extends StockedProduct>(products: T[]) => products.map(product => withAssetStock(product, assetStock))
   }
 
   const committed = await listCommittedProductQuantities(getSupabaseAdminClient())
     .catch(() => new Map<string, number>())
-  return products.map(product => withLiveAvailableQuantity(product, committed))
+  return <T extends StockedProduct>(products: T[]) => products.map(product => withLiveAvailableQuantity(product, committed))
+}
+
+async function withLiveProductStock<T extends StockedProduct>(products: T[]) {
+  const applyStock = await loadLiveProductStock()
+  return applyStock(products)
+}
+
+function groupImagesByProduct<T extends { product_id?: number | null }>(images: T[]) {
+  const imagesByProduct = new Map<number, T[]>()
+  for (const image of images) {
+    if (!image.product_id) {
+      continue
+    }
+    const list = imagesByProduct.get(image.product_id) ?? []
+    list.push(image)
+    imagesByProduct.set(image.product_id, list)
+  }
+  return imagesByProduct
 }
 
 function supabaseUrl() {
@@ -173,14 +193,15 @@ export async function getAdminProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const mapped = await Promise.all(rows.map(async (row) => {
-    const product = await findProductIdByUuid(client, row.uuid)
-    const images = product ? await listProductImages(client, product.id) : []
-    return toPublicProduct(row, images, supabaseUrl())
-  }))
+  const [images, applyStock] = await Promise.all([
+    listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : [])),
+    loadLiveProductStock(),
+  ])
+  const imagesByProduct = groupImagesByProduct(images)
+  const mapped = rows.map(row => toPublicProduct(row, row.id ? imagesByProduct.get(row.id) ?? [] : [], supabaseUrl()))
 
   return {
-    items: await withLiveProductStock(mapped),
+    items: applyStock(mapped),
     page: query.page,
     pageSize: query.pageSize,
     total,
@@ -193,20 +214,25 @@ export async function getAdminProduct(client: Client, uuid: string) {
     throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const identity = await findProductIdByUuid(client, uuid)
-  const images = identity ? await listProductImages(client, identity.id) : []
-  const [product] = await withLiveProductStock([toPublicProduct(row, images, supabaseUrl())])
-  if (!product) {
-    throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
-  }
-  if (!identity) {
+  const productId = row.id ?? (await findProductIdByUuid(client, uuid))?.id
+  if (!productId) {
+    const [product] = await withLiveProductStock([toPublicProduct(row, [], supabaseUrl())])
+    if (!product) {
+      throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
+    }
     return product
   }
 
-  const [addonUuids, addons] = await Promise.all([
-    getProductLinkedAddonUuids(client, identity.id),
-    getProductAddonOffers(client, identity.id),
+  const [images, applyStock, addonUuids, addons] = await Promise.all([
+    listProductImages(client, productId),
+    loadLiveProductStock(),
+    getProductLinkedAddonUuids(client, productId),
+    getProductAddonOffers(client, productId),
   ])
+  const [product] = applyStock([toPublicProduct(row, images, supabaseUrl())])
+  if (!product) {
+    throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
   return { ...product, addonUuids, addons }
 }
 
@@ -630,18 +656,11 @@ export async function getPublicProducts(client: Client, query: {
     to: from + query.pageSize - 1,
   })
 
-  const images = await listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : []))
-  const imagesByProduct = new Map<number, typeof images>()
-  for (const image of images) {
-    if (!image.product_id) {
-      continue
-    }
-    const list = imagesByProduct.get(image.product_id) ?? []
-    list.push(image)
-    imagesByProduct.set(image.product_id, list)
-  }
-
-  const stocked = await withLiveProductStock(rows.map(row => toPublicProduct(row, [], supabaseUrl())))
+  const [images, stocked] = await Promise.all([
+    listImagesByProductIds(client, rows.flatMap(row => row.id ? [row.id] : [])),
+    withLiveProductStock(rows.map(row => toPublicProduct(row, [], supabaseUrl()))),
+  ])
+  const imagesByProduct = groupImagesByProduct(images)
   const availableByUuid = new Map(stocked.map(product => [product.uuid, product.availableQuantity]))
 
   return {
@@ -667,17 +686,19 @@ export async function getPublicProduct(client: Client, identifier: string) {
     throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const images = row.id ? await listProductImages(client, row.id) : []
-  const [publicProduct] = await withLiveProductStock([toPublicProduct(row, images, supabaseUrl())])
+  const [images, [publicProduct], addons] = await Promise.all([
+    row.id ? listProductImages(client, row.id) : Promise.resolve([]),
+    withLiveProductStock([toPublicProduct(row, [], supabaseUrl())]),
+    row.id ? getProductAddonOffers(client, row.id, { bookableOnly: true }) : Promise.resolve(null),
+  ])
   const catalog = toCatalogProduct(row, images, supabaseUrl())
   const product = {
     ...catalog,
     inStock: !catalog.comingSoon && (publicProduct?.availableQuantity ?? 0) > 0,
   }
-  if (!row.id) {
+  if (!row.id || !addons) {
     return product
   }
 
-  const addons = await getProductAddonOffers(client, row.id, { bookableOnly: true })
   return { ...product, addons }
 }

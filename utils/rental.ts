@@ -207,8 +207,48 @@ export function toShopRental(row: RentalRow & {
   }
 }
 
-export function adminRentalBadgeStatus(rental: Pick<PublicRental, 'status' | 'archivedAt'>) {
-  return rental.archivedAt ? 'archived' : rental.status
+type AdminRentalBadgeSource = {
+  status: RentalStatus
+  archivedAt?: string | null
+  startsOn: string
+  endsOn: string
+  pickupAt?: string | null
+  returnAt?: string | null
+}
+
+const RETURN_DUE_RENTAL_STATUSES: readonly RentalStatus[] = ['paid', 'approved', 'ready_for_pickup', 'active']
+
+/** Out with the customer and due back today or earlier. Same-day bookings wait for the return time. */
+export function isAdminRentalReturnDue(rental: AdminRentalBadgeSource, now = new Date()) {
+  if (!RETURN_DUE_RENTAL_STATUSES.includes(rental.status)) {
+    return false
+  }
+
+  const instant = now.getTime()
+  const returnAt = rental.returnAt ? Date.parse(rental.returnAt) : Number.NaN
+  if (Number.isFinite(returnAt) && returnAt <= instant) {
+    return true
+  }
+
+  const today = calendarDateInZone(now)
+  const returnDay = Number.isFinite(returnAt) ? calendarDateInZone(new Date(returnAt)) : rental.endsOn
+  if (returnDay > today) {
+    return false
+  }
+  if (returnDay < today) {
+    return true
+  }
+
+  const pickupAt = rental.pickupAt ? Date.parse(rental.pickupAt) : Number.NaN
+  const pickupDay = Number.isFinite(pickupAt) ? calendarDateInZone(new Date(pickupAt)) : rental.startsOn
+  return pickupDay < today
+}
+
+export function adminRentalBadgeStatus(rental: AdminRentalBadgeSource, now = new Date()) {
+  if (rental.archivedAt) {
+    return 'archived'
+  }
+  return isAdminRentalReturnDue(rental, now) ? 'return' : rental.status
 }
 
 export interface RentalHistoryRow {

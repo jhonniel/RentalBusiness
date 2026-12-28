@@ -11,7 +11,9 @@ import { deviceLookupPageAppearanceSchema } from '~/utils/device-lookup-page-val
 import { PROMO_QR_THEMES, promoQrPalette } from '~/utils/promo-qr'
 
 const toast = useToast()
-const { data, pending, refresh } = await useFetch<AdminDeviceLookupAdListResponse>('/api/admin/device-lookup-ads')
+const { data, pending, refresh } = useFetch<AdminDeviceLookupAdListResponse>('/api/admin/device-lookup-ads', {
+  lazy: true,
+})
 const ready = computed(() => data.value?.ready ?? false)
 const ads = computed(() => data.value?.items ?? [])
 

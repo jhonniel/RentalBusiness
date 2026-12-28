@@ -40,13 +40,18 @@ const query = computed(() => ({
   pageSize: 20,
 }))
 
-const { data, error, pending, refresh } = await useFetch<AdminRegisteredDeviceListResponse>('/api/admin/devices', {
-  query,
-  watch: [query],
-})
-const { data: products } = await useFetch<ProductListResponse>('/api/admin/products', {
-  query: { pageSize: 50 },
-})
+const [
+  { data, error, pending, refresh },
+  { data: products },
+] = await Promise.all([
+  useFetch<AdminRegisteredDeviceListResponse>('/api/admin/devices', {
+    query,
+    watch: [query],
+  }),
+  useFetch<ProductListResponse>('/api/admin/products', {
+    query: { pageSize: 50 },
+  }),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const ready = computed(() => data.value?.ready ?? false)

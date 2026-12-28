@@ -2,6 +2,7 @@
 import type { PublicBlockedDate } from '~/types/availability'
 import type { AdminCalendarEvent } from '~/types/calendar'
 import { isExtensionDay } from '~/utils/calendar'
+import { adminRentalBadgeStatus } from '~/utils/rental'
 import { formatBookingDate, formatBusinessDate, formatBusinessDateTime } from '~/utils/datetime'
 
 const open = defineModel<boolean>('open', { required: true })
@@ -94,7 +95,7 @@ async function removeBlock(uuid: string) {
                   <p class="font-medium text-stone-900">
                     {{ item.productName }}
                   </p>
-                  <StatusBadge :status="item.status" />
+                  <StatusBadge :status="adminRentalBadgeStatus(item)" />
                 </div>
                 <p class="mt-1 text-sm text-stone-500">
                   {{ item.code }}

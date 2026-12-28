@@ -31,7 +31,11 @@ type Client = SupabaseClient<Database>
 
 const IMAGE_BUCKET = STORAGE_BUCKETS.maintenanceImages
 
+const ENABLED_CACHE_MS = 10_000
+
 let enabledCache: { value: boolean, expiresAt: number } | null = null
+let enabledLoad: Promise<boolean> | null = null
+let enabledGeneration = 0
 
 function supabaseUrl() {
   const config = useRuntimeConfig()
@@ -49,6 +53,8 @@ function emptyStatus(): PublicMaintenanceStatus {
 
 export function clearMaintenanceCache() {
   enabledCache = null
+  enabledLoad = null
+  enabledGeneration += 1
 }
 
 async function listMaintenanceProducts(client: Client): Promise<PublicMaintenanceProduct[]> {
@@ -86,17 +92,41 @@ export async function getPublicMaintenanceSafe(client?: Client | null): Promise<
   }
 }
 
+async function loadMaintenanceEnabled(): Promise<boolean> {
+  if (!isSupabaseConfigured()) {
+    return false
+  }
+
+  try {
+    const row = await findSiteMaintenance(getSupabaseAdminClient())
+    return Boolean(row?.is_enabled)
+  }
+  catch {
+    return false
+  }
+}
+
 export async function isSiteInMaintenance(): Promise<boolean> {
   if (enabledCache && enabledCache.expiresAt > Date.now()) {
     return enabledCache.value
   }
-
-  const status = await getPublicMaintenanceSafe()
-  enabledCache = {
-    value: status.enabled,
-    expiresAt: Date.now() + 5_000,
+  if (enabledLoad) {
+    return enabledLoad
   }
-  return status.enabled
+
+  const generation = enabledGeneration
+  const load = loadMaintenanceEnabled().then((value) => {
+    if (generation === enabledGeneration) {
+      enabledCache = {
+        value,
+        expiresAt: Date.now() + ENABLED_CACHE_MS,
+      }
+      enabledLoad = null
+    }
+    return value
+  })
+  enabledLoad = load
+  return load
 }
 
 export async function getAdminMaintenance(client: Client): Promise<PublicMaintenanceStatus> {

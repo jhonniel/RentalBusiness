@@ -16,11 +16,16 @@ const query = computed(() => ({
   pageSize: 12,
 }))
 
-const { data, error, pending } = await usePublicFetch<CatalogListResponse>('/api/products', {
-  query,
-  watch: [query],
-})
-const { data: categories } = await usePublicFetch<PublicCategory[]>('/api/categories')
+const [
+  { data, error, pending },
+  { data: categories },
+] = await Promise.all([
+  usePublicFetch<CatalogListResponse>('/api/products', {
+    query,
+    watch: [query],
+  }),
+  usePublicFetch<PublicCategory[]>('/api/categories'),
+])
 
 const categoryName = computed(() => categories.value?.find(category => category.slug === categorySlug.value)?.name)
 const indexState = computed(() => catalogIndexState({

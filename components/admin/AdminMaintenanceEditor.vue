@@ -5,7 +5,10 @@ import { DEFAULT_MAINTENANCE_MESSAGE, DEFAULT_MAINTENANCE_TITLE } from '~/utils/
 import { maintenanceInputSchema } from '~/utils/maintenance-validation'
 
 const toast = useToast()
-const { data, error, pending, refresh } = await useFetch<PublicMaintenanceStatus>('/api/admin/maintenance')
+const { setMaintenanceEnabled } = useMaintenanceStatus()
+const { data, error, pending, refresh } = useFetch<PublicMaintenanceStatus>('/api/admin/maintenance', {
+  lazy: true,
+})
 const unavailable = computed(() => error.value?.statusCode === 503)
 
 const form = reactive({
@@ -61,7 +64,7 @@ async function onSubmit() {
       method: 'PATCH',
       body: parsed.data,
     })
-    await refreshNuxtData('site-maintenance')
+    setMaintenanceEnabled(parsed.data.enabled)
     toast.add({
       title: parsed.data.enabled ? 'Maintenance is on' : 'Website is live',
       color: 'success',

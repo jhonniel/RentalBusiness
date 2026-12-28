@@ -78,13 +78,17 @@ watch(profile, (value) => {
   signerName.value = [value.firstName, value.lastName].filter(Boolean).join(' ')
 }, { immediate: true })
 
-const { data: rental, error: rentalError } = await useFetch<PublicRental>(
-  () => `/api/rentals/${identifier.value}`,
-)
-
-const { data: currentWaiver, error: waiverError } = await useFetch<PublicWaiverVersion>(
-  '/api/waivers/current',
-)
+const [
+  { data: rental, error: rentalError },
+  { data: currentWaiver, error: waiverError },
+] = await Promise.all([
+  useFetch<PublicRental>(
+    () => `/api/rentals/${identifier.value}`,
+  ),
+  useFetch<PublicWaiverVersion>(
+    '/api/waivers/current',
+  ),
+])
 
 if (rentalError.value?.statusCode === 404) {
   throw createError({

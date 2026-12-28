@@ -1,11 +1,8 @@
 <script setup lang="ts">
-import type { PublicMaintenanceStatus } from '~/types/maintenance'
-
 const route = useRoute()
 const mobileOpen = ref(false)
-const { data: maintenance } = await useFetch<PublicMaintenanceStatus>('/api/maintenance', {
-  key: 'site-maintenance',
-})
+const { enabled: maintenanceEnabled, isMaintenanceEnabled } = useMaintenanceStatus()
+void isMaintenanceEnabled()
 
 watch(() => route.fullPath, () => {
   mobileOpen.value = false
@@ -28,7 +25,7 @@ watch(() => route.fullPath, () => {
           @open-menu="mobileOpen = true"
         />
         <p
-          v-if="maintenance?.enabled"
+          v-if="maintenanceEnabled"
           class="border-b border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-950 sm:px-6 lg:px-8"
         >
           The public website is in maintenance.

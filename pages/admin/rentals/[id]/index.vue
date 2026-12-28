@@ -46,22 +46,28 @@ const identityDetailsPending = ref(false)
 const identityDetailsError = ref('')
 const identityDetails = ref<AdminRentalIdentityDetails | null>(null)
 
-const { data: rental, error, refresh } = await useFetch<PublicRental>(
-  () => `/api/admin/rentals/${identifier.value}`,
-)
+const [
+  { data: rental, error, refresh },
+  { data: commissioners },
+  {
+    data: rentalDevices,
+    error: rentalDevicesError,
+    refresh: refreshDevices,
+  },
+] = await Promise.all([
+  useFetch<PublicRental>(
+    () => `/api/admin/rentals/${identifier.value}`,
+  ),
+  useFetch<AdminSystemUser[]>('/api/admin/commissioners'),
+  useFetch<{
+    items: PublicRegisteredDevice[]
+    history?: PublicRentalDeviceRecord[]
+    ready: boolean
+    /** False until the removed-mark SQL is applied: removed devices then still show on the record. */
+    removeReady?: boolean
+  }>(() => `/api/admin/rentals/${identifier.value}/devices`),
+])
 const addonGroups = computed(() => groupRentalAddonItems(rental.value?.addons ?? []))
-const { data: commissioners } = await useFetch<AdminSystemUser[]>('/api/admin/commissioners')
-const {
-  data: rentalDevices,
-  error: rentalDevicesError,
-  refresh: refreshDevices,
-} = await useFetch<{
-  items: PublicRegisteredDevice[]
-  history?: PublicRentalDeviceRecord[]
-  ready: boolean
-  /** False until the removed-mark SQL is applied: removed devices then still show on the record. */
-  removeReady?: boolean
-}>(() => `/api/admin/rentals/${identifier.value}/devices`)
 
 /** Devices that were on this booking and are released now. Kept as a record. */
 const deviceRecords = computed(() => rentalDevices.value?.history ?? [])

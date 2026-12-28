@@ -30,12 +30,16 @@ const query = computed(() => ({
   pageSize: 20,
 }))
 
-const { data, error, pending, refresh } = await useFetch<ProductListResponse>('/api/admin/products', {
-  query,
-  watch: [query],
-})
-
-const { data: categories } = await useFetch<PublicCategory[]>('/api/admin/categories')
+const [
+  { data, error, pending, refresh },
+  { data: categories },
+] = await Promise.all([
+  useFetch<ProductListResponse>('/api/admin/products', {
+    query,
+    watch: [query],
+  }),
+  useFetch<PublicCategory[]>('/api/admin/categories'),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const units = computed(() => (data.value?.items ?? []).reduce((sum, product) => ({

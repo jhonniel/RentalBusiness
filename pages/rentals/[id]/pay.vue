@@ -18,10 +18,15 @@ const { authHeaders } = useAuth()
 const identifier = computed(() => String(route.params.id))
 const submitting = ref(false)
 
-const { data: rental, error, refresh } = await useFetch<PublicRental>(
-  () => `/api/rentals/${identifier.value}`,
-)
-const { data: paymentMethods } = await useFetch<PublicPaymentMethod[]>('/api/payment-methods')
+const [
+  { data: rental, error, refresh },
+  { data: paymentMethods },
+] = await Promise.all([
+  useFetch<PublicRental>(
+    () => `/api/rentals/${identifier.value}`,
+  ),
+  useFetch<PublicPaymentMethod[]>('/api/payment-methods'),
+])
 
 if (error.value?.statusCode === 404) {
   throw createError({

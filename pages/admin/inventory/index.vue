@@ -29,13 +29,18 @@ const query = computed(() => ({
   pageSize: 20,
 }))
 
-const { data, error, pending, refresh } = await useFetch<InventoryListResponse>('/api/admin/inventory', {
-  query,
-  watch: [query],
-})
-const { data: products } = await useFetch<ProductListResponse>('/api/admin/products', {
-  query: { pageSize: 50 },
-})
+const [
+  { data, error, pending, refresh },
+  { data: products },
+] = await Promise.all([
+  useFetch<InventoryListResponse>('/api/admin/inventory', {
+    query,
+    watch: [query],
+  }),
+  useFetch<ProductListResponse>('/api/admin/products', {
+    query: { pageSize: 50 },
+  }),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const assetCounts = computed(() => {

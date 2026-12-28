@@ -57,4 +57,24 @@ describe('public memory cache', () => {
     clearPublicMemoryCache()
     expect(readPublicMemoryCache('/api/advertise')).toBeNull()
   })
+
+  it('shares one load between concurrent requests and drops a load cleared midway', async () => {
+    clearPublicMemoryCache()
+    let loads = 0
+    const loader = async () => {
+      loads += 1
+      return ['category']
+    }
+    await Promise.all([
+      withPublicCache('/api/categories', undefined, loader),
+      withPublicCache('/api/categories', undefined, loader),
+    ])
+    expect(loads).toBe(1)
+
+    clearPublicMemoryCache()
+    const stale = withPublicCache('/api/categories', undefined, loader)
+    clearPublicMemoryCache()
+    await stale
+    expect(readPublicMemoryCache('/api/categories')).toBeNull()
+  })
 })

@@ -19,16 +19,22 @@ useSiteMeta({
 })
 
 const toast = useToast()
-const {
-  data: giveawayData,
-  error,
-  pending,
-  refresh: refreshGiveaway,
-} = await useFetch<AdminSocialGiveawayResponse>('/api/admin/social-giveaway')
-const { data: socialData } = await useFetch<AdminSocialLinkListResponse>('/api/admin/social-links')
-const { data: voucherData } = await useFetch<VoucherListResponse>('/api/admin/vouchers', {
-  query: { status: 'active', page: 1, pageSize: 50 },
-})
+const [
+  {
+    data: giveawayData,
+    error,
+    pending,
+    refresh: refreshGiveaway,
+  },
+  { data: socialData },
+  { data: voucherData },
+] = await Promise.all([
+  useFetch<AdminSocialGiveawayResponse>('/api/admin/social-giveaway'),
+  useFetch<AdminSocialLinkListResponse>('/api/admin/social-links'),
+  useFetch<VoucherListResponse>('/api/admin/vouchers', {
+    query: { status: 'active', page: 1, pageSize: 50 },
+  }),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const ready = computed(() => giveawayData.value?.ready ?? false)

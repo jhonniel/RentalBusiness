@@ -14,7 +14,7 @@ const color = computed(() => {
   if (props.status === 'upcoming') {
     return 'info' as const
   }
-  if (['draft', 'pending', 'hidden', 'coming_soon', 'reserved', 'rented', 'in_use', 'personal_use', 'in_merchant', 'maintenance', 'awaiting_payment', 'paused', 'scheduled'].includes(props.status)) {
+  if (['draft', 'pending', 'hidden', 'coming_soon', 'reserved', 'rented', 'in_use', 'personal_use', 'in_merchant', 'maintenance', 'awaiting_payment', 'paused', 'scheduled', 'return'].includes(props.status)) {
     return 'warning' as const
   }
   if (['archived', 'lost', 'retired', 'damaged', 'cancelled', 'rejected', 'overdue', 'void', 'disabled', 'expired'].includes(props.status)) {

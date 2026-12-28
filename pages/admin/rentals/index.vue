@@ -69,6 +69,9 @@ function toggleTile(tile: RentalTile) {
 
 /** Rows get a tag only while upcoming or active. Done and cancelled rows already say so in their status. */
 function groupTag(rental: PublicRental) {
+  if (adminRentalBadgeStatus(rental) === 'return') {
+    return ''
+  }
   if (rental.group === 'upcoming') {
     return 'upcoming'
   }

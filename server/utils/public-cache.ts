@@ -6,6 +6,7 @@ type MemoryEntry = {
 }
 
 const memory = new Map<string, MemoryEntry>()
+const pending = new Map<string, Promise<unknown>>()
 
 export function readPublicMemoryCache<T>(key: string, now = Date.now()): T | null {
   const entry = memory.get(key)
@@ -28,6 +29,7 @@ export function writePublicMemoryCache(key: string, value: unknown, now = Date.n
 
 export function clearPublicMemoryCache() {
   memory.clear()
+  pending.clear()
 }
 
 export async function withPublicCache<T>(
@@ -40,7 +42,20 @@ export async function withPublicCache<T>(
   if (cached !== null) {
     return cached
   }
-  const value = await loader()
-  writePublicMemoryCache(key, value)
-  return value
+  const inFlight = pending.get(key)
+  if (inFlight) {
+    return inFlight as Promise<T>
+  }
+  const load: Promise<T> = loader().then((value) => {
+    if (pending.get(key) === load) {
+      writePublicMemoryCache(key, value)
+    }
+    return value
+  }).finally(() => {
+    if (pending.get(key) === load) {
+      pending.delete(key)
+    }
+  })
+  pending.set(key, load)
+  return load
 }

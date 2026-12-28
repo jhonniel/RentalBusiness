@@ -3,7 +3,7 @@ import { createClient, type JwtPayload } from '@supabase/supabase-js'
 import { serverSupabaseUser } from '#supabase/server'
 import type { PublicProfile } from '../../types/auth'
 import { toPublicProfile } from '../../utils/auth'
-import { findProfileByUserId, isProfileDeleted } from '../repositories/profile.repository'
+import { findProfileAccess, findProfileByUserId, findProfileIdentity } from '../repositories/profile.repository'
 import { avatarChoiceFromPath } from '../services/avatar.service'
 import { AppError, ERROR_CODES } from './errors'
 import { getAuthenticatedSupabaseClient, getSupabaseAdminClient, isSupabaseConfigured } from './supabase'
@@ -104,8 +104,9 @@ export function getCurrentProfile(event: H3Event): Promise<PublicProfile> {
 
 async function resolveCurrentProfile(event: H3Event): Promise<PublicProfile> {
   const user = await requireUser(event)
+  const accessCheck = findProfileAccess(getSupabaseAdminClient(), user.sub)
+  accessCheck.catch(() => undefined)
   const client = await getAuthenticatedSupabaseClient(event)
-  const deletedCheck = isProfileDeleted(getSupabaseAdminClient(), user.sub)
   let row = null
   try {
     row = await findProfileByUserId(client, user.sub)
@@ -121,13 +122,37 @@ async function resolveCurrentProfile(event: H3Event): Promise<PublicProfile> {
     throw new AppError('Your profile is not available yet.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  if (await deletedCheck) {
+  const access = await accessCheck
+  if (access.deleted) {
     throw new AppError('This account has been deleted. Contact the shop for help.', 403, ERROR_CODES.FORBIDDEN)
   }
+  const context = event.context as { authProfileId?: number | null }
+  context.authProfileId = access.id
 
   const profile = toPublicProfile(row, emailFromClaims(user), emailVerifiedFromClaims(user))
   profile.avatarChoice = avatarChoiceFromPath(row.avatar_path)
   return profile
+}
+
+/** Internal profile id for the signed-in user, reused from the profile lookup on this request. */
+export async function requireProfileId(event: H3Event): Promise<number> {
+  await getCurrentProfile(event)
+  const context = event.context as { authProfileId?: number | null }
+  if (context.authProfileId) {
+    return context.authProfileId
+  }
+
+  const user = await requireUser(event)
+  const sessionClient = await getAuthenticatedSupabaseClient(event)
+  const identity = await findProfileIdentity(sessionClient, user.sub).catch(() => null)
+    ?? await findProfileIdentity(getSupabaseAdminClient(), user.sub)
+
+  if (!identity) {
+    throw new AppError('Your profile is not available yet.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  context.authProfileId = identity.id
+  return identity.id
 }
 
 export async function requireAdmin(event: H3Event): Promise<PublicProfile> {

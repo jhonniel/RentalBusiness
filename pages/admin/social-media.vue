@@ -28,10 +28,15 @@ useSiteMeta({
 })
 
 const toast = useToast()
-const { data, error, pending, refresh } = await useFetch<AdminSocialLinkListResponse>('/api/admin/social-links')
-const { data: voucherData } = await useFetch<VoucherListResponse>('/api/admin/vouchers', {
-  query: { status: 'active', page: 1, pageSize: 50 },
-})
+const [
+  { data, error, pending, refresh },
+  { data: voucherData },
+] = await Promise.all([
+  useFetch<AdminSocialLinkListResponse>('/api/admin/social-links'),
+  useFetch<VoucherListResponse>('/api/admin/vouchers', {
+    query: { status: 'active', page: 1, pageSize: 50 },
+  }),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const ready = computed(() => data.value?.ready ?? false)

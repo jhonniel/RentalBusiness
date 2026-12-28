@@ -365,6 +365,14 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 87 — Admin Return badge (completed)
+
+On the admin Rentals list, rental details, and calendar, an open booking due back today or earlier shows a warning **Return** badge instead of Approved. Same-day bookings show it once the return time arrives. The saved booking status does not change. No new SQL.
+
+## Phase 86 — Faster page and admin loading (completed)
+
+Page changes reuse a 30-second maintenance status instead of loading the full maintenance page data each time. Admin and commissioner pages reuse the profile already loaded for the signed-in user, and each API request looks up that profile once. Pages with several independent requests now load them together. Admin product lists load their photos in one query. Admin data itself stays live. No new SQL.
+
 ## Phase 85 — Public storefront cache (completed)
 
 Public catalog, category, advertise, FAQ, and landing feedback reads are cached for a short time so the storefront does not ask the server for the same data on every visit. The browser keeps a 60-second copy for the tab, and those public GET responses can be reused for 30 seconds. Availability, bookings, account, payment, and admin APIs stay uncached. Admin saves clear the server copy. No new SQL.

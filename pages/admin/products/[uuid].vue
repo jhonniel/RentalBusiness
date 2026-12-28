@@ -18,14 +18,20 @@ useSiteMeta({
   path: `/admin/products/${uuid.value}`,
 })
 
-const { data: product, error, refresh } = await useFetch<PublicProduct>(
-  () => `/api/admin/products/${uuid.value}`,
-)
-const { data: categories } = await useFetch<PublicCategory[]>('/api/admin/categories')
-const { data: inventory, refresh: refreshAssets } = await useFetch<InventoryListResponse>(
-  '/api/admin/inventory',
-  { query: computed(() => ({ productUuid: uuid.value, pageSize: 50 })) },
-)
+const [
+  { data: product, error, refresh },
+  { data: categories },
+  { data: inventory, refresh: refreshAssets },
+] = await Promise.all([
+  useFetch<PublicProduct>(
+    () => `/api/admin/products/${uuid.value}`,
+  ),
+  useFetch<PublicCategory[]>('/api/admin/categories'),
+  useFetch<InventoryListResponse>(
+    '/api/admin/inventory',
+    { query: computed(() => ({ productUuid: uuid.value, pageSize: 50 })) },
+  ),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const missing = computed(() => error.value?.statusCode === 404)

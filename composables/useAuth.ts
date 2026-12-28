@@ -9,6 +9,7 @@ export function useAuth() {
   const config = useRuntimeConfig()
   const toast = useToast()
   const profile = useState<PublicProfile | null>('auth-profile', () => null)
+  const profileUserId = useState<string | null>('auth-profile-user', () => null)
 
   const isAuthenticated = computed(() => Boolean(session.value))
   const isAdmin = computed(() => profile.value?.role === 'admin')
@@ -22,27 +23,41 @@ export function useAuth() {
     return token ? { Authorization: `Bearer ${token}` } : undefined
   }
 
+  function rememberProfile(next: PublicProfile | null) {
+    profile.value = next
+    profileUserId.value = next ? user.value?.sub ?? null : null
+  }
+
+  /** The profile already loaded for the signed-in user, if any. */
+  function loadedProfile() {
+    const userId = user.value?.sub
+    if (!session.value || !userId || profileUserId.value !== userId) {
+      return null
+    }
+    return profile.value
+  }
+
   async function refreshProfile() {
     if (!session.value) {
-      profile.value = null
+      rememberProfile(null)
       return null
     }
 
     try {
-      profile.value = await $fetch('/api/auth/me', {
+      rememberProfile(await $fetch('/api/auth/me', {
         headers: authHeaders(),
-      })
+      }))
       return profile.value
     }
     catch {
-      profile.value = null
+      rememberProfile(null)
       return null
     }
   }
 
   async function logout() {
     await supabase.auth.signOut()
-    profile.value = null
+    rememberProfile(null)
     toast.add({
       title: 'Signed out',
       color: 'success',
@@ -112,6 +127,8 @@ export function useAuth() {
     homePath: computed(() => accountHomePath(profile.value?.role)),
     isConfigured,
     refreshProfile,
+    rememberProfile,
+    loadedProfile,
     logout,
     authErrorMessage,
     redirectAfterLogin,

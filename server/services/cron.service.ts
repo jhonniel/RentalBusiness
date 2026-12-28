@@ -206,7 +206,22 @@ export async function runOverdueJob(event: H3Event, today = jobDate()) {
   return { job: 'overdue', asOf: today, ...summary }
 }
 
-export async function expireUnconfirmedRentals(event: H3Event, now = new Date()) {
+let expirySweep: ReturnType<typeof sweepUnconfirmedRentals> | null = null
+
+/** Concurrent requests share one sweep so the same expired bookings are not cancelled twice. */
+export function expireUnconfirmedRentals(event: H3Event, now?: Date) {
+  if (now) {
+    return sweepUnconfirmedRentals(event, now)
+  }
+  if (!expirySweep) {
+    expirySweep = sweepUnconfirmedRentals(event, new Date()).finally(() => {
+      expirySweep = null
+    })
+  }
+  return expirySweep
+}
+
+async function sweepUnconfirmedRentals(event: H3Event, now: Date) {
   const client = getSupabaseAdminClient()
   const rows = await listPendingRentalIdentities(client)
   const summary = { considered: rows.length, cancelled: 0, skipped: 0, failed: 0 }

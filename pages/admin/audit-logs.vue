@@ -54,14 +54,6 @@ const query = computed(() => ({
   pageSize: 20,
 }))
 
-const { data, error, pending } = await useFetch<AuditLogListResponse>('/api/admin/audit-logs', {
-  query,
-  watch: [query],
-})
-
-const unavailable = computed(() => error.value?.statusCode === 503)
-const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 20)))
-
 watch([search, entity], () => {
   page.value = 1
 })
@@ -76,14 +68,26 @@ const ipQuery = computed(() => ({
   pageSize: 20,
 }))
 
-const {
-  data: visitData,
-  error: visitError,
-  pending: visitPending,
-} = await useFetch<VisitList>('/api/admin/site-visits', {
-  query: ipQuery,
-  watch: [ipQuery],
-})
+const [
+  { data, error, pending },
+  {
+    data: visitData,
+    error: visitError,
+    pending: visitPending,
+  },
+] = await Promise.all([
+  useFetch<AuditLogListResponse>('/api/admin/audit-logs', {
+    query,
+    watch: [query],
+  }),
+  useFetch<VisitList>('/api/admin/site-visits', {
+    query: ipQuery,
+    watch: [ipQuery],
+  }),
+])
+
+const unavailable = computed(() => error.value?.statusCode === 503)
+const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 20)))
 
 const visitsUnavailable = computed(() => visitError.value?.statusCode === 503)
 const needsSql = computed(() => visitData.value && !visitData.value.ready)

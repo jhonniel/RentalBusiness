@@ -117,18 +117,22 @@ export function isMissingDeletedColumn(error: { code?: string, message?: string 
   return Boolean(error && (error.code === '42703' || error.code === 'PGRST204') && /deleted_at/.test(error.message || ''))
 }
 
-export async function isProfileDeleted(client: TypedClient, userId: string) {
+export async function findProfileAccess(client: TypedClient, userId: string) {
   const { data, error } = await client
     .from('profiles')
-    .select('deleted_at')
+    .select('id, deleted_at')
     .eq('user_id', userId)
     .maybeSingle()
 
-  if (error) {
-    return false
+  if (error || !data) {
+    return { id: null, deleted: false }
   }
 
-  return Boolean((data as { deleted_at?: string | null } | null)?.deleted_at)
+  const row = data as { id?: number | null, deleted_at?: string | null }
+  return {
+    id: row.id ?? null,
+    deleted: Boolean(row.deleted_at),
+  }
 }
 
 export async function findProfileForDeletion(client: TypedClient, uuid: string) {

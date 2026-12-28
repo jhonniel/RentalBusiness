@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
-import { customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isAdminRentalLate, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
+import { adminRentalBadgeStatus, customerRentalGroup, amountDue, amountToPay, canCancelAdminRental, canCompleteAdminRental, canForceCompleteAdminRental, canCustomerPayRental, canSubmitRentalRequest, rentalSalesBreakdown, canMarkAdminRentalPaid, customerRentalNextLabel, customerRentalNextPath, formatLockedJryBookingCodeBodyInput, formatLockedJryBookingCodeInput, formatRentalBookingCodeInput, isAdminRentalLate, isRentalBookingCodeBodyKeyAllowed, isRentalCode, paidPaymentChange, paymentAmountAfterDepositReturn, paymentChangeNote, paymentCollectedDeposit, rentalBookingCodeBody, rentalBookingCodeDateStamp, rentalBookingCodeTodaySeed, rentalCodeCandidates, toPublicRental, toPublicRentalHistoryEntry } from '../../utils/rental'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
 import { fieldErrorSummary, fieldErrors } from '../../utils/auth-validation'
@@ -463,6 +463,33 @@ describe('customer rental transitions', () => {
       endsOn: '2026-10-06',
       returnAt: '2026-10-06T06:00:00.000Z',
     }, new Date('2026-10-06T05:59:00.000Z'))).toBe(false)
+  })
+
+  it('shows Return on open admin bookings due back today or earlier', () => {
+    const now = new Date('2026-10-06T02:00:00.000Z')
+    const booking = {
+      status: 'approved' as const,
+      startsOn: '2026-10-04',
+      endsOn: '2026-10-06',
+      pickupAt: '2026-10-04T06:00:00.000Z',
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }
+
+    expect(adminRentalBadgeStatus(booking, now)).toBe('return')
+    expect(adminRentalBadgeStatus(booking, new Date('2026-10-08T02:00:00.000Z'))).toBe('return')
+    expect(adminRentalBadgeStatus(booking, new Date('2026-10-05T02:00:00.000Z'))).toBe('approved')
+    expect(adminRentalBadgeStatus({ ...booking, status: 'completed' }, now)).toBe('completed')
+    expect(adminRentalBadgeStatus({ ...booking, status: 'overdue' }, now)).toBe('overdue')
+    expect(adminRentalBadgeStatus({ ...booking, archivedAt: now.toISOString() }, now)).toBe('archived')
+
+    const hourly = {
+      ...booking,
+      startsOn: '2026-10-06',
+      pickupAt: '2026-10-06T01:00:00.000Z',
+      returnAt: '2026-10-06T04:00:00.000Z',
+    }
+    expect(adminRentalBadgeStatus(hourly, now)).toBe('approved')
+    expect(adminRentalBadgeStatus(hourly, new Date('2026-10-06T04:00:00.000Z'))).toBe('return')
   })
 
   it('flags late admin list bookings that are still out past return', () => {

@@ -91,8 +91,11 @@ function sanitizeSearch(value?: string) {
 async function mapDevices(
   client: Client,
   rows: Awaited<ReturnType<typeof listRegisteredDevices>>['rows'],
+  options: { released?: boolean } = {},
 ): Promise<PublicRegisteredDevice[]> {
-  await releaseExpiredHoldingAssignments(client)
+  if (!options.released) {
+    await releaseExpiredHoldingAssignments(client)
+  }
   const assetIds = rows
     .map(row => Number((row as { id?: number }).id || 0))
     .filter(Boolean)
@@ -442,7 +445,7 @@ export async function getRentalAssignedDevices(client: Client, rentalIdentifier:
     }
     return [Array.isArray(asset) ? asset[0] : asset].filter(Boolean)
   })
-  const mapped = await mapDevices(client, devices)
+  const mapped = await mapDevices(client, devices, { released: true })
   return { items: mapped, history, ready: true, removeReady: removed.ready }
 }
 

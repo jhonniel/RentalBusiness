@@ -3,6 +3,7 @@ import type { PublicBlockedDate } from '~/types/availability'
 import type { ProductListResponse } from '~/types/catalog'
 import type { AdminCalendar, AdminCalendarEvent } from '~/types/calendar'
 import { CALENDAR_RENTAL_STATUSES, canBlockProductDates } from '~/utils/constants'
+import { adminRentalBadgeStatus } from '~/utils/rental'
 import {
   applyCalendarPick,
   blocksOnDate,
@@ -49,13 +50,18 @@ const query = computed(() => ({
   status: status.value || undefined,
 }))
 
-const { data, error, pending, refresh } = await useFetch<AdminCalendar>('/api/admin/calendar', {
-  query,
-  watch: [query],
-})
-const { data: catalog } = await useFetch<ProductListResponse>('/api/admin/products', {
-  query: { pageSize: 50 },
-})
+const [
+  { data, error, pending, refresh },
+  { data: catalog },
+] = await Promise.all([
+  useFetch<AdminCalendar>('/api/admin/calendar', {
+    query,
+    watch: [query],
+  }),
+  useFetch<ProductListResponse>('/api/admin/products', {
+    query: { pageSize: 50 },
+  }),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503)
 const items = computed(() => data.value?.items ?? [])
@@ -537,7 +543,7 @@ watch(detailsOpen, (open) => {
                   Extension day · first booking ended {{ formatBookingDate(item.originalEndsOn!) }}
                 </p>
                 <div class="mt-2">
-                  <StatusBadge :status="item.status" />
+                  <StatusBadge :status="adminRentalBadgeStatus(item)" />
                 </div>
               </NuxtLink>
             </li>

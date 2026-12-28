@@ -60,7 +60,18 @@ export async function getPublicSupabaseClient(event: H3Event) {
   return serverSupabaseClient<Database>(event)
 }
 
-export async function getAuthenticatedSupabaseClient(event: H3Event): Promise<SupabaseClient<Database>> {
+export function getAuthenticatedSupabaseClient(event: H3Event): Promise<SupabaseClient<Database>> {
+  const context = event.context as { authenticatedClient?: Promise<SupabaseClient<Database>> }
+  if (!context.authenticatedClient) {
+    context.authenticatedClient = resolveAuthenticatedSupabaseClient(event)
+    context.authenticatedClient.catch(() => {
+      context.authenticatedClient = undefined
+    })
+  }
+  return context.authenticatedClient
+}
+
+async function resolveAuthenticatedSupabaseClient(event: H3Event): Promise<SupabaseClient<Database>> {
   if (!isSupabaseConfigured()) {
     throw new AppError(
       'The application is not ready to process this request.',

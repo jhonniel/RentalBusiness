@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AdminCalendarEvent } from '~/types/calendar'
 import { bookingColor } from '~/utils/calendar'
+import { adminRentalBadgeStatus } from '~/utils/rental'
 import { formatBookingDateRange } from '~/utils/datetime'
 
 const emit = defineEmits<{
@@ -121,7 +122,7 @@ function onSubmit() {
               · {{ formatBookingDateRange(item.startsOn, item.endsOn) }}
             </span>
           </span>
-          <StatusBadge :status="item.status" />
+          <StatusBadge :status="adminRentalBadgeStatus(item)" />
         </button>
       </li>
     </ul>

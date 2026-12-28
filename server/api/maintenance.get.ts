@@ -1,8 +1,12 @@
 import { defineApiHandler } from '../utils/api'
 import { getPublicSupabaseClient, isSupabaseConfigured } from '../utils/supabase'
-import { getPublicMaintenanceSafe } from '../services/maintenance.service'
+import { getPublicMaintenanceSafe, isSiteInMaintenance } from '../services/maintenance.service'
 
 export default defineApiHandler(async (event) => {
+  if (getQuery(event).scope === 'status') {
+    return { enabled: await isSiteInMaintenance() }
+  }
+
   if (!isSupabaseConfigured()) {
     return getPublicMaintenanceSafe()
   }

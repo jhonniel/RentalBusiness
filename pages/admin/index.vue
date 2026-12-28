@@ -14,9 +14,17 @@ useSiteMeta({
 })
 
 const { formatMoney } = useCurrency()
-const { data, error, pending } = await useFetch<AdminAnalytics>('/api/admin/analytics', {
-  key: 'admin-dashboard-analytics',
-})
+const [
+  { data, error, pending },
+  { data: initialSalesChart, error: initialSalesChartError },
+] = await Promise.all([
+  useFetch<AdminAnalytics>('/api/admin/analytics', {
+    key: 'admin-dashboard-analytics',
+  }),
+  useFetch<AdminSalesChart>('/api/admin/analytics/sales', {
+    key: 'admin-dashboard-sales-chart',
+  }),
+])
 const hasData = computed(() => Boolean(data.value))
 const remote = useRemoteState(error, pending, hasData)
 useSignInRedirect(error)
@@ -38,12 +46,6 @@ const salesQuery = computed(() => {
     return { year: salesRange.value.slice(5) }
   }
   return {}
-})
-const {
-  data: initialSalesChart,
-  error: initialSalesChartError,
-} = await useFetch<AdminSalesChart>('/api/admin/analytics/sales', {
-  key: 'admin-dashboard-sales-chart',
 })
 const salesChart = ref<AdminSalesChart | null>(initialSalesChart.value ?? null)
 const salesChartError = ref<{ statusCode?: number } | null>(initialSalesChartError.value)

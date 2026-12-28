@@ -196,6 +196,7 @@ Phase 15 additions:
 - Placeholder webhook/cron/service-role secrets are rejected
 - Session cookies are `httpOnly`, `SameSite=Lax`, and `Secure` in production
 - Account, booking, payment, availability, and admin API routes send `cache-control: private, no-store`. Public catalog, category, advertise, FAQ, and landing feedback GET responses may be cached briefly and never include private account or booking data
+- Admin and commissioner route guards may reuse the profile already loaded for the same signed-in user. This only affects navigation; every admin and commissioner API still authorizes on the server
 - In-memory rate limits are best-effort on Vercel (per isolate). Password sign-in also locks an email for 5 minutes after 5 failed attempts. That lock is stored in `login_attempts` when `20261227150000_login_attempt_lock.sql` is pasted; until then it stays in server memory.
 
 Phase 17 additions:

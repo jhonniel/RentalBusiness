@@ -1,3 +1,5 @@
+import type { PublicProfile } from '~/types/auth'
+
 export default defineNuxtRouteMiddleware(async (to) => {
   const session = useSupabaseSession()
 
@@ -8,8 +10,14 @@ export default defineNuxtRouteMiddleware(async (to) => {
     })
   }
 
+  const { loadedProfile, rememberProfile } = useAuth()
+
   try {
-    const profile = await $fetch<{ role?: string }>('/api/auth/me')
+    let profile = loadedProfile()
+    if (!profile) {
+      profile = await $fetch<PublicProfile>('/api/auth/me')
+      rememberProfile(profile)
+    }
 
     if (profile.role !== 'commissioner') {
       throw createError({

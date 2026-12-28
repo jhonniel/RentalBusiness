@@ -16,6 +16,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   }
 
   const { profile, refreshProfile, authHeaders } = useAuth()
+  const promptChecked = useState<string | null>('referral-prompt-checked', () => null)
   if (!profile.value) {
     await refreshProfile()
   }
@@ -31,11 +32,19 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return
   }
 
+  const profileUuid = profile.value?.uuid ?? null
+  if (profileUuid && promptChecked.value === profileUuid) {
+    return
+  }
+
   try {
     const request = useRequestFetch() as (url: string, opts?: { headers?: Record<string, string> }) => Promise<OwnReferralResponse>
     const referral = await request('/api/auth/referral', {
       headers: authHeaders() as Record<string, string> | undefined,
     })
+    if (!referral.needsPrompt && profileUuid) {
+      promptChecked.value = profileUuid
+    }
     if (referral.needsPrompt) {
       return navigateTo({
         path: '/join-referral',

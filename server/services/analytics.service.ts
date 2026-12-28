@@ -128,7 +128,14 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
     listAnalyticsAddons(client).catch(() => []),
     listAnalyticsAddonItems(client).catch(() => []),
   ])
-  const expenses = await attachCommissionSaleContext(client, expenseRows)
+  const extensionIds = [...new Set([
+    ...openMoneyRentals.map(row => row.id),
+    ...promoRentals.map(row => row.id),
+  ])]
+  const [expenses, extensions] = await Promise.all([
+    attachCommissionSaleContext(client, expenseRows),
+    listExtensionAmountsByRentalIds(client, extensionIds).catch(() => []),
+  ])
 
   const now = new Date()
   const days = lastCalendarDays(14, today)
@@ -154,11 +161,6 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
   })
   const topProducts = topRentedProducts(itemRows)
 
-  const extensionIds = [...new Set([
-    ...openMoneyRentals.map(row => row.id),
-    ...promoRentals.map(row => row.id),
-  ])]
-  const extensions = await listExtensionAmountsByRentalIds(client, extensionIds).catch(() => [])
   const extensionsFor = (rentalId: number) => extensions
     .filter(extension => extension.rental_id === rentalId)
     .map(extension => ({

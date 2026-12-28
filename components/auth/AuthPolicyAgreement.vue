@@ -19,8 +19,13 @@ const emit = defineEmits<{
 const termsOpen = ref(false)
 const privacyOpen = ref(false)
 
-const { data: terms, error: termsLoadError, pending: termsPending } = await useFetch<PublicTerms>('/api/terms/current')
-const { data: privacy, error: privacyLoadError, pending: privacyPending } = await useFetch<PublicPrivacyPolicy>('/api/privacy/current')
+const [
+  { data: terms, error: termsLoadError, pending: termsPending },
+  { data: privacy, error: privacyLoadError, pending: privacyPending },
+] = await Promise.all([
+  useFetch<PublicTerms>('/api/terms/current'),
+  useFetch<PublicPrivacyPolicy>('/api/privacy/current'),
+])
 
 function agreeTerms() {
   termsAccepted.value = true

@@ -277,15 +277,17 @@ export async function getAdminCalendar(client: Client, query: {
 }): Promise<AdminCalendar> {
   const month = query.month || monthKey(calendarDateInZone())
   const { startsOn, endsOn } = monthBounds(month)
-  const [rows, blockedDates] = await Promise.all([
+  const [{ rows, originalEnds }, blockedDates] = await Promise.all([
     listRentalsOverlapping(client, {
       startsOn,
       endsOn,
       status: query.status,
-    }),
+    }).then(async rows => ({
+      rows,
+      originalEnds: await calendarOriginalEnds(client, rows.map(row => row.id)),
+    })),
     listAdminBlockedDatesOverlapping(client, startsOn, endsOn),
   ])
-  const originalEnds = await calendarOriginalEnds(client, rows.map(row => row.id))
 
   return {
     month,

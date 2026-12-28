@@ -22,13 +22,19 @@ const { formatMoney } = useCurrency()
 const identifier = computed(() => String(route.params.id))
 const today = calendarDateInZone()
 
-const { data: rental, error, refresh } = await useFetch<PublicRental>(
-  () => `/api/admin/rentals/${identifier.value}`,
-)
-const { data: commissioners } = await useFetch<AdminSystemUser[]>('/api/admin/commissioners')
-const { data: history, refresh: refreshHistory } = await useFetch<PublicRentalHistoryEntry[]>(
-  () => `/api/admin/rentals/${identifier.value}/history`,
-)
+const [
+  { data: rental, error, refresh },
+  { data: commissioners },
+  { data: history, refresh: refreshHistory },
+] = await Promise.all([
+  useFetch<PublicRental>(
+    () => `/api/admin/rentals/${identifier.value}`,
+  ),
+  useFetch<AdminSystemUser[]>('/api/admin/commissioners'),
+  useFetch<PublicRentalHistoryEntry[]>(
+    () => `/api/admin/rentals/${identifier.value}/history`,
+  ),
+])
 const productSlug = computed(() => rental.value?.items[0]?.product.slug || '')
 const { data: product } = await useFetch<CatalogProduct>(
   () => `/api/products/${productSlug.value}`,

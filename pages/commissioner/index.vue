@@ -21,9 +21,15 @@ const toast = useToast()
 const { formatMoney } = useCurrency()
 const { profile } = useAuth()
 const config = useRuntimeConfig()
-const { data, error, pending } = await useFetch<{ items: PublicRental[] }>('/api/commissioner/rentals')
-const { data: promoQrs } = await useFetch<{ items: CommissionerPromoQrLink[] }>('/api/commissioner/promo-qrs')
-const { data: commissions } = await useFetch<CommissionerCommissionsResponse>('/api/commissioner/commissions')
+const [
+  { data, error, pending },
+  { data: promoQrs },
+  { data: commissions },
+] = await Promise.all([
+  useFetch<{ items: PublicRental[] }>('/api/commissioner/rentals'),
+  useFetch<{ items: CommissionerPromoQrLink[] }>('/api/commissioner/promo-qrs'),
+  useFetch<CommissionerCommissionsResponse>('/api/commissioner/commissions'),
+])
 
 const bookingLink = computed(() => {
   const person = profile.value

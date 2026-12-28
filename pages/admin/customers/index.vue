@@ -25,20 +25,26 @@ const query = computed(() => ({
   pageSize: 20,
 }))
 
-const { data, error, pending, refresh } = await useFetch<AdminCustomerListResponse>('/api/admin/customers', {
-  query,
-  watch: [query],
-})
-const {
-  data: systemUsers,
-  error: systemError,
-  pending: systemPending,
-  refresh: refreshSystemUsers,
-} = await useFetch<AdminSystemUser[]>('/api/admin/system-users')
-const {
-  data: commissioners,
-  refresh: refreshCommissioners,
-} = await useFetch<AdminSystemUser[]>('/api/admin/commissioners')
+const [
+  { data, error, pending, refresh },
+  {
+    data: systemUsers,
+    error: systemError,
+    pending: systemPending,
+    refresh: refreshSystemUsers,
+  },
+  {
+    data: commissioners,
+    refresh: refreshCommissioners,
+  },
+] = await Promise.all([
+  useFetch<AdminCustomerListResponse>('/api/admin/customers', {
+    query,
+    watch: [query],
+  }),
+  useFetch<AdminSystemUser[]>('/api/admin/system-users'),
+  useFetch<AdminSystemUser[]>('/api/admin/commissioners'),
+])
 
 const unavailable = computed(() => error.value?.statusCode === 503 || systemError.value?.statusCode === 503)
 const totalPages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / 20)))
