@@ -113,6 +113,14 @@ describe('auth helpers', () => {
     expect(resolvePostLoginPath('/dashboard', 'commissioner')).toBe('/commissioner')
   })
 
+  it('keeps non-admin accounts out of admin pages after sign-in', () => {
+    expect(resolvePostLoginPath('/admin', 'customer')).toBe('/dashboard')
+    expect(resolvePostLoginPath('/admin/rentals?page=2', 'customer')).toBe('/dashboard')
+    expect(resolvePostLoginPath('/admin/rentals', 'commissioner')).toBe('/commissioner')
+    expect(resolvePostLoginPath('/admin/rentals', 'admin')).toBe('/admin/rentals')
+    expect(resolvePostLoginPath('/products', 'customer')).toBe('/products')
+  })
+
   it('lets an admin promote only another customer', () => {
     expect(canPromoteProfile('admin-1', { uuid: 'cust-1', role: 'customer' })).toBe(true)
     expect(canPromoteProfile('admin-1', { uuid: 'admin-1', role: 'customer' })).toBe(false)

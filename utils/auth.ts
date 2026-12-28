@@ -171,6 +171,11 @@ export function canPromoteProfile(actorUuid: string, target: { uuid: string, rol
     && target.role === 'customer'
 }
 
+export function isAdminPath(path: string) {
+  const pathname = new URL(path, 'https://jry.invalid').pathname.toLowerCase()
+  return pathname === '/admin' || pathname.startsWith('/admin/')
+}
+
 export function resolvePostLoginPath(requested: unknown, role?: string | null) {
   const home = accountHomePath(role)
 
@@ -182,7 +187,11 @@ export function resolvePostLoginPath(requested: unknown, role?: string | null) {
     return home
   }
 
-  if (role === 'commissioner' && (requested === '/dashboard' || requested === '/dashboard/' || requested === '/admin' || requested === '/admin/')) {
+  if (role === 'commissioner' && (requested === '/dashboard' || requested === '/dashboard/')) {
+    return home
+  }
+
+  if (role && role !== 'admin' && isAdminPath(requested)) {
     return home
   }
 

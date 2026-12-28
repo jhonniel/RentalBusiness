@@ -1,4 +1,5 @@
 import type { PublicProfile } from '~/types/auth'
+import { accountHomePath } from '~/utils/auth'
 
 export default defineNuxtRouteMiddleware(async (to) => {
   const session = useSupabaseSession()
@@ -12,38 +13,32 @@ export default defineNuxtRouteMiddleware(async (to) => {
 
   const { loadedProfile, rememberProfile, authHeaders } = useAuth()
 
-  try {
-    let profile = loadedProfile()
-    if (!profile) {
+  let profile = loadedProfile()
+  if (!profile) {
+    try {
       profile = await $fetch<PublicProfile>('/api/auth/me', { headers: authHeaders() })
       rememberProfile(profile)
     }
+    catch (error) {
+      const statusCode = typeof error === 'object'
+        && error
+        && 'statusCode' in error
+        && typeof error.statusCode === 'number'
+        ? error.statusCode
+        : 401
 
-    if (profile.role !== 'admin') {
-      throw createError({
-        statusCode: 403,
-        statusMessage: 'You do not have access to this page.',
+      if (statusCode === 403) {
+        return navigateTo('/', { replace: true })
+      }
+
+      return navigateTo({
+        path: '/login',
+        query: { redirect: to.fullPath },
       })
     }
   }
-  catch (error) {
-    const statusCode = typeof error === 'object'
-      && error
-      && 'statusCode' in error
-      && typeof error.statusCode === 'number'
-      ? error.statusCode
-      : 401
 
-    if (statusCode === 403) {
-      throw createError({
-        statusCode: 403,
-        statusMessage: 'You do not have access to this page.',
-      })
-    }
-
-    return navigateTo({
-      path: '/login',
-      query: { redirect: to.fullPath },
-    })
+  if (profile.role !== 'admin') {
+    return navigateTo(accountHomePath(profile.role), { replace: true })
   }
 })

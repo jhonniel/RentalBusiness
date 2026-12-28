@@ -44,7 +44,7 @@ Production also sends `Strict-Transport-Security` and drops `'unsafe-eval'` from
 - Sign-ins for the same email run one at a time, so parallel guesses still count toward the lock.
 - Post-login redirects accept only same-site paths without backslashes or control characters.
 - Named middleware (`auth`, `guest`, `admin`, `customer-home`) — not a global login wall, so the catalog stays public
-- After sign-in, the server-loaded profile role chooses the account home. Administrators are sent to the operations console so they do not open `/admin` by hand. Commissioners are sent to `/commissioner`. Customers stay on `/dashboard`.
+- After sign-in, the server-loaded profile role chooses the account home. Administrators are sent to the operations console so they do not open `/admin` by hand. Commissioners are sent to `/commissioner`. Customers stay on `/dashboard`. A signed-in customer or commissioner who opens an `/admin` page is sent to their own account home.
 - Google sign-in uses the same cookie session. New Google accounts without stored Terms/Privacy versions must accept them once. Accounts that already signed up are not sent back to that screen
 - Auth forms use `method="post"` and `@submit.prevent` (do not use `UAuthForm`)
 

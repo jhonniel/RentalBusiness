@@ -365,6 +365,10 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 92 — Admin page redirect (completed)
+
+A signed-in customer who opens an `/admin` page is sent to `/dashboard`, and a commissioner is sent to `/commissioner`. Signed-out visitors still go to sign-in first. Admin APIs keep rejecting non-admin accounts. No new SQL.
+
 ## Phase 91 — Security checklist hardening (completed)
 
 Commission amounts, admin notes, and booking history are no longer readable through the public Supabase API. Profile changes go through the server, and deleted accounts lose database access. Sensitive endpoints share rate limits across server instances, the chat AI has usage caps and stricter handling of links and instructions, and giveaway draws are capped per network. Paste `20261228170000_security_checklist.sql` after this code is deployed. Until then, the shared limits stay in server memory.
