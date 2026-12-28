@@ -10,7 +10,9 @@ withDefaults(defineProps<{
   tone?: StatTone
   wide?: boolean
   valueTone?: 'good' | 'bad' | null
+  odometer?: number
 }>(), {
+  odometer: undefined,
   hint: undefined,
   icon: undefined,
   to: undefined,
@@ -70,13 +72,25 @@ const TONES: Record<StatTone, string> = {
       class="min-w-0"
       :class="$slots.corner ? 'relative z-10 pointer-events-none' : ''"
     >
+      <AdminOdometer
+        v-if="odometer !== undefined"
+        :value="odometer"
+        class="mb-2"
+      />
       <AdminFitValue
+        v-else
         :value="value"
         :wide="wide"
         :class="valueTone === 'bad' ? 'text-red-600' : valueTone === 'good' ? 'text-emerald-700' : ''"
       >
         <AdminCount :value="value" />
       </AdminFitValue>
+      <div
+        v-if="$slots.badge"
+        class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5"
+      >
+        <slot name="badge" />
+      </div>
       <p
         v-if="hint"
         class="mt-1 text-xs"

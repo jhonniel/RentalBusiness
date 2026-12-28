@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { AdminReport, ReportBarItem, ReportCharts, ReportType } from '~/types/report'
+import type { AdminReport, ReportBarItem, ReportCharts, ReportComparison, ReportType } from '~/types/report'
+import AdminDeltaBadge from '~/components/admin/AdminDeltaBadge.vue'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
 import { REPORT_TYPES } from '~/types/report'
 import { calendarDateInZone } from '~/utils/datetime'
@@ -52,6 +53,9 @@ interface SummaryCard {
   value: string
   hint?: string
   tone?: 'good' | 'bad'
+  odometer?: number
+  costComparison?: ReportComparison
+  costLabel?: string
 }
 
 function percent(value: number) {
@@ -72,10 +76,10 @@ const summaryCards = computed<SummaryCard[]>(() => {
     const summary = report.summary
     return [
       { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid done bookings` },
-      { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions' },
-      { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed` },
+      { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses' },
+      { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed`, costComparison: summary.commissionsComparison, costLabel: 'commissions' },
       { label: 'Net profit', value: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit) },
-      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range' },
+      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings },
       { label: 'Booking value', value: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions' },
       { label: 'Average booking', value: formatMoney(summary.averageBooking) },
     ]
@@ -345,9 +349,23 @@ const mobileRows = computed(() => {
             :tone="index === 0 && !card.tone ? 'dark' : 'default'"
             :label="card.label"
             :value="card.value"
+            :odometer="card.odometer"
             :hint="card.hint || undefined"
             :value-tone="card.tone === 'bad' ? 'bad' : card.tone === 'good' ? 'good' : null"
-          />
+          >
+            <template
+              v-if="card.costComparison"
+              #badge
+            >
+              <AdminDeltaBadge
+                :delta="card.costComparison.delta"
+                :comparison="card.costComparison.label"
+                :empty-label="card.costLabel"
+                inverted
+              />
+              <span class="text-xs text-stone-500">vs {{ card.costComparison.label }}</span>
+            </template>
+          </AdminStat>
         </AdminBento>
 
         <section

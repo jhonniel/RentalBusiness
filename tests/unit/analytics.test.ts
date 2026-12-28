@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { adminRentalListQuerySchema, adminSalesChartQuerySchema } from '../../utils/admin-validation'
-import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, calendarDaysInMonth, calendarMonthsInYear, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, isOverdueAnalyticsRental, kitUtilizationSnapshot, lastCalendarDays, paidSalesOn, promoSaleComparison, rentalSaleDates, salesByDay, salesByMonth, salesPeriodsWithData, topBookedAddons, topRentedProducts } from '../../utils/analytics'
+import { actualSalesOn, addonUtilizationSnapshot, adminRentalGroupOf, buildKpis, calendarDaysInMonth, calendarMonthsInYear, commissionerRanks, dashboardOpenMoney, dashboardTodayOps, isOngoingRental, isOverdueAnalyticsRental, kitUtilizationSnapshot, lastCalendarDays, netRevenueShare, paidSalesOn, previousMonthRange, promoSaleComparison, rentalSaleDates, salesDelta, salesByDay, salesByMonth, salesPeriodsWithData, topBookedAddons, topRentedProducts } from '../../utils/analytics'
 import { paymentSaleAmount } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 
@@ -53,6 +53,23 @@ describe('analytics dates and sales', () => {
     ])
   })
 
+  it('compares this month sales with the whole previous month', () => {
+    expect(previousMonthRange('2026-12-28')).toEqual({ startsOn: '2026-11-01', endsOn: '2026-11-30' })
+    expect(previousMonthRange('2027-01-05')).toEqual({ startsOn: '2026-12-01', endsOn: '2026-12-31' })
+    expect(salesDelta(112, 100)).toEqual({ direction: 'up', percent: 12 })
+    expect(salesDelta(80, 100)).toEqual({ direction: 'down', percent: 20 })
+    expect(salesDelta(100, 100)).toEqual({ direction: 'flat', percent: 0 })
+    expect(salesDelta(50, 0)).toEqual({ direction: 'up', percent: null })
+    expect(salesDelta(0, 0)).toEqual({ direction: 'flat', percent: 0 })
+  })
+
+  it('shows net revenue as a share of total sales', () => {
+    expect(netRevenueShare(250, 1000)).toEqual({ direction: 'up', percent: 25 })
+    expect(netRevenueShare(-1500, 1000)).toEqual({ direction: 'down', percent: 150 })
+    expect(netRevenueShare(0, 1000)).toEqual({ direction: 'flat', percent: 0 })
+    expect(netRevenueShare(-100, 0)).toBeNull()
+  })
+
   it('counts only paid amounts inside the selected Manila dates', () => {
     const payments = [
       { amount: 10500, status: 'paid' as const, paid_at: '2026-09-13T02:00:00.000Z' },
@@ -85,6 +102,8 @@ describe('analytics dates and sales', () => {
     })).toMatchObject({
       todaySales: 10500,
       monthSales: 10500,
+      lastMonthSales: 3200,
+      monthSalesDelta: { direction: 'up', percent: 228 },
       totalSales: 13700,
       pendingRentals: 1,
       upcomingRentals: 1,

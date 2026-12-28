@@ -398,6 +398,33 @@ export function financeSummary(sales: SalesReportRow[], expenses: ExpenseReportR
   }
 }
 
+function monthEndOf(date: string) {
+  const [year, month] = date.split('-').map(Number) as [number, number]
+  return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10)
+}
+
+/** The period just before a report range: whole months when the range is whole months, otherwise the same number of days. */
+export function previousReportRange(startsOn: string, endsOn: string) {
+  const previousEnd = addCalendarDays(startsOn, -1)
+  if (startsOn.endsWith('-01') && endsOn === monthEndOf(endsOn)) {
+    const [startYear, startMonth] = startsOn.split('-').map(Number) as [number, number]
+    const [endYear, endMonth] = endsOn.split('-').map(Number) as [number, number]
+    const months = (endYear - startYear) * 12 + (endMonth - startMonth) + 1
+    const previousStart = new Date(Date.UTC(startYear, startMonth - 1 - months, 1)).toISOString().slice(0, 10)
+    return {
+      startsOn: previousStart,
+      endsOn: previousEnd,
+      label: months === 1 ? 'last month' : `previous ${months} months`,
+    }
+  }
+  const days = inclusiveDayCount(startsOn, endsOn)
+  return {
+    startsOn: addCalendarDays(startsOn, -days),
+    endsOn: previousEnd,
+    label: days === 1 ? 'previous day' : `previous ${days} days`,
+  }
+}
+
 export function toActualTrend(points: ReportTrendPoint[]): ReportTrendPoint[] {
   return points.map(point => ({ ...point, sales: roundMoney(point.sales - point.commissions), commissions: 0 }))
 }

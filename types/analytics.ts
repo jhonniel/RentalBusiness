@@ -1,7 +1,15 @@
+export interface SalesDelta {
+  direction: 'up' | 'down' | 'flat'
+  /** Whole percent change. Null when there were no sales last month to compare with. */
+  percent: number | null
+}
+
 export interface AnalyticsKpis {
   totalSales: number
   todaySales: number
   monthSales: number
+  lastMonthSales: number
+  monthSalesDelta: SalesDelta
   pendingRentals: number
   activeRentals: number
   upcomingRentals: number
@@ -12,6 +20,8 @@ export interface AnalyticsKpis {
   totalCommissions: number
   totalSpent: number
   netRevenue: number
+  /** Net revenue as a share of total sales. Null when there are no sales. */
+  netRevenueShare: SalesDelta | null
   totalCustomers: number
   inventoryValue: number
 }

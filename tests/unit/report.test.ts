@@ -3,6 +3,7 @@ import { inclusiveDayCount, overlapDayCount } from '../../utils/datetime'
 import { toCsv } from '../../utils/csv'
 import {
   bookingStats,
+  previousReportRange,
   commissionsByCommissioner,
   expensesByCategory,
   expensesByVendor,
@@ -346,5 +347,17 @@ describe('commission totals on the expenses dashboard', () => {
     const row = (amount: number, status: string, category = 'commission') => ({ uuid: `${amount}${status}`, name: 'x', category, vendor: null, reference: null, description: null, amount, status, incurredOn: '2026-10-20' })
     const rows = [row(200, 'paid'), row(500, 'pending'), row(100, 'pending'), row(300, 'void'), row(999, 'pending', 'internet')] as Parameters<typeof commissionStatusTotals>[0]
     expect(commissionStatusTotals(rows)).toEqual({ commissionsUnclaimed: 600, commissionsCollected: 200 })
+  })
+})
+
+describe('previousReportRange', () => {
+  it('compares whole months with the months before', () => {
+    expect(previousReportRange('2026-12-01', '2026-12-31')).toEqual({ startsOn: '2026-11-01', endsOn: '2026-11-30', label: 'last month' })
+    expect(previousReportRange('2027-01-01', '2027-02-28')).toEqual({ startsOn: '2026-11-01', endsOn: '2026-12-31', label: 'previous 2 months' })
+  })
+
+  it('compares other ranges with the same number of days before', () => {
+    expect(previousReportRange('2026-12-08', '2026-12-14')).toEqual({ startsOn: '2026-12-01', endsOn: '2026-12-07', label: 'previous 7 days' })
+    expect(previousReportRange('2026-12-01', '2026-12-01')).toEqual({ startsOn: '2026-11-30', endsOn: '2026-11-30', label: 'previous day' })
   })
 })

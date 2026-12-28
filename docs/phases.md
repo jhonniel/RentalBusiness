@@ -365,6 +365,14 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 89 — Expenses and commissions comparison (completed)
+
+The **Expenses** and **Commissions** cards on Admin → Reports each show a badge with the percent change from the period just before the selected range. A whole month compares with last month, and other ranges compare with the same length just before. A rise is red and a drop is green. No new SQL.
+
+## Phase 88 — Monthly sales comparison (completed)
+
+The admin dashboard **This month** card shows a badge with the percent change from the whole previous month’s actual sales. The **Net revenue** card shows net revenue as a percent of total sales. Both badges stay visible while sales amounts are hidden. No new SQL.
+
 ## Phase 87 — Admin Return badge (completed)
 
 On the admin Rentals list, rental details, and calendar, an open booking due back today or earlier shows a warning **Return** badge instead of Approved. Same-day bookings show it once the return time arrives. The saved booking status does not change. No new SQL.

@@ -1,4 +1,13 @@
+import type { SalesDelta } from '~/types/analytics'
 import type { ExpenseCategory, ExpenseStatus, RentalStatus } from '~/utils/constants'
+
+export interface ReportComparison {
+  startsOn: string
+  endsOn: string
+  label: string
+  previous: number
+  delta: SalesDelta
+}
 
 export const REPORT_TYPES = [
   'overview',
@@ -171,6 +180,8 @@ export type AdminReport
       averageBooking: number
       unclaimedCommissions: number
       collectedCommissions: number
+      expensesComparison: ReportComparison
+      commissionsComparison: ReportComparison
     }
     charts: ReportCharts
     months: ReportMonthGroup[]

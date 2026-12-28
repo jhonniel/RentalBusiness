@@ -4,7 +4,7 @@ import type { Database } from '../../types/database.types'
 import type { AdminReport, ReportType } from '../../types/report'
 import type { ReportQuery } from '../../utils/report-validation'
 import { calendarDateInZone } from '../../utils/datetime'
-import { monthStart, saleReportExpenses } from '../../utils/analytics'
+import { monthStart, saleReportExpenses, salesDelta } from '../../utils/analytics'
 import {
   bookingStats,
   commissionsByCommissioner,
@@ -13,6 +13,7 @@ import {
   commissionStatusTotals,
   expenseStatusTotals,
   financeSummary,
+  previousReportRange,
   reportBucketFor,
   reportFilename,
   reportMeta,
@@ -44,9 +45,12 @@ import { attachCommissionSaleContext } from './commission-sale.service'
 
 type Client = SupabaseClient<Database>
 
+async function allSaleExpenses(client: Client) {
+  return attachCommissionSaleContext(client, await listReportSaleExpenses(client))
+}
+
 async function saleExpenses(client: Client, startsOn: string, endsOn: string) {
-  const attached = await attachCommissionSaleContext(client, await listReportSaleExpenses(client))
-  return saleReportExpenses(attached, startsOn, endsOn)
+  return saleReportExpenses(await allSaleExpenses(client), startsOn, endsOn)
 }
 
 function range(query: ReportQuery) {
@@ -63,14 +67,26 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   const bucket = reportBucketFor(startsOn, endsOn)
 
   if (type === 'overview') {
-    const [payments, expenses, recordedExpenses, bookings] = await Promise.all([
+    const [payments, everyExpense, recordedExpenses, bookings] = await Promise.all([
       listReportPayments(client),
-      saleExpenses(client, startsOn, endsOn),
+      allSaleExpenses(client),
       listReportExpenses(client, startsOn, endsOn),
       listReportBookings(client, startsOn, endsOn),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
-    const expenseRows = toExpenseRows(expenses, startsOn, endsOn)
+    const expenseRows = toExpenseRows(saleReportExpenses(everyExpense, startsOn, endsOn), startsOn, endsOn)
+    const finance = financeSummary(sales, expenseRows)
+    const previousRange = previousReportRange(startsOn, endsOn)
+    const previousFinance = financeSummary([], toExpenseRows(
+      saleReportExpenses(everyExpense, previousRange.startsOn, previousRange.endsOn),
+      previousRange.startsOn,
+      previousRange.endsOn,
+    ))
+    const compare = (current: number, previous: number) => ({
+      ...previousRange,
+      previous,
+      delta: salesDelta(current, previous),
+    })
     const commissionRows = toCommissionRows(toExpenseRows(recordedExpenses, startsOn, endsOn))
     const stats = bookingStats(bookings, startsOn, endsOn)
     const trend = toActualTrend(toTrendPoints(sales, expenseRows, startsOn, endsOn, bucket))
@@ -78,7 +94,9 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       ...meta,
       type,
       summary: {
-        ...financeSummary(sales, expenseRows),
+        ...finance,
+        expensesComparison: compare(finance.otherExpenses, previousFinance.otherExpenses),
+        commissionsComparison: compare(finance.commissions, previousFinance.commissions),
         paidCount: sales.length,
         bookings: stats.bookings,
         bookedValue: stats.bookedValue,

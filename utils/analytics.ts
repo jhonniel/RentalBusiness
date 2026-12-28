@@ -6,6 +6,7 @@ import type {
   DashboardTodayOps,
   DashboardUtilization,
   PromoSaleComparison,
+  SalesDelta,
   TopProduct,
   UtilizationTopItem,
 } from '~/types/analytics'
@@ -99,6 +100,35 @@ export function lastCalendarDays(count: number, today: string = calendarDateInZo
 
 export function monthStart(today: string = calendarDateInZone()): string {
   return `${today.slice(0, 7)}-01`
+}
+
+export function previousMonthRange(today: string = calendarDateInZone()) {
+  const [year, month] = today.split('-').map(Number) as [number, number]
+  const lastDay = new Date(Date.UTC(year, month - 1, 0)).toISOString().slice(0, 10)
+  return { startsOn: monthStart(lastDay), endsOn: lastDay }
+}
+
+export function netRevenueShare(netRevenue: number, totalSales: number): SalesDelta | null {
+  if (totalSales <= 0) {
+    return null
+  }
+  const percent = Math.round(Math.abs(netRevenue / totalSales) * 100)
+  if (percent === 0) {
+    return { direction: 'flat', percent: 0 }
+  }
+  return { direction: netRevenue > 0 ? 'up' : 'down', percent }
+}
+
+export function salesDelta(current: number, previous: number): SalesDelta {
+  const change = current - previous
+  if (previous <= 0) {
+    return { direction: current > 0 ? 'up' : 'flat', percent: current > 0 ? null : 0 }
+  }
+  const percent = Math.round(Math.abs(change / previous) * 100)
+  if (percent === 0) {
+    return { direction: 'flat', percent: 0 }
+  }
+  return { direction: change > 0 ? 'up' : 'down', percent }
 }
 
 /** Days in an Asia/Manila month, stopping at today when the month is still open. */
@@ -317,6 +347,8 @@ export function buildKpis(input: {
   const totalSales = actualSalesOn(input.payments, input.expenses, '1970-01-01', today, saleDates)
   const todaySales = actualSalesOn(input.payments, input.expenses, today, today, saleDates)
   const monthSales = actualSalesOn(input.payments, input.expenses, monthStart(today), today, saleDates)
+  const lastMonth = previousMonthRange(today)
+  const lastMonthSales = actualSalesOn(input.payments, input.expenses, lastMonth.startsOn, lastMonth.endsOn, saleDates)
   const totalExpenses = input.expenses
     .filter(expense => expense.status !== 'void' && expense.category !== 'commission')
     .reduce((sum, expense) => sum + Number(expense.amount), 0)
@@ -328,6 +360,8 @@ export function buildKpis(input: {
     totalSales,
     todaySales,
     monthSales,
+    lastMonthSales,
+    monthSalesDelta: salesDelta(monthSales, lastMonthSales),
     pendingRentals: input.rentals.filter(row => ['pending', 'awaiting_payment'].includes(row.status)).length,
     activeRentals: groups.filter(group => group === 'active').length,
     upcomingRentals: groups.filter(group => group === 'upcoming').length,
@@ -338,6 +372,7 @@ export function buildKpis(input: {
     totalCommissions,
     totalSpent: Math.round((totalExpenses + totalCommissions) * 100) / 100,
     netRevenue: totalSales - totalExpenses,
+    netRevenueShare: netRevenueShare(totalSales - totalExpenses, totalSales),
     totalCustomers: input.customerCount,
     inventoryValue: input.products.reduce((sum, product) => (
       sum + Number(product.quantity) * Number(product.replacement_value ?? 0)

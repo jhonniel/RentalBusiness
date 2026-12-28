@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AdminAnalytics, AdminSalesChart } from '~/types/analytics'
+import AdminDeltaBadge from '~/components/admin/AdminDeltaBadge.vue'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
 import { maskCountedAmount } from '~/utils/count-up'
 
@@ -319,14 +320,36 @@ const promoBars = computed(() => {
         icon="i-lucide-calendar-days"
         :value="salesMoney(kpis?.monthSales)"
         hint="Actual sales"
-      />
+      >
+        <template
+          v-if="kpis?.monthSalesDelta"
+          #badge
+        >
+          <AdminDeltaBadge
+            :delta="kpis.monthSalesDelta"
+            comparison="last month"
+          />
+          <span class="text-xs text-stone-500">vs last month</span>
+        </template>
+      </AdminStat>
       <AdminStat
         label="Net revenue"
         icon="i-lucide-wallet"
         tone="accent"
         :value="salesMoney(kpis?.netRevenue)"
         to="/admin/reports"
-      />
+      >
+        <template
+          v-if="kpis?.netRevenueShare"
+          #badge
+        >
+          <AdminDeltaBadge
+            :delta="kpis.netRevenueShare"
+            share-of="total sales"
+          />
+          <span class="text-xs text-stone-500">of total sales</span>
+        </template>
+      </AdminStat>
       <AdminStat
         label="All spending"
         icon="i-lucide-receipt"
