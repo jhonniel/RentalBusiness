@@ -593,8 +593,27 @@ export function isChatPriceReply(text: string) {
   return /\btotal to pay\b/i.test(text)
 }
 
+/** A shop question or availability check should be answered even if a booking review is already open. */
+export function isGuidedSideQuestion(text: string) {
+  if (
+    isGuidedChatBookConfirm(text)
+    || wantsChangeGuidedDetails(text)
+    || Boolean(parseGuidedChangeRequest(text))
+    || Boolean(extractEmailFromText(text))
+    || Boolean(extractPhoneFromText(text))
+    || GUIDED_BOOK_RE.test(text)
+  ) {
+    return false
+  }
+  if (/\b(check|available|availability|free|how much|price)\b/i.test(text) && !/\b(book|reserve)\b/i.test(text)) {
+    return true
+  }
+  return /\b(where|location|address|located|how do i|what equipment|payment methods?|how (do|can) i pay|deposit|late fee|refund)\b/i.test(text)
+    && !/\b(book|reserve)\b/i.test(text)
+}
+
 export function isGuidedChatBookConversation(lastMessage: string, conversation = lastMessage) {
-  if (isAdminShopBookConversation(lastMessage, conversation)) {
+  if (isAdminShopBookConversation(lastMessage, conversation) || isGuidedSideQuestion(lastMessage)) {
     return false
   }
   // Guest/customer book phrases stay in guided chat collect (email required in-thread).
@@ -634,7 +653,7 @@ export function isGuidedChatBookMemoryContinue(
   if (!memory?.productSlug || !memory.startsOn) {
     return false
   }
-  if (isAdminShopBookConversation(lastMessage, conversation)) {
+  if (isAdminShopBookConversation(lastMessage, conversation) || isGuidedSideQuestion(lastMessage)) {
     return false
   }
   if (

@@ -174,6 +174,18 @@ function ensureOnOrAfter(date: string, floor: string) {
   return isoDate(year + 1, month, day) || date
 }
 
+/** "Dec 30-1" ends on the 1st of the next month, not the 1st of this month next year. */
+function endOnOrAfterStart(end: string, start: string, today: string, day: string) {
+  if (end >= start) {
+    return end
+  }
+  const month = Number(start.slice(5, 7))
+  const year = Number(start.slice(0, 4))
+  const nextMonth = month === 12 ? 1 : month + 1
+  const nextYear = month === 12 ? year + 1 : year
+  return parseSingleDate(day, today, { month: nextMonth, year: nextYear }) || ensureOnOrAfter(end, start)
+}
+
 function onOrAfterWeekday(today: string, weekday: number) {
   const delta = (weekday - utcWeekday(today) + 7) % 7
   return addCalendarDays(today, delta)
@@ -337,7 +349,12 @@ function parseSingleDate(
 
   const dayOnly = token.match(/^(\d{1,2})(?:st|nd|rd|th)?$/)
   if (dayOnly && inherit?.month) {
-    const iso = isoDate(yearNow, inherit.month, Number(dayOnly[1]))
+    let iso = isoDate(yearNow, inherit.month, Number(dayOnly[1]))
+    if (iso && inherit.floor && iso < inherit.floor) {
+      const nextMonth = inherit.month === 12 ? 1 : inherit.month + 1
+      const nextYear = inherit.month === 12 ? yearNow + 1 : yearNow
+      iso = isoDate(nextYear, nextMonth, Number(dayOnly[1]))
+    }
     return iso ? bumpIfPast(iso, today) : null
   }
 
@@ -370,7 +387,7 @@ function parseFromToRange(query: string, today: string) {
     const start = parseSingleDate(`${sameMonth[1]} ${sameMonth[2]} ${year}`, today)
     const end = parseSingleDate(sameMonth[3], today, { month, year })
     if (start && end) {
-      return { startsOn: start, endsOn: ensureOnOrAfter(end, start) }
+      return { startsOn: start, endsOn: endOnOrAfterStart(end, start, today, sameMonth[3]) }
     }
   }
 
@@ -380,7 +397,7 @@ function parseFromToRange(query: string, today: string) {
     const start = parseSingleDate(`${dayMonthRange[1]} ${dayMonthRange[3]} ${year}`, today)
     const end = parseSingleDate(`${dayMonthRange[2]} ${dayMonthRange[3]} ${year}`, today)
     if (start && end) {
-      return { startsOn: start, endsOn: ensureOnOrAfter(end, start) }
+      return { startsOn: start, endsOn: endOnOrAfterStart(end, start, today, dayMonthRange[2]) }
     }
   }
 

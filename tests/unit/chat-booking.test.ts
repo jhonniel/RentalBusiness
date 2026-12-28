@@ -31,6 +31,7 @@ import {
   isAdminShopBookConversation,
   isGuidedChatBookConfirm,
   isGuidedChatBookConversation,
+  isGuidedSideQuestion,
   isGuidedChatBookMemoryContinue,
   parseAdminShopBookIntent,
   parseChatBookingHandoffIntent,
@@ -365,6 +366,15 @@ describe('chat booking handoff', () => {
       'yes, all correct',
       'Please review your booking details\nKit: Starlink Mini\nEmail: guest@example.com\nDeposit: ₱500.00',
     )).toBe(true)
+    expect(isGuidedSideQuestion('where is your location')).toBe(true)
+    expect(isGuidedChatBookConversation(
+      'where is your location',
+      'Please review your booking details\nKit: Starlink Mini\nDates: 2 Jan 2027 to 4 Jan 2027',
+    )).toBe(false)
+    expect(isGuidedChatBookConversation(
+      'can you check a starlink mini on dec 30-1',
+      'Please review your booking details\nKit: Starlink Mini\nDates: 2 Jan 2027 to 4 Jan 2027',
+    )).toBe(false)
     expect(parseGuidedChangeRequest('change the name')).toBe('name')
     expect(isGuidedChatBookConversation(
       'change the name',

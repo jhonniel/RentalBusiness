@@ -364,6 +364,18 @@ describe('chat dates by week, weekday, day of the month, and local words', () =>
 
   it('reads a day of the month without a month name', () => {
     expect(range('can i get the starlink from the 15th to the 18th?')).toEqual(['2026-12-15', '2026-12-18'])
+    expect(chatQuoteRange(parseChatQuoteIntent('can you check a starlink mini on dec 30-1', '2026-12-28'), '2026-12-28')).toMatchObject({
+      startsOn: '2026-12-30',
+      endsOn: '2027-01-01',
+    })
+    expect(chatQuoteRange(parseChatQuoteIntent('starlink 30-1 dec', '2026-12-28'), '2026-12-28')).toMatchObject({
+      startsOn: '2026-12-30',
+      endsOn: '2027-01-01',
+    })
+    expect(chatQuoteRange(parseChatQuoteIntent('starlink 30 dec to 1', '2026-12-28'), '2026-12-28')).toMatchObject({
+      startsOn: '2026-12-30',
+      endsOn: '2027-01-01',
+    })
     expect(range('may i book the starlink on the 28th until the 2nd')).toEqual(['2026-12-28', '2027-01-02'])
     expect(parseChatQuoteIntent('it is my 1st time renting a starlink', monday).startsOn).toBeNull()
   })

@@ -8,6 +8,7 @@ export type ChatTopic
     | 'ask-kit'
     | 'coming-soon'
     | 'booking-handoff'
+    | 'booking-manage'
     | 'admin-shop-book'
     | 'guided-book'
     | 'general'
@@ -85,7 +86,8 @@ export function chatFollowUpSuggestions(input: {
     'ask-dates': [about(name => `${name} tomorrow for 1 day`), about(name => `${name} for 3 days from tomorrow`), about(name => `${name} this weekend`)],
     'ask-kit': bookable.slice(0, 3).map(product => `Is ${product.name} free tomorrow?`),
     'coming-soon': ['What equipment is available?', ...bookable.slice(0, 2).map(product => `Tell me about ${product.name}`)],
-    'booking-handoff': ['Send my waiver link', 'Upload ID link', 'Send payment link'],
+    'booking-handoff': ['Send my waiver link', 'Change my booking dates', 'Cancel my booking'],
+    'booking-manage': ['Change my booking dates', 'Cancel my booking', 'Send my waiver link'],
     'guided-book': [
       'yes, all correct',
       'I want to change something',

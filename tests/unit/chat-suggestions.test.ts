@@ -43,6 +43,7 @@ describe('chat suggestion chips', () => {
     ])
     expect(follow('What\'s included with Starlink Mini?')).not.toContain('What\'s included with Starlink Mini?')
     expect(follow('How do I pay?')).toEqual(['How do I book?', 'Is the deposit refundable?', 'What if I return it late?'])
+    expect(follow('Change my booking dates', 'booking-manage')).toEqual(['Cancel my booking', 'Send my waiver link'])
     expect(follow('What equipment is available?')).toEqual(['Tell me about Starlink Mini', 'Tell me about JBL Partybox', 'How do I book?'])
     expect(follow('specs of the DJI Air 3')[0]).toBe('What equipment is available?')
   })

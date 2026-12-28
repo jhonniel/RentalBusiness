@@ -68,6 +68,7 @@ import {
   parseAdminShopBookIntent,
   parseChatBookingHandoffIntent,
   isGuidedChatBookMemoryContinue,
+  isGuidedSideQuestion,
   parseGuidedChangeRequest,
   parseGuidedChatBookIntent,
   resolveChatCredentialsEmail,
@@ -94,7 +95,7 @@ import {
   type ChatUnderstanding,
   type ChatUnderstandingKit,
 } from '../../utils/chat-understanding'
-import { DEFAULT_PICKUP_TIME } from '../../utils/rental-window'
+import { DEFAULT_PICKUP_TIME, isPastBusinessDateTime } from '../../utils/rental-window'
 import { requireAdminClient } from '../utils/admin'
 import { createAdminRental } from './admin-rental.service'
 import { createChatGuestRental } from './chat-guest-rental.service'
@@ -106,7 +107,7 @@ import { assertSharedRateLimit, takeSharedRateLimit } from './rate-limit.service
 import { CHAT_AI_DAILY_LIMIT, CHAT_AI_VISITOR_HOURLY_LIMIT, chatHistoryForAi, withoutUntrustedChatLinks } from '../../utils/chat-security'
 import { getPublicSupabaseClient, getSupabaseAdminClient } from '../utils/supabase'
 import type { CatalogProduct } from '../../types/catalog'
-import type { PublicRental } from '../../types/rental'
+import type { PublicRental, RentalReschedulePreview } from '../../types/rental'
 import { answerFromCatalog, catalogActions, catalogFacts, policyFacts, productActions, recommendFromNeed, type ChatShopPolicies } from '../../utils/chat-knowledge'
 import { chatFollowUpSuggestions, type ChatTopic } from '../../utils/chat-suggestions'
 import { requireUserClient } from '../utils/user'
@@ -132,12 +133,38 @@ import { getActivePaymentMethods } from './payment-method.service'
 import { getAdminSettings } from './settings.service'
 import { getProductAvailabilityCalendar } from './availability.service'
 import { getPublicMaintenanceSafe } from './maintenance.service'
-import { createRental, getOwnRental, listOwnRentals, quoteRental } from './rental.service'
+import { cancelOwnRental, createRental, getOwnRental, listOwnRentals, quoteRental, rescheduleOwnRental } from './rental.service'
+import {
+  chatBookingCanCancel,
+  chatBookingIsOpen,
+  chatCancelAskReply,
+  chatCancelBlockedReply,
+  chatCancelledReply,
+  chatManageActions,
+  chatManageChooseReply,
+  chatManageDeclineReply,
+  chatManageMissingReply,
+  chatManageSignInActions,
+  chatManageSignInReply,
+  chatManageStopReply,
+  chatPickupTimeOnBooking,
+  chatUpdateAskConfirmReply,
+  chatUpdateAskDatesReply,
+  chatUpdateBlockedReply,
+  chatUpdateRange,
+  chatUpdateUnavailableReply,
+  chatUpdatedReply,
+  parseChatManageIntent,
+  parseChatPickupTime,
+  parsePendingChatUpdate,
+} from '../../utils/chat-manage'
+import { chatWebSearchQuestion, chatWebSuggestionPrompt, wantsChatWebSuggestion } from '../../utils/chat-web'
 
 interface ChatCompletionResponse {
   choices?: Array<{
     message?: {
       content?: string | null
+      executed_tools?: unknown[]
     }
   }>
 }
@@ -694,7 +721,6 @@ async function answerGuidedChatBookHandoff(
   const changeField = parseGuidedChangeRequest(lastMessage)
   const changingEmail = changeField === 'email' || wantsChangeGuidedEmail(lastMessage)
   const changingPhone = changeField === 'phone' || wantsChangeGuidedPhone(lastMessage)
-  const changingName = changeField === 'name'
   const changingDates = changeField === 'dates'
   const changingKit = changeField === 'kit'
 
@@ -799,7 +825,7 @@ async function answerGuidedChatBookHandoff(
     quoteIntent.startsOn
     || quoteIntent.endsOn
     || quoteIntent.days
-    || memory?.startsOn
+    || memory?.startsOn,
   )
   const rangeIntent = {
     ...quoteIntent,
@@ -830,7 +856,7 @@ async function answerGuidedChatBookHandoff(
   const slotsReady = missing === null
   // The AI can start a booking from loose wording ("pa-reserve ko", "set that up for me"),
   // but not once this chat already holds a saved Booking ID.
-  const aiWantsBook = understanding?.intent === 'book' && !memory?.rentalCode
+  const aiWantsBook = understanding?.intent === 'book' && !memory?.rentalCode && !isGuidedSideQuestion(lastMessage)
   const forceActive = aiWantsBook || isGuidedChatBookMemoryContinue(lastMessage, memory, guidedConversation)
   const parsedIntent = parseGuidedChatBookIntent(lastMessage, guidedConversation, slotsReady, { forceActive })
   if (!parsedIntent.active) {
@@ -1512,6 +1538,277 @@ async function answerChatBookingHandoff(
   }
 }
 
+function isReschedulePreview(value: PublicRental | RentalReschedulePreview): value is RentalReschedulePreview {
+  return 'canFulfill' in value
+}
+
+async function loadManageRentals(event: H3Event, client: SupabaseClient<Database>, code: string | null) {
+  if (code) {
+    try {
+      return [await getOwnRental(client, code)]
+    }
+    catch {
+      return []
+    }
+  }
+  const list = await listOwnRentals(client, { page: 1, pageSize: 20 }, event)
+  return list.items.filter(row => chatBookingIsOpen(row.status))
+}
+
+async function answerChatBookingManage(
+  event: H3Event,
+  lastMessage: string,
+  lastAssistant: string,
+  memoryCode: string | null,
+  catalog: ChatKit[],
+  understanding: ChatUnderstanding | null,
+  maintenance: boolean,
+): Promise<LiveQuoteAnswer | null> {
+  const intent = parseChatManageIntent(lastMessage, lastAssistant, memoryCode)
+  if (intent.kind === 'none') {
+    return null
+  }
+
+  if (maintenance) {
+    return {
+      reply: 'Booking changes are paused while the website is in maintenance. Message us on Facebook with your booking code.',
+      actions: [],
+      topic: 'booking-manage',
+    }
+  }
+
+  const auth = await tryChatUser(event)
+  const remembered = intent.code || memoryCode
+  if (!auth) {
+    if (intent.kind === 'stop' && !remembered) {
+      return { reply: chatManageStopReply(), actions: [], topic: 'booking-manage' }
+    }
+    if (intent.kind === 'decline') {
+      return { reply: chatManageDeclineReply(remembered), actions: [], topic: 'booking-manage' }
+    }
+    const action = intent.kind === 'cancel' || intent.kind === 'confirm-cancel' || intent.kind === 'stop' ? 'cancel' : 'change'
+    return {
+      reply: chatManageSignInReply(action),
+      actions: chatManageSignInActions(),
+      topic: 'booking-manage',
+    }
+  }
+
+  if (intent.kind === 'stop' && !remembered) {
+    return { reply: chatManageStopReply(), actions: [], topic: 'booking-manage' }
+  }
+
+  if (intent.kind === 'decline') {
+    return {
+      reply: chatManageDeclineReply(intent.code),
+      actions: intent.code ? [{ kind: 'view', label: 'Open booking', to: `/rentals/${intent.code}` }] : [],
+      topic: 'booking-manage',
+    }
+  }
+
+  const wantsCancel = intent.kind === 'cancel' || intent.kind === 'confirm-cancel' || intent.kind === 'stop'
+  const rentals = await loadManageRentals(event, auth.client, intent.code).catch(() => [])
+  const candidates = wantsCancel
+    ? rentals.filter(row => chatBookingCanCancel(row.status) || row.code === intent.code)
+    : rentals.filter(row => row.status === 'draft' || row.code === intent.code)
+
+  if (!candidates.length) {
+    const named = rentals[0]
+    if (named && wantsCancel) {
+      return { reply: chatCancelBlockedReply(named), actions: chatManageActions(named), topic: 'booking-manage', productName: named.items[0]?.product.name ?? null }
+    }
+    if (named) {
+      return { reply: chatUpdateBlockedReply(named), actions: chatManageActions(named), topic: 'booking-manage', productName: named.items[0]?.product.name ?? null }
+    }
+    return {
+      reply: chatManageMissingReply(wantsCancel ? 'cancel' : 'update'),
+      actions: [{ kind: 'view', label: 'My bookings', to: '/rentals' }],
+      topic: 'booking-manage',
+    }
+  }
+
+  if (candidates.length > 1 && !intent.code) {
+    return {
+      reply: chatManageChooseReply(candidates.map(row => row.code), wantsCancel ? 'cancel' : 'update'),
+      actions: [],
+      topic: 'booking-manage',
+    }
+  }
+
+  const rental = candidates[0]!
+  const productName = rental.items[0]?.product.name ?? null
+
+  if (wantsCancel) {
+    if (!chatBookingCanCancel(rental.status)) {
+      return { reply: chatCancelBlockedReply(rental), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+    }
+    if (intent.kind !== 'confirm-cancel') {
+      return {
+        reply: chatCancelAskReply(rental),
+        actions: [
+          { kind: 'reply', label: 'Yes, cancel the booking', to: 'Yes, cancel the booking' },
+          { kind: 'reply', label: 'Keep the booking', to: 'No, keep the booking' },
+        ],
+        topic: 'booking-manage',
+        productName,
+      }
+    }
+    if (!await takeSharedRateLimit(`chat-booking-manage:${auth.profile.uuid}`, 10, 60 * 60_000)) {
+      return { reply: 'Please wait a bit before changing another booking.', actions: chatManageActions(rental), topic: 'booking-manage', productName }
+    }
+    try {
+      const cancelled = await cancelOwnRental(event, auth.client, auth.profileId, rental.code)
+      return { reply: chatCancelledReply(cancelled.code), actions: [{ kind: 'view', label: 'My bookings', to: '/rentals' }], topic: 'booking-manage', productName }
+    }
+    catch (error) {
+      const message = error instanceof AppError ? error.userMessage : 'I could not cancel that booking just now.'
+      return { reply: message, actions: chatManageActions(rental), topic: 'booking-manage', productName }
+    }
+  }
+
+  if (rental.status !== 'draft') {
+    return { reply: chatUpdateBlockedReply(rental), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+  }
+
+  const pending = intent.kind === 'confirm-update' ? parsePendingChatUpdate(lastAssistant) : null
+  const today = calendarDateInZone()
+  const quoteIntent = readQuoteIntent(lastMessage, today, catalog, understanding)
+  const namedTime = parseChatPickupTime(lastMessage)
+  const range = pending
+    ? { startsOn: pending.startsOn, endsOn: pending.endsOn }
+    : chatUpdateRange({
+        startsOn: quoteIntent.startsOn,
+        endsOn: quoteIntent.endsOn,
+        days: quoteIntent.days,
+        bookingStartsOn: rental.startsOn,
+        bookingEndsOn: rental.endsOn,
+      })
+  const pickupTime = pending?.pickupTime || namedTime || chatPickupTimeOnBooking(rental.pickupTime)
+
+  if (!range && !namedTime) {
+    return { reply: chatUpdateAskDatesReply(rental), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+  }
+
+  const startsOn = range?.startsOn || rental.startsOn
+  const endsOn = range?.endsOn || rental.endsOn
+  if (isPastBusinessDate(startsOn) || isPastBusinessDateTime(startsOn, pickupTime)) {
+    return {
+      reply: 'That pickup time has already passed. Reply with a later pickup date or time.',
+      actions: chatManageActions(rental),
+      topic: 'booking-manage',
+      productName,
+    }
+  }
+
+  if (intent.kind !== 'confirm-update') {
+    try {
+      const preview = await rescheduleOwnRental(event, auth.client, auth.profileId, rental.code, {
+        startsOn,
+        endsOn,
+        pickupTime,
+        preview: true,
+      })
+      if (!isReschedulePreview(preview)) {
+        return { reply: chatUpdatedReply(preview), actions: chatManageActions(preview), topic: 'booking-manage', productName }
+      }
+      if (!preview.canFulfill) {
+        return { reply: chatUpdateUnavailableReply(preview), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+      }
+      return {
+        reply: chatUpdateAskConfirmReply(rental, preview),
+        actions: [
+          { kind: 'reply', label: 'Yes, update the booking', to: 'Yes, update the booking' },
+          { kind: 'reply', label: 'Keep current dates', to: 'No, keep the booking' },
+        ],
+        topic: 'booking-manage',
+        productName,
+      }
+    }
+    catch (error) {
+      const message = error instanceof AppError ? error.userMessage : 'I could not check those dates just now.'
+      return { reply: message, actions: chatManageActions(rental), topic: 'booking-manage', productName }
+    }
+  }
+
+  if (!pending || pending.code !== rental.code) {
+    return { reply: chatUpdateAskDatesReply(rental), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+  }
+  if (!await takeSharedRateLimit(`chat-booking-manage:${auth.profile.uuid}`, 10, 60 * 60_000)) {
+    return { reply: 'Please wait a bit before changing another booking.', actions: chatManageActions(rental), topic: 'booking-manage', productName }
+  }
+  try {
+    const updated = await rescheduleOwnRental(event, auth.client, auth.profileId, rental.code, {
+      startsOn: pending.startsOn,
+      endsOn: pending.endsOn,
+      pickupTime: pending.pickupTime,
+    })
+    if (isReschedulePreview(updated)) {
+      return { reply: chatUpdateUnavailableReply(updated), actions: chatManageActions(rental), topic: 'booking-manage', productName }
+    }
+    return { reply: chatUpdatedReply(updated), actions: chatManageActions(updated), topic: 'booking-manage', productName }
+  }
+  catch (error) {
+    const message = error instanceof AppError ? error.userMessage : 'I could not update that booking just now.'
+    return { reply: message, actions: chatManageActions(rental), topic: 'booking-manage', productName }
+  }
+}
+
+async function suggestChatFromWeb(
+  event: H3Event,
+  question: string,
+  shopFacts: string,
+): Promise<string | null> {
+  const cleaned = chatWebSearchQuestion(question)
+  if (!cleaned) {
+    return null
+  }
+  const { apiKey, baseUrl } = groqConfig()
+  if (!isUsableSecret(apiKey) || !await takeChatAiBudget(event)) {
+    return null
+  }
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 20_000)
+  try {
+    const response = await fetch(`${baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        model: 'openai/gpt-oss-20b',
+        temperature: 0.2,
+        max_tokens: 450,
+        reasoning_effort: 'low',
+        tool_choice: 'auto',
+        tools: [{ type: 'browser_search' }],
+        messages: [
+          { role: 'system', content: chatWebSuggestionPrompt(shopFacts) },
+          { role: 'user', content: cleaned },
+        ],
+      }),
+      signal: controller.signal,
+    })
+    if (!response.ok) {
+      return null
+    }
+    const payload = await response.json() as ChatCompletionResponse
+    const message = payload.choices?.[0]?.message
+    if (!message?.executed_tools?.length) {
+      return null
+    }
+    const content = message.content?.trim()
+    return content ? plainChatText(content) || null : null
+  }
+  catch {
+    return null
+  }
+  finally {
+    clearTimeout(timer)
+  }
+}
+
 export async function answerMaintenanceChat(event: H3Event, input: MaintenanceChatInput) {
   const status = await getPublicMaintenanceSafe()
   const lastMessage = input.messages[input.messages.length - 1]?.content || ''
@@ -1572,6 +1869,25 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     const adminAuth = status.enabled ? null : await tryChatAdmin(event)
     isAdminSession = Boolean(adminAuth)
 
+    if (status.enabled) {
+      const paused = await answerChatBookingManage(
+        event,
+        lastMessage,
+        assistantReplies.at(-1) ?? '',
+        memory?.rentalCode ?? null,
+        catalog,
+        understanding,
+        true,
+      )
+      if (paused) {
+        return withLinks({
+          reply: paused.reply,
+          actions: [],
+          suggestions: followUps(paused.topic, paused.productName),
+        })
+      }
+    }
+
     if (!status.enabled) {
       const adminHandoff = await answerAdminShopBookHandoff(
         event,
@@ -1591,23 +1907,42 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         })
       }
 
-      const guided = await answerGuidedChatBookHandoff(
+      const managed = await answerChatBookingManage(
         event,
-        client,
-        question,
         lastMessage,
+        assistantReplies.at(-1) ?? '',
+        memory?.rentalCode ?? null,
         catalog,
-        knowledge?.products ?? [],
-        comingSoonSlugs,
-        memory,
-        userQuestion,
-        guidedConversation,
-        {
-          understanding,
-          lastAssistant: assistantReplies.at(-1) ?? '',
-          priceShown: assistantReplies.slice(-2).some(isChatPriceReply),
-        },
+        understanding,
+        false,
       )
+      if (managed) {
+        return withLinks({
+          reply: managed.reply,
+          actions: managed.actions,
+          suggestions: followUps(managed.topic, managed.productName),
+        })
+      }
+
+      const guided = wantsChatWebSuggestion(lastMessage) || isGuidedSideQuestion(lastMessage)
+        ? null
+        : await answerGuidedChatBookHandoff(
+            event,
+            client,
+            question,
+            lastMessage,
+            catalog,
+            knowledge?.products ?? [],
+            comingSoonSlugs,
+            memory,
+            userQuestion,
+            guidedConversation,
+            {
+              understanding,
+              lastAssistant: assistantReplies.at(-1) ?? '',
+              priceShown: assistantReplies.slice(-2).some(isChatPriceReply),
+            },
+          )
       if (guided) {
         return withLinks({
           reply: guided.reply,
@@ -1634,7 +1969,14 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
       }
     }
 
-    const quoted = isFaqQuestion(lastMessage, knowledge?.faqs ?? STARTER_FAQS, catalog)
+    // A location or policy question must not re-quote the booking dates already in this chat.
+    const lastIntent = parseChatQuoteIntent(lastMessage, calendarDateInZone(), catalog)
+    const shopQuestionOnly = isGuidedSideQuestion(lastMessage)
+      && !lastIntent.slugs.length
+      && !lastIntent.startsOn
+      && !lastIntent.endsOn
+      && !lastIntent.days
+    const quoted = shopQuestionOnly || isFaqQuestion(lastMessage, knowledge?.faqs ?? STARTER_FAQS, catalog) || wantsChatWebSuggestion(lastMessage)
       ? null
       : await answerLiveQuote(client, question, catalog, comingSoonSlugs, linkMode ? 'link' : 'button', understanding)
     if (quoted) {
@@ -1644,7 +1986,9 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
         suggestions: followUps(quoted.topic, quoted.productName),
       })
     }
-    liveFacts = await liveAvailabilityFacts(client, question, catalog, understanding)
+    if (!shopQuestionOnly) {
+      liveFacts = await liveAvailabilityFacts(client, question, catalog, understanding)
+    }
   }
   catch {
     // Availability lookup is optional; fall back to knowledge or free AI.
@@ -1671,10 +2015,10 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   const actions = status.enabled
     ? []
     : mergeActions(
-      recommendation ? productActions(recommendation.products) : [],
-      generalActions(lastMessage, question, products, linkMode),
-      siteKnowledgeActions(lookupText, sections),
-    )
+        recommendation ? productActions(recommendation.products) : [],
+        generalActions(lastMessage, question, products, linkMode),
+        siteKnowledgeActions(lookupText, sections),
+      )
   const catalogAnswer = knowledge
     ? answerFromCatalog(lookupText, knowledge.products, knowledge.policies, knowledge.paymentMethods)
     : null
@@ -1686,7 +2030,10 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   if (looseFaq && faq) {
     asked.push(faq.faq.question)
   }
-  const aiReply = await completeWithFreeAi(event, input, maintenanceAssistantPrompt({
+  const webReply = wantsChatWebSuggestion(lastMessage)
+    ? await suggestChatFromWeb(event, lastMessage, context.catalogFacts)
+    : null
+  const aiReply = webReply || await completeWithFreeAi(event, input, maintenanceAssistantPrompt({
     ...context,
     buttons: linkMode ? [] : actions.map(action => action.label),
   }))
