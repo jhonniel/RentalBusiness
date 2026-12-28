@@ -5,6 +5,7 @@ import type { Database } from '../../types/database.types'
 import { isUsableSecret } from '../../utils/env'
 import { hasUsableSupabaseConfig } from '../../utils/supabase-config'
 import { AppError, ERROR_CODES } from './errors'
+import { markSessionClient } from './session-client'
 
 let adminClient: SupabaseClient<Database> | null = null
 
@@ -57,13 +58,46 @@ export async function getPublicSupabaseClient(event: H3Event) {
     )
   }
 
-  return serverSupabaseClient<Database>(event)
+  return markSessionClient(await serverSupabaseClient<Database>(event))
+}
+
+let anonymousClient: SupabaseClient<Database> | null = null
+
+/** Visitor-only client for responses shared between visitors, so a signed-in session never shapes cached data. */
+export function getAnonymousSupabaseClient(): SupabaseClient<Database> {
+  if (anonymousClient) {
+    return anonymousClient
+  }
+  if (!isSupabaseConfigured()) {
+    throw new AppError(
+      'The application is not ready to process this request.',
+      503,
+      ERROR_CODES.INTERNAL_ERROR,
+    )
+  }
+
+  const config = useRuntimeConfig()
+  const url = String(config.public.supabaseUrl || process.env.NUXT_PUBLIC_SUPABASE_URL || '')
+  const anonKey = String(
+    config.public.supabaseAnonKey
+    || process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY
+    || process.env.NUXT_PUBLIC_SUPABASE_KEY
+    || '',
+  )
+  anonymousClient = markSessionClient(createClient<Database>(url, anonKey, {
+    auth: {
+      persistSession: false,
+      autoRefreshToken: false,
+      detectSessionInUrl: false,
+    },
+  }))
+  return anonymousClient
 }
 
 export function getAuthenticatedSupabaseClient(event: H3Event): Promise<SupabaseClient<Database>> {
   const context = event.context as { authenticatedClient?: Promise<SupabaseClient<Database>> }
   if (!context.authenticatedClient) {
-    context.authenticatedClient = resolveAuthenticatedSupabaseClient(event)
+    context.authenticatedClient = resolveAuthenticatedSupabaseClient(event).then(markSessionClient)
     context.authenticatedClient.catch(() => {
       context.authenticatedClient = undefined
     })

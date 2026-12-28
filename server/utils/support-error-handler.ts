@@ -1,6 +1,7 @@
 import { getRequestHeader, send, setResponseHeader, setResponseStatus } from 'h3'
 import type { H3Error, H3Event } from 'h3'
 import { FACEBOOK_MESSENGER_URL } from '../../utils/constants'
+import { loggablePath } from '../../utils/request-security'
 import { loggedErrorText, publicErrorMessage, SUPPORT_CONTACT_LABEL, SUPPORT_MESSAGE } from '../../utils/errors'
 
 function escapeHtml(value: string) {
@@ -55,7 +56,7 @@ export async function supportErrorHandler(error: H3Error, event: H3Event) {
   console.error(JSON.stringify({
     level: 'error',
     message: 'Request failed',
-    path: event.path,
+    path: loggablePath(event.path),
     statusCode,
     error: loggedErrorText(error),
   }))

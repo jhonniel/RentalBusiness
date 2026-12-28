@@ -235,7 +235,7 @@ async function onReset() {
 }
 
 watch(canGuestLink, (value) => {
-  if (value && !waiverUrl.value) {
+  if (import.meta.client && value && !waiverUrl.value) {
     void createLink({ copy: false, notify: false })
   }
 }, { immediate: true })

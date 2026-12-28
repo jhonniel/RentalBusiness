@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import { findProfileByUserId, findProfileIdentity, findProfileIdentityByUuid, updateOwnProfile } from '../repositories/profile.repository'
+import { findProfileAccess, findProfileByUserId, findProfileIdentity, findProfileIdentityByUuid, updateOwnProfile } from '../repositories/profile.repository'
 import { isExistingAuthEmailError } from '../utils/auth-email-error'
 import { createPlaceholderBookingEmail } from '../utils/placeholder-booking-email'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -39,7 +39,7 @@ async function findOrCreateCustomerUser(email: string, firstName: string, lastNa
   })
 
   if (!created.error && created.data.user) {
-    return created.data.user.id
+    return { userId: created.data.user.id, existing: false }
   }
 
   if (!isExistingAuthEmailError(created.error)) {
@@ -64,7 +64,34 @@ async function findOrCreateCustomerUser(email: string, firstName: string, lastNa
     )
   }
 
-  return linked.data.user.id
+  return { userId: linked.data.user.id, existing: true }
+}
+
+async function requireBookingCustomer(client: Client, userId: string) {
+  const [identity, profile, access] = await Promise.all([
+    findProfileIdentity(client, userId),
+    findProfileByUserId(client, userId),
+    findProfileAccess(client, userId),
+  ])
+  if (!identity || !profile) {
+    throw new AppError('We could not open that customer profile.', 500, ERROR_CODES.INTERNAL_ERROR)
+  }
+  if (profile.role !== 'customer' || access.deleted) {
+    throw new AppError('Choose a customer account for this booking.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
+  return { identity, profile }
+}
+
+/** Fills only empty contact fields on an account that already existed. */
+function keptContact(
+  profile: { first_name?: string | null, last_name?: string | null, phone?: string | null },
+  input: { firstName?: string, lastName?: string, phone?: string },
+) {
+  return {
+    firstName: profile.first_name?.trim() || input.firstName?.trim() || '',
+    lastName: profile.last_name?.trim() || input.lastName?.trim() || '',
+    phone: profile.phone?.trim() || input.phone?.trim() || null,
+  }
 }
 
 /**
@@ -133,21 +160,14 @@ export async function ensureChatBookingCustomer(client: Client, input: {
     )
   }
 
-  const current = await findProfileByUserId(client, userId)
-  await updateOwnProfile(client, userId, {
-    firstName: firstName || current?.first_name || '',
-    lastName: lastName || current?.last_name || '',
-    phone: input.phone?.trim() || current?.phone || null,
-  })
-
-  const identity = await findProfileIdentity(client, userId)
-  const profile = await findProfileByUserId(client, userId)
-  if (!identity || !profile) {
-    throw new AppError('We could not open that customer profile.', 500, ERROR_CODES.INTERNAL_ERROR)
-  }
-  if (profile.role !== 'customer') {
-    throw new AppError('Choose a customer account for this booking.', 422, ERROR_CODES.VALIDATION_ERROR)
-  }
+  const { identity, profile } = await requireBookingCustomer(client, userId)
+  await updateOwnProfile(client, userId, access.kind === 'temp_password'
+    ? {
+        firstName: firstName || profile.first_name || '',
+        lastName: lastName || profile.last_name || '',
+        phone: input.phone?.trim() || profile.phone || null,
+      }
+    : keptContact(profile, input))
 
   return { profileId: identity.id, access }
 }
@@ -158,8 +178,9 @@ export async function ensureBookingCustomer(client: Client, input: {
   lastName?: string
   phone?: string
   email?: string
-}) {
+}, options: { keepExistingContact?: boolean } = {}) {
   let userId: string
+  let existing = true
 
   if (input.customerUuid) {
     const existing = await findProfileIdentityByUuid(client, input.customerUuid)
@@ -173,24 +194,19 @@ export async function ensureBookingCustomer(client: Client, input: {
   }
   else {
     const email = input.email?.trim().toLowerCase() || createPlaceholderBookingEmail()
-    userId = await findOrCreateCustomerUser(email, input.firstName?.trim() || '', input.lastName?.trim() || '')
+    const found = await findOrCreateCustomerUser(email, input.firstName?.trim() || '', input.lastName?.trim() || '')
+    userId = found.userId
+    existing = found.existing
   }
 
-  const current = await findProfileByUserId(client, userId)
-  await updateOwnProfile(client, userId, {
-    firstName: input.firstName?.trim() || current?.first_name || '',
-    lastName: input.lastName?.trim() || current?.last_name || '',
-    phone: input.phone?.trim() || current?.phone || null,
-  })
-
-  const identity = await findProfileIdentity(client, userId)
-  const profile = await findProfileByUserId(client, userId)
-  if (!identity || !profile) {
-    throw new AppError('We could not open that customer profile.', 500, ERROR_CODES.INTERNAL_ERROR)
-  }
-  if (profile.role !== 'customer') {
-    throw new AppError('Choose a customer account for this booking.', 422, ERROR_CODES.VALIDATION_ERROR)
-  }
+  const { identity, profile } = await requireBookingCustomer(client, userId)
+  await updateOwnProfile(client, userId, existing && options.keepExistingContact
+    ? keptContact(profile, input)
+    : {
+        firstName: input.firstName?.trim() || profile.first_name || '',
+        lastName: input.lastName?.trim() || profile.last_name || '',
+        phone: input.phone?.trim() || profile.phone || null,
+      })
 
   return identity.id
 }

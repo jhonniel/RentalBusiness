@@ -5,7 +5,12 @@ import { publicIpAddress } from '../../utils/public-ip'
 const lookupCache = new Map<string, { code: string | null, expiresAt: number }>()
 const LOOKUP_TTL_MS = 24 * 60 * 60 * 1000
 
+const MAX_LOOKUPS = 5_000
+
 function headerCountry(event: H3Event): string | null {
+  if (process.env.VERCEL) {
+    return normalizeCountryCode(getHeader(event, 'x-vercel-ip-country'))
+  }
   return normalizeCountryCode(
     getHeader(event, 'x-vercel-ip-country')
     || getHeader(event, 'cf-ipcountry')
@@ -33,6 +38,9 @@ async function lookupCountryCode(ipAddress: string): Promise<string | null> {
     code = null
   }
 
+  if (lookupCache.size >= MAX_LOOKUPS) {
+    lookupCache.clear()
+  }
   lookupCache.set(ipAddress, { code, expiresAt: Date.now() + LOOKUP_TTL_MS })
   return code
 }

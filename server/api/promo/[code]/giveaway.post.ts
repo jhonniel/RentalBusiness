@@ -15,5 +15,5 @@ export default defineApiHandler(async (event) => {
     throw new AppError('Promotion not found.', 404, ERROR_CODES.NOT_FOUND)
   }
   const input = parseWithSchema(promoQrGiveawayDrawSchema, await readBody(event))
-  return drawPromoQrGiveaway(code, input)
+  return drawPromoQrGiveaway(code, input, ip)
 })

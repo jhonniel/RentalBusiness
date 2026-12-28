@@ -1,3 +1,4 @@
+import { sanitizeSearchTerm } from '../../utils/request-security'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { EquipmentStatus } from '../../utils/constants'
@@ -116,7 +117,7 @@ export async function listRegisteredDevices(client: Client, filters: {
     query = query.eq('product_id', filters.productId)
   }
   if (filters.search) {
-    const term = filters.search.replace(/[%_,]/g, '')
+    const term = sanitizeSearchTerm(filters.search) || ''
     query = query.or(
       `label.ilike.%${term}%,asset_code.ilike.%${term}%,serial_number.ilike.%${term}%,public_code.ilike.%${term}%`,
     )

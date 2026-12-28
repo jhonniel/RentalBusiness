@@ -161,7 +161,7 @@ async function persistIdentityDocuments(
   },
 ): Promise<PublicRentalIdentity> {
   const identity = await findRentalIdentity(client, input.rentalUuid)
-  if (!identity) {
+  if (!identity || identity.customer_id !== input.customerId) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 

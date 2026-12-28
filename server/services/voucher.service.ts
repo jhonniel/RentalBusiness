@@ -1,3 +1,4 @@
+import { sanitizeSearchTerm } from '../../utils/request-security'
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
@@ -51,7 +52,7 @@ import { getOwnRental } from './rental.service'
 type Client = SupabaseClient<Database>
 
 function sanitizeSearch(value?: string) {
-  return value?.replace(/[%_,]/g, '').trim() || undefined
+  return sanitizeSearchTerm(value)
 }
 
 export async function listAdminVouchers(client: Client, query: {

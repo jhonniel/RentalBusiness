@@ -1,5 +1,5 @@
 import type { PublicProfile } from '~/types/auth'
-import { AUTH_NEXT_STORAGE_KEY, accountHomePath, extractAuthErrorMessage, mapAuthError, oauthConfirmUrl, rememberPendingPolicies, resolvePostLoginPath } from '~/utils/auth'
+import { AUTH_NEXT_STORAGE_KEY, accountHomePath, extractAuthErrorMessage, isSafeRedirectPath, mapAuthError, oauthConfirmUrl, rememberPendingPolicies, resolvePostLoginPath } from '~/utils/auth'
 import { hasUsableSupabaseConfig } from '~/utils/supabase-config'
 
 export function useAuth() {
@@ -137,6 +137,6 @@ export function useAuth() {
   }
 }
 
-function isSafeCustomRedirect(path: unknown) {
-  return typeof path === 'string' && path.startsWith('/') && !path.startsWith('//')
+function isSafeCustomRedirect(path: unknown): path is string {
+  return isSafeRedirectPath(path)
 }

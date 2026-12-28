@@ -10,6 +10,9 @@ export function verifyPaymentSignature(secret: string, body: string, header: str
   }
 
   const provided = header.startsWith('sha256=') ? header.slice(7) : header
+  if (!/^[0-9a-f]{64}$/i.test(provided)) {
+    return false
+  }
   const expected = signPaymentPayload(secret, body)
 
   try {

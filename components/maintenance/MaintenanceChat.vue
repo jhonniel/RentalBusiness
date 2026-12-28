@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { MaintenanceChatMessage, MaintenanceChatResponse } from '~/types/maintenance'
 import { CHAT_MAX_SUGGESTIONS, chatStarterSuggestions } from '~/utils/chat-suggestions'
+import { isTrustedChatLink, MAINTENANCE_CHAT_CONTENT_MAX, MAINTENANCE_CHAT_USER_MAX } from '~/utils/chat-security'
 import { APP_NAME, FACEBOOK_MESSENGER_URL } from '~/utils/constants'
 
 const props = withDefaults(defineProps<{
@@ -34,22 +35,10 @@ function isSafeReplyAction(to: string) {
     && !value.startsWith('//')
 }
 
+const trustedOrigins = [useRequestURL().origin, String(useRuntimeConfig().public.siteUrl || '')]
+
 function isSafeChatActionTo(to: string) {
-  if (to.startsWith('/') && !to.startsWith('//')) {
-    return true
-  }
-  try {
-    const url = new URL(to)
-    if (url.protocol !== 'https:') {
-      return false
-    }
-    return url.hostname.includes('facebook.com')
-      || url.hostname.includes('jryrentals')
-      || url.pathname.includes('/waivers/sign/')
-  }
-  catch {
-    return false
-  }
+  return isTrustedChatLink(to, trustedOrigins)
 }
 
 function isSafeChatAction(action: { kind?: string, label?: string, to?: string }) {
@@ -270,7 +259,10 @@ async function send(text = draft.value) {
     const payload = await $fetch<MaintenanceChatResponse>('/api/maintenance/chat', {
       method: 'POST',
       body: {
-        messages: messages.value.slice(-12).map(message => ({ role: message.role, content: message.content })),
+        messages: messages.value.slice(-12).map(message => ({
+          role: message.role,
+          content: message.content.slice(0, message.role === 'user' ? MAINTENANCE_CHAT_USER_MAX : MAINTENANCE_CHAT_CONTENT_MAX),
+        })),
       },
     })
     messages.value.push({

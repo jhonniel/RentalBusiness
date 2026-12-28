@@ -14,7 +14,7 @@ export default defineApiHandler(async (event) => {
     throw new AppError('Profile not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  assertRateLimit(`profile-badges:${profile.uuid}:${uuid}`, 60, 60_000)
+  assertRateLimit(`profile-badges:${profile.uuid}`, 300, 60_000)
 
   const isSelf = profile.uuid === uuid
   if (!isSelf && profile.role !== 'admin') {

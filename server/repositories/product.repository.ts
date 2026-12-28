@@ -4,6 +4,7 @@ import type { ProductStatus } from '../../utils/constants'
 import type { ProductRow } from '../../utils/catalog'
 import { snapshotDailySale, type DailySaleWindow } from '../../utils/product-sale'
 import { AppError, ERROR_CODES } from '../utils/errors'
+import { isSessionClient } from '../utils/session-client'
 
 type ProductQueryRow = ProductRow & { id: number }
 type Client = SupabaseClient<Database>
@@ -132,6 +133,10 @@ const PRODUCT_SELECT = PRODUCT_SELECT_HOURLY.replace(
   `sale_hourly_ends_at,
   sale_badge,`,
 )
+
+function productSelectFor(client: Client, select: string) {
+  return isSessionClient(client) ? select.replace('  commission_per_day,\n', '') : select
+}
 
 function isMissingColumn(error: { code?: string, message?: string } | null, pattern: RegExp) {
   if (!error) {
@@ -457,7 +462,7 @@ export async function listProducts(client: Client, filters: {
   const run = (select: string) => {
     let query = client
       .from('products')
-      .select(select, { count: 'exact' })
+      .select(productSelectFor(client, select), { count: 'exact' })
 
     if (filters.availableFirst) {
       query = query.order('status', { ascending: true })
@@ -576,7 +581,7 @@ export async function listBookableProducts(client: Client) {
 export async function findProductByUuid(client: Client, uuid: string) {
   const load = (select: string) => client
     .from('products')
-    .select(select)
+    .select(productSelectFor(client, select))
     .eq('uuid', uuid)
     .maybeSingle()
 
@@ -597,7 +602,7 @@ export async function findProductByUuid(client: Client, uuid: string) {
   if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
     ;({ data, error } = await client
       .from('products')
-      .select(PRODUCT_SELECT_BASE)
+      .select(productSelectFor(client, PRODUCT_SELECT_BASE))
       .eq('uuid', uuid)
       .maybeSingle())
   }
@@ -616,7 +621,7 @@ export async function findProductByUuid(client: Client, uuid: string) {
 export async function findProductBySlug(client: Client, slug: string) {
   const load = (select: string) => client
     .from('products')
-    .select(select)
+    .select(productSelectFor(client, select))
     .eq('slug', slug)
     .maybeSingle()
 
@@ -637,7 +642,7 @@ export async function findProductBySlug(client: Client, slug: string) {
   if (isMissingSaleColumn(error) || isMissingSaleFlagColumn(error) || isMissingHourlySaleColumn(error) || isMissingSaleBadgeColumn(error)) {
     ;({ data, error } = await client
       .from('products')
-      .select(PRODUCT_SELECT_BASE)
+      .select(productSelectFor(client, PRODUCT_SELECT_BASE))
       .eq('slug', slug)
       .maybeSingle())
   }

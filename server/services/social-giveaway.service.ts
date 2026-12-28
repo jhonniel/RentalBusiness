@@ -1,4 +1,5 @@
 import { createHash, randomInt } from 'node:crypto'
+import { takeSharedRateLimit } from './rate-limit.service'
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
@@ -199,6 +200,14 @@ export async function drawSocialGiveaway(
   const activeUuids = new Set((links ?? []).map(row => String((row as { uuid: string }).uuid)))
   if (!settings.requiredSocialLinkUuids.every(uuid => activeUuids.has(uuid))) {
     throw new AppError('Giveaway links are being updated. Try again shortly.', 409, ERROR_CODES.CONFLICT)
+  }
+
+  // The visitor id comes from the browser, so the network address bounds repeat draws.
+  if (!await takeSharedRateLimit(`social-giveaway-daily:${ip}`, 20, 24 * 60 * 60_000)) {
+    return {
+      outcome: 'blocked',
+      message: 'Too many giveaway tries from this network today. Come back tomorrow.',
+    }
   }
 
   const winnersSoFar = await countActiveWinsOn(admin, today)

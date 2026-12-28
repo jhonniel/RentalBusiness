@@ -5,7 +5,7 @@ interface LogContext {
   [key: string]: unknown
 }
 
-const SENSITIVE_KEY_PATTERN = /(password|secret|token|key|authorization|cookie|service.?role|signature|html|rawBody|raw_body|signatureData)/i
+const SENSITIVE_KEY_PATTERN = /(password|secret|token|key|authorization|cookie|service.?role|signature|html|rawBody|raw_body|signatureData|waiverUrl|magicLink|bagPin|bag_pin)/i
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) {

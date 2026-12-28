@@ -1,5 +1,5 @@
 import { defineApiHandler } from '../../utils/api'
-import { requireUser } from '../../utils/auth'
+import { getCurrentProfile, requireUser } from '../../utils/auth'
 import { getSupabaseAdminClient } from '../../utils/supabase'
 import { assertRateLimit } from '../../utils/rate-limit'
 import { AppError, ERROR_CODES } from '../../utils/errors'
@@ -7,6 +7,7 @@ import { saveOwnAvatarChoice } from '../../services/avatar.service'
 
 export default defineApiHandler(async (event) => {
   const user = await requireUser(event)
+  await getCurrentProfile(event)
   assertRateLimit(`auth-avatar:${user.sub}`, 20, 60_000)
 
   const body = await readBody(event) as { choice?: unknown }

@@ -12,6 +12,6 @@ export default defineApiHandler(async (event) => {
     throw new AppError('Profile not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  assertRateLimit(`profile-avatar:${ip}:${uuid}`, 60, 60_000)
+  assertRateLimit(`profile-avatar:${ip}`, 300, 60_000)
   return getPublicAvatar(getSupabaseAdminClient(), uuid)
 })

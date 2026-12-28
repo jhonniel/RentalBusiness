@@ -20,6 +20,18 @@ The browser may receive `NUXT_PUBLIC_SUPABASE_URL` and the anon / publishable ke
 
 Nitro sets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`, `Permissions-Policy`, and CSP on every response. The site cannot be framed (`frame-ancestors 'none'`). CSP allows `frame-src` / `object-src` of `'self' blob:` so the admin waiver PDF preview can render a same-origin blob. After cookie consent, GTM may load from `https://www.googletagmanager.com` and send measurement hits to Google Analytics hosts. Other third-party scripts stay off the page.
 
+Production also sends `Strict-Transport-Security` and drops `'unsafe-eval'` from `script-src`. Inline event attributes are blocked. `Cross-Origin-Opener-Policy` is `same-origin-allow-popups`, and API responses send `Cross-Origin-Resource-Policy: same-origin`. Waiver, feedback, confirm, and reset-password pages use `Referrer-Policy: strict-origin` so link tokens stay out of referrers.
+
+## Request guard
+
+`server/middleware/01-z-request-guard.ts` runs before every API route:
+
+- Writes sent by a browser from another site are rejected with 403. Cron and the payment webhook are exempt and keep their own secret checks.
+- JSON bodies over 2 MB and uploads over 40 MB are rejected with 413.
+- Each IP may make 600 API requests a minute.
+- Every `/api/admin/*` route requires an admin and every `/api/commissioner/*` route requires a commissioner before the route runs.
+- `x-request-id` is kept only when it is a short plain value.
+
 ## Authentication
 
 - Supabase Auth: email/password, Google OAuth, verification, password reset. Password-reset mail is sent by `POST /api/auth/forgot-password` through Resend SMTP, not by Supabase Auth.
@@ -28,6 +40,9 @@ Nitro sets `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options: DENY`,
 - API auth also accepts the session access token as `Authorization: Bearer`
 - A missing profile fetch is not treated as “needs policies.” Only a loaded profile without Terms or Privacy versions goes to `/accept-policies`
 - No access tokens in `localStorage`
+- The browser attaches the access token only to same-site requests. The server never attaches a session to the shared `$fetch`, so one visitor's session cannot reach another visitor's render.
+- Sign-ins for the same email run one at a time, so parallel guesses still count toward the lock.
+- Post-login redirects accept only same-site paths without backslashes or control characters.
 - Named middleware (`auth`, `guest`, `admin`, `customer-home`) — not a global login wall, so the catalog stays public
 - After sign-in, the server-loaded profile role chooses the account home. Administrators are sent to the operations console so they do not open `/admin` by hand. Commissioners are sent to `/commissioner`. Customers stay on `/dashboard`.
 - Google sign-in uses the same cookie session. New Google accounts without stored Terms/Privacy versions must accept them once. Accounts that already signed up are not sent back to that screen
@@ -126,7 +141,7 @@ Phase 7 additions:
 - Customers may re-read versions they signed after a newer current version is published
 - Signature payloads are PNG data URLs with a size cap; accept is limited to 20/min/user
 - The chat's AI reading of a turn (kit, dates, quantity, name) is advice only. It is validated on the server (catalog kit, valid dates from today onward, name parts the visitor typed), never supplies an email or phone, and cannot create a booking: a draft is saved only after the review was shown and the visitor confirmed. Links are stripped from the transcript sent for that reading, so waiver tokens are not included.
-- Public `POST /api/maintenance/chat` may create a draft for a guest when the guided book slots are complete. Email is required (placeholder `@guests.jryrentals.online` addresses are rejected). The server uses the service-role client, `ensureBookingCustomer`, and the same stock occupancy as customer `createRental`. Creates are rate-limited (5/hour/IP and 5/hour/email). The waiver invite is minted with `created_by` null and audited as source `chat`. New emails receive a one-time login password by email; existing emails receive a magic link (password is not overwritten). Responses expose only booking `code` and the one-time waiver URL — never internal ids or Auth passwords in the chat JSON.
+- Public `POST /api/maintenance/chat` may create a draft for a guest when the guided book slots are complete. Email is required (placeholder `@guests.jryrentals.online` addresses are rejected). The server uses the service-role client, `ensureBookingCustomer`, and the same stock occupancy as customer `createRental`. Creates are rate-limited (5/hour/IP and 5/hour/email). The waiver invite is minted with `created_by` null and audited as source `chat`. New emails receive a one-time login password by email; existing emails receive a magic link (password is not overwritten). Responses expose only booking `code` and the one-time waiver URL — never internal ids or Auth passwords in the chat JSON. For an existing account the waiver URL is emailed instead of shown in chat.
 - An administrator may create a client booking with `POST /api/admin/rentals` using only the equipment and dates. Name, email, and phone are optional. The rental is stored on a customer profile, not the admin. A new email is opened with the service-role Auth admin API; the generated password is never returned or emailed. With no email, the server opens a placeholder customer at `booking.<random>@guests.jryrentals.online`. That address is never emailed or returned on the waiver link. The create response includes a one-time `waiverUrl`. On that link the customer can change the pickup date, return date, and pickup time while the rental is still an unsigned draft. Availability for that change ignores this rental, and the public calendar API does not accept an exclude id. They must enter any missing name, email, and phone, and photograph ID documents if they are not already uploaded, before the waiver can be signed. An existing customer is chosen by profile uuid. The route is admin-only. An administrator may finish a customer `draft`, change pickup date, return date, and pickup time (including a shop time that has already passed today), record an in-person waiver signature, and send a guest sign link. After it is signed, the shop can copy an admin-only `/admin/rentals/{uuid}/waiver` URL; `GET /api/admin/rentals/[id]/waiver-pdf` requires an admin session. An administrator may `DELETE /api/admin/rentals/[id]/waiver` on an open signed rental to set it unsigned so it can be signed again; the previous signer, time, and version are audited and the signature image is not stored in that log. `rental_waiver_invites` is forced RLS; anon and authenticated have no grants. Only a sha256 token hash is stored. Public lookup compares the query `token` with a timing-safe hash check
 - Invite pages and APIs stay available during maintenance. `/waivers` is `noindex` and is disallowed in `robots.txt`. Tokens are never returned in JSON after send except as the one-time `waiverUrl` for the admin who created it. Email is optional so the shop can copy the link and send it another way. The same token can submit contact details and identity photos captured in the browser before the waiver is signed, and can still submit identity photos after sign. Guest identity responses never include storage paths or signed URLs. `Permissions-Policy` allows `camera=(self)` so customers can photograph an ID on that page.
 
@@ -194,7 +209,7 @@ Phase 15 additions:
 - Customer status-history inserts are limited to `draft`, `pending`, and `cancelled`
 - `settings` is admin-select only
 - Placeholder webhook/cron/service-role secrets are rejected
-- Session cookies are `httpOnly`, `SameSite=Lax`, and `Secure` in production
+- Session cookies are `SameSite=Lax` and `Secure` in production
 - Account, booking, payment, availability, and admin API routes send `cache-control: private, no-store`. Public catalog, category, advertise, FAQ, and landing feedback GET responses may be cached briefly and never include private account or booking data
 - Admin and commissioner route guards may reuse the profile already loaded for the same signed-in user. This only affects navigation; every admin and commissioner API still authorizes on the server
 - In-memory rate limits are best-effort on Vercel (per isolate). Password sign-in also locks an email for 5 minutes after 5 failed attempts. That lock is stored in `login_attempts` when `20261227150000_login_attempt_lock.sql` is pasted; until then it stays in server memory.
@@ -260,9 +275,32 @@ Customers must not:
 
 Admins may access operations data through policies that check `profiles.role = 'admin'`. After that server check, catalog writes (product info and prices) use the service-role client so the save still works when the browser session cookie is missing. Privileged jobs use the service-role client on the server only. Customers never write catalog prices.
 
+## Phase 90 hardening
+
+- Customer booking create, submit, cancel, and waiver acceptance are written by the server with the service-role client after it confirms the signed-in customer owns the booking. Submit and cancel only apply while the booking is still in the status that was checked.
+- Audit logs are written by the server with the service-role client.
+- `20261228160000_security_hardening.sql` removes direct customer writes to `rental_requests`, `rental_items`, `rental_addon_items`, `rental_status_history`, `waiver_acceptances`, and `rental_identity_verifications`. It limits `write_audit_log` and `sync_rental_request_totals` to the service role and removes customer writes to `private-documents` storage. Customers keep reading their own rows. Deploy the app code before pasting it.
+- Chat guest and commissioner bookings keep an existing customer's name and phone. Admin, commissioner, and deleted accounts are rejected before any profile change. When a chat booking uses an existing account, the waiver link is emailed only, unless that same customer is signed in.
+- Cached public catalog, category, and FAQ responses are loaded with a visitor-only Supabase client. The server cache holds at most 500 entries.
+- Search terms drop characters that change database filters. CSV exports prefix cells that a spreadsheet would run as formulas. JSON-LD is escaped.
+- Image decoding is capped at 100 megapixels and signature images at 16 megapixels.
+- Device unlock and lookup share a 60/hour/IP limit, and each device allows 40 unlock tries an hour. Voucher tries are limited to 60/hour/user. Customers may email 20 receipt copies a day. Rate-limit memory is bounded.
+- Logs drop query strings and redact tokens. On Vercel, only `x-vercel-ip-country` is trusted for visitor country.
+
+## Phase 91 checklist hardening
+
+- `20261228170000_security_checklist.sql` hides `products.commission_per_day` and `rental_requests.admin_notes`, `commission_per_day`, and `commission_amount` from anon and authenticated sessions. `rental_status_history` is readable only by the server. Deploy the app code before pasting it.
+- Profile updates and policy acknowledgments are written by the server with the service-role client. The same migration removes direct profile updates.
+- `is_admin()` and `current_profile_id()` ignore deleted accounts.
+- Sign-in, registration, password reset, confirmation resend, password change, referral claims, device lookup and unlock, receipt emails, vouchers, booking creation and submission, identity uploads, and chat use rate limits stored in `rate_limit_buckets`, shared by every server instance. Keys are SHA-256 hashes. If that table is unavailable, the limits fall back to server memory.
+- Chat AI calls are capped at 60 an hour per IP and 1,500 a day overall. Past the cap, chat answers from its built-in knowledge. Visitor messages are limited to 1,000 characters, link tokens are removed before history is sent to the AI provider, AI replies lose links that are not the shop's, and chat buttons open only this site or the shop's social pages.
+- New giveaway draws are capped per IP per day: 30 for each promo QR giveaway and 20 for the social giveaway.
+- The app refuses to start when the public Supabase key is a service-role or secret key. Client source maps are off and the `x-powered-by` header is removed.
+
 ## Payments
 
 - Payment status is accepted only from the provider webhook or a server-side verification call.
+- Sandbox checkout (`/api/payments/create` with the sandbox provider and `/api/payments/sandbox/complete`) is off unless `PAYMENT_SANDBOX_ENABLED=true` in local development. It never runs in production or on Vercel.
 - Webhook signatures are verified (`x-lumen-payment-signature`) in `server/utils/payment-signature.ts` before any state change.
 - Customers pay by sending the rental total to admin-uploaded bank or QR methods. The payment module stays provider-agnostic for a future live adapter. Status still changes only from a verified webhook or a server-side retrieve.
 - `PAYMENT_PROVIDER_KEY` and `PAYMENT_WEBHOOK_SECRET` stay on the server.
@@ -314,7 +352,7 @@ Users see friendly messages. APIs return `{ message, code }` only. Stack traces 
 - [x] Payment webhook signature verified; placeholder webhook secrets return 503
 - [x] Cron secret verified with a timing-safe compare; query-string secrets are not read
 - [x] Rate limiting on auth profile/me, payments, catalog, rentals, vouchers, identity uploads, waivers, privacy policy, terms, cookie policy, and notifications (in-memory / per isolate)
-- [x] Session cookies: `httpOnly`, `SameSite=Lax`, `Secure` in production
+- [x] Session cookies: `SameSite=Lax`, `Secure` in production
 - [x] Storage policies reviewed (`product-images`, `payment-qr-images`, `maintenance-images`, and `addon-images` public read, `private-documents` owner/admin)
 - [x] Audit logging on admin mutations
 - [x] `npm audit` reviewed (`@nuxt/ui@3.3.7` reports GHSA-gj2h-2fpw-fhv9; do not use `UAuthForm`/`UForm` without an explicit POST method)

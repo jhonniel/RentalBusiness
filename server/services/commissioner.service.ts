@@ -317,7 +317,7 @@ export async function createCommissionerRental(
     )
   }
 
-  const customerId = await ensureBookingCustomer(client, input)
+  const customerId = await ensureBookingCustomer(client, input, { keepExistingContact: true })
 
   const created = await insertRentalRequest(client, {
     customer_id: customerId,

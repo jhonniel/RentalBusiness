@@ -365,6 +365,14 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 91 — Security checklist hardening (completed)
+
+Commission amounts, admin notes, and booking history are no longer readable through the public Supabase API. Profile changes go through the server, and deleted accounts lose database access. Sensitive endpoints share rate limits across server instances, the chat AI has usage caps and stricter handling of links and instructions, and giveaway draws are capped per network. Paste `20261228170000_security_checklist.sql` after this code is deployed. Until then, the shared limits stay in server memory.
+
+## Phase 90 — Security hardening (completed)
+
+Sandbox checkout is off in production, so customers cannot mark their own payments paid. Booking, waiver, and audit writes go through the server. Chat and commissioner bookings no longer overwrite an existing customer's details, and an existing account's chat waiver link is sent only by email. API writes from other sites and oversized requests are rejected, admin and commissioner APIs are gated centrally, and security headers, logging, and rate limits are tightened. Paste `20261228160000_security_hardening.sql` after this code is deployed.
+
 ## Phase 89 — Expenses and commissions comparison (completed)
 
 The **Expenses** and **Commissions** cards on Admin → Reports each show a badge with the percent change from the period just before the selected range. A whole month compares with last month, and other ranges compare with the same length just before. A rise is red and a drop is green. No new SQL.

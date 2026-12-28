@@ -5,6 +5,8 @@ type MemoryEntry = {
   value: unknown
 }
 
+const MAX_ENTRIES = 500
+
 const memory = new Map<string, MemoryEntry>()
 const pending = new Map<string, Promise<unknown>>()
 
@@ -21,6 +23,21 @@ export function readPublicMemoryCache<T>(key: string, now = Date.now()): T | nul
 }
 
 export function writePublicMemoryCache(key: string, value: unknown, now = Date.now()) {
+  memory.delete(key)
+  if (memory.size >= MAX_ENTRIES) {
+    for (const [entryKey, entry] of memory) {
+      if (entry.expiresAt <= now) {
+        memory.delete(entryKey)
+      }
+    }
+    while (memory.size >= MAX_ENTRIES) {
+      const oldest = memory.keys().next().value
+      if (oldest === undefined) {
+        break
+      }
+      memory.delete(oldest)
+    }
+  }
   memory.set(key, {
     expiresAt: now + PUBLIC_CACHE_TTL_MS,
     value,

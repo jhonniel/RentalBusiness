@@ -73,3 +73,11 @@ export function firstPayments(value: PaymentRow | PaymentRow[] | null | undefine
 
   return (Array.isArray(value) ? value : [value]).map(toPublicPayment)
 }
+
+/** Sandbox checkout lets a customer mark their own payment paid, so it only runs in local development when turned on. */
+export function isSandboxCheckoutEnabled(env: Record<string, string | undefined>) {
+  return env.PAYMENT_SANDBOX_ENABLED === 'true'
+    && env.NODE_ENV !== 'production'
+    && !env.VERCEL
+    && !env.VERCEL_ENV
+}

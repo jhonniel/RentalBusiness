@@ -53,6 +53,7 @@ const { data: equipment } = await useFetch<{ items: EquipmentOption[] }>('/api/c
 
 const selected = computed(() => equipment.value?.items.find(item => item.uuid === form.productUuid) || null)
 const calendar = ref<AvailabilityCalendar | null>(null)
+const calendarFetch = useRequestFetch()
 
 watch(() => [form.productUuid, form.quantity] as const, async ([productUuid, quantity]) => {
   calendar.value = null
@@ -60,7 +61,7 @@ watch(() => [form.productUuid, form.quantity] as const, async ([productUuid, qua
     return
   }
   try {
-    calendar.value = await $fetch<AvailabilityCalendar>('/api/commissioner/availability/calendar', {
+    calendar.value = await calendarFetch<AvailabilityCalendar>('/api/commissioner/availability/calendar', {
       query: { productUuid, quantity },
     })
   }

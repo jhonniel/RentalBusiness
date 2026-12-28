@@ -379,3 +379,8 @@ export function aboutPageJsonLd(origin: string) {
     'mainEntity': organizationJsonLd(origin),
   }
 }
+
+/** JSON for a script tag that cannot close the tag early. */
+export function serializeJsonLd(value: unknown) {
+  return JSON.stringify(value).replace(/</g, '\\u003c')
+}

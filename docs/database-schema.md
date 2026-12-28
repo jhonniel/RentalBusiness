@@ -522,6 +522,12 @@ Vouchers: `vouchers` is admin-only. `voucher_redemptions` is one per rental and 
 
 Site maintenance: `site_maintenance` is a singleton. `maintenance_images` are public objects in `maintenance-images`. Writes are admin-only. Public APIs never return storage paths.
 
+## Security hardening
+
+`20261228160000_security_hardening.sql` leaves customers with read access to their own bookings, booking items, add-on items, status history, waiver acceptances, and identity records. Writes to those tables go through the service role. `write_audit_log` and `sync_rental_request_totals` are executable only by the service role, and `private-documents` storage writes are limited to admins and the server.
+
+`20261228170000_security_checklist.sql` switches `products` and `rental_requests` to column-level read grants that leave out commission and admin note columns. A later migration that adds a column to either table must grant `select` on that column to `anon`/`authenticated` when visitors or customers read it. It also removes customer reads of `rental_status_history` and direct `profiles` updates, makes `is_admin()` and `current_profile_id()` skip deleted profiles, and adds `rate_limit_buckets` (`key_hash`, `hits`, `reset_at`) with `consume_rate_limit(text, integer, integer)`, both available only to the service role.
+
 ## Seed data
 
 `supabase/seed.sql` is development-only. It inserts categories, featured products, serialized assets, the current waiver version (`JRY-WAIVER-v1.2`, copied from `supabase/waiver-jry-v1.txt`, with the late-return schedule and a non-refundable down-payment clause), business settings, a Starlink recurring expense, and a sample maintenance expense. Existing databases pick up v1.2 from `20261013000000_waiver_v1_2_late_fee.sql` without rewriting accepted v1.0 or v1.1 snapshots. The current Privacy Policy text is `supabase/privacy-jry-v1.txt` (`JRY-PRIVACY-v1.0`). The current Terms & Conditions text is `supabase/terms-jry-v1.txt` (`JRY-TC-v1.0`). The current Cookie Policy text is `supabase/cookies-jry-v1.txt` (`JRY-COOKIE-v1.1`).

@@ -14,7 +14,7 @@ export const passwordSchema = z
 
 export const loginSchema = z.object({
   email: emailSchema,
-  password: z.string().min(1, 'Password is required.'),
+  password: z.string().min(1, 'Password is required.').max(256, 'Password is too long.'),
 }).strict()
 
 export const registerSchema = z.object({
@@ -62,7 +62,7 @@ export const resetPasswordSchema = z.object({
 })
 
 export const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Current password is required.'),
+  currentPassword: z.string().min(1, 'Current password is required.').max(256, 'Password is too long.'),
   password: passwordSchema,
   confirmPassword: z.string().min(1, 'Confirm your password.'),
 }).strict().refine(data => data.password === data.confirmPassword, {

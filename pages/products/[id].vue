@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CatalogProduct } from '~/types/catalog'
 import { visibleCatalogPrices } from '~/utils/price-visibility'
-import { breadcrumbJsonLd, productJsonLd, productMetaDescription, rentalPageTitle } from '~/utils/seo'
+import { breadcrumbJsonLd, productJsonLd, productMetaDescription, rentalPageTitle, serializeJsonLd } from '~/utils/seo'
 
 const route = useRoute()
 const identifier = computed(() => String(route.params.id))
@@ -35,12 +35,12 @@ useHead({
         {
           key: 'product-jsonld',
           type: 'application/ld+json',
-          innerHTML: JSON.stringify(productJsonLd(origin, product.value)),
+          innerHTML: serializeJsonLd(productJsonLd(origin, product.value)),
         },
         {
           key: 'breadcrumb-jsonld',
           type: 'application/ld+json',
-          innerHTML: JSON.stringify(breadcrumbJsonLd(origin, [
+          innerHTML: serializeJsonLd(breadcrumbJsonLd(origin, [
             { name: 'Home', path: '/' },
             { name: 'Equipment', path: '/products' },
             { name: product.value.name, path: `/products/${product.value.slug}` },

@@ -1,8 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database, Json } from '../../types/database.types'
+import { insertAuditLog } from '../repositories/audit.repository'
 import { logger } from './logger'
 import { requestPublicIp } from './public-ip'
+import { getSupabaseAdminClient } from './supabase'
 
 export async function recordAudit(
   event: H3Event,
@@ -16,17 +18,26 @@ export async function recordAudit(
   },
 ) {
   const ip = requestPublicIp(event)
-  const { error } = await client.rpc('write_audit_log', {
-    p_action: input.action,
-    p_entity: input.entity,
-    p_entity_id: input.entityId,
-    p_previous: input.previous ?? null,
-    p_new: input.next ?? null,
-    p_ip: ip ?? undefined,
-    p_metadata: {},
-  })
+  let written: boolean
+  try {
+    const admin = getSupabaseAdminClient()
+    const context = event.context as { authProfileId?: number | null }
+    written = await insertAuditLog(admin, {
+      actor_id: client === admin ? null : context.authProfileId ?? null,
+      action: input.action,
+      entity: input.entity,
+      entity_id: input.entityId,
+      previous_value: input.previous ?? null,
+      new_value: input.next ?? null,
+      ip_address: ip ?? null,
+      metadata: {},
+    })
+  }
+  catch {
+    written = false
+  }
 
-  if (error) {
+  if (!written) {
     logger.warn('Audit log was not written', {
       action: input.action,
       entity: input.entity,

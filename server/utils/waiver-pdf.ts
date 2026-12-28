@@ -139,6 +139,8 @@ function pngBytesFromDataUrl(value?: string | null) {
   }
 }
 
+const SIGNATURE_MAX_PIXELS = 16_000_000
+
 export async function signatureHasInk(value?: string | null) {
   const bytes = pngBytesFromDataUrl(value)
   if (!bytes?.length) {
@@ -146,7 +148,7 @@ export async function signatureHasInk(value?: string | null) {
   }
 
   try {
-    const { data, info } = await sharp(bytes).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const { data, info } = await sharp(bytes, { limitInputPixels: SIGNATURE_MAX_PIXELS }).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
     const channels = info.channels
     let ink = 0
     for (let index = 0; index < data.length; index += channels) {
@@ -167,7 +169,7 @@ export async function signatureHasInk(value?: string | null) {
 }
 
 async function opaqueSignaturePng(bytes: Buffer) {
-  return sharp(bytes).flatten({ background: '#ffffff' }).png().toBuffer()
+  return sharp(bytes, { limitInputPixels: SIGNATURE_MAX_PIXELS }).flatten({ background: '#ffffff' }).png().toBuffer()
 }
 
 export async function buildWaiverPdf(input: WaiverPdfInput): Promise<Uint8Array> {

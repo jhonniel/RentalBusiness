@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { CatalogListResponse } from '~/types/catalog'
 import { APP_DESCRIPTION } from '~/utils/constants'
-import { howToJsonLd, organizationJsonLd, websiteJsonLd } from '~/utils/seo'
+import { howToJsonLd, organizationJsonLd, websiteJsonLd, serializeJsonLd } from '~/utils/seo'
 
 useSiteMeta({
   title: 'Starlink, Drone & Camera Rentals in Davao City',
@@ -22,17 +22,17 @@ useHead({
     {
       key: 'organization-jsonld',
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(organizationJsonLd(origin)),
+      innerHTML: serializeJsonLd(organizationJsonLd(origin)),
     },
     {
       key: 'website-jsonld',
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(websiteJsonLd(origin)),
+      innerHTML: serializeJsonLd(websiteJsonLd(origin)),
     },
     {
       key: 'howto-jsonld',
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(howToJsonLd()),
+      innerHTML: serializeJsonLd(howToJsonLd()),
     },
   ],
 })

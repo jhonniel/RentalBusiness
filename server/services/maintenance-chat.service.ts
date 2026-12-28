@@ -102,6 +102,8 @@ import { sendAdminWaiverInvite } from './waiver.service'
 import { addCalendarDays } from '../../utils/expense'
 import { AppError } from '../utils/errors'
 import { assertRateLimit } from '../utils/rate-limit'
+import { assertSharedRateLimit, takeSharedRateLimit } from './rate-limit.service'
+import { CHAT_AI_DAILY_LIMIT, CHAT_AI_VISITOR_HOURLY_LIMIT, chatHistoryForAi, withoutUntrustedChatLinks } from '../../utils/chat-security'
 import { getPublicSupabaseClient, getSupabaseAdminClient } from '../utils/supabase'
 import type { CatalogProduct } from '../../types/catalog'
 import type { PublicRental } from '../../types/rental'
@@ -154,12 +156,20 @@ function groqConfig() {
   }
 }
 
+/** Caps paid-or-quota AI calls. Past the cap, the chat answers from its built-in knowledge. */
+async function takeChatAiBudget(event: H3Event) {
+  const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
+  return await takeSharedRateLimit(`chat-ai:${ip}`, CHAT_AI_VISITOR_HOURLY_LIMIT, 60 * 60_000)
+    && await takeSharedRateLimit('chat-ai:all', CHAT_AI_DAILY_LIMIT, 24 * 60 * 60_000)
+}
+
 async function completeWithFreeAi(
+  event: H3Event,
   input: MaintenanceChatInput,
   prompt: string,
 ): Promise<string | null> {
   const { apiKey, baseUrl, model } = groqConfig()
-  if (!isUsableSecret(apiKey)) {
+  if (!isUsableSecret(apiKey) || !await takeChatAiBudget(event)) {
     return null
   }
 
@@ -190,7 +200,7 @@ async function requestChatCompletion(
       { role: 'system', content: prompt },
       ...input.messages.map(message => ({
         role: message.role,
-        content: message.content,
+        content: chatHistoryForAi(message.content),
       })),
     ],
     temperature: 0.15,
@@ -271,6 +281,7 @@ async function requestFreeAi(
  * `parseChatUnderstanding`, and the guided steps still price, preview, and wait for a confirmation.
  */
 async function understandChatTurn(
+  event: H3Event,
   input: MaintenanceChatInput,
   context: {
     today: string
@@ -288,6 +299,9 @@ async function understandChatTurn(
   }
   const lastAssistant = [...input.messages].reverse().find(message => message.role === 'assistant')?.content ?? ''
   if (!shouldUnderstandChat(context.lastMessage, lastAssistant) || isFaqQuestion(context.lastMessage, context.faqs, context.catalog)) {
+    return null
+  }
+  if (!await takeChatAiBudget(event)) {
     return null
   }
 
@@ -1054,7 +1068,9 @@ async function answerGuidedChatBookHandoff(
   try {
     const ip = getRequestIP(event, { xForwardedFor: true }) || 'unknown'
     assertRateLimit(`chat-guest-rental:${ip}`, 5, 60 * 60_000)
-    assertRateLimit(`chat-guest-rental-email:${contact.email}`, 5, 60 * 60_000)
+    assertRateLimit(`chat-guest-rental-email:${contact.email.trim().toLowerCase()}`, 5, 60 * 60_000)
+    await assertSharedRateLimit(`chat-guest-rental:${ip}`, 5, 60 * 60_000)
+    await assertSharedRateLimit(`chat-guest-rental-email:${contact.email.trim().toLowerCase()}`, 5, 60 * 60_000)
 
     const created = await createChatGuestRental(event, {
       productSlug: product.slug,
@@ -1077,6 +1093,7 @@ async function answerGuidedChatBookHandoff(
         endsOn: range.endsOn,
         pickupTime,
         waiverUrl: created.waiverUrl,
+        waiverEmailedOnly: created.waiverEmailedOnly,
         emailSent: created.emailSent,
         loginEmailSent: created.loginEmailSent,
         loginKind: created.loginKind,
@@ -1538,7 +1555,7 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
     const userQuestion = chatQuestionContext(input.messages)
     const guidedConversation = chatGuidedConversationContext(input.messages)
     const assistantReplies = input.messages.filter(message => message.role === 'assistant').map(message => message.content)
-    const understanding = await understandChatTurn(input, {
+    const understanding = await understandChatTurn(event, input, {
       today: calendarDateInZone(),
       lastMessage,
       userText: userQuestion,
@@ -1669,10 +1686,11 @@ export async function answerMaintenanceChat(event: H3Event, input: MaintenanceCh
   if (looseFaq && faq) {
     asked.push(faq.faq.question)
   }
-  const reply = await completeWithFreeAi(input, maintenanceAssistantPrompt({
+  const aiReply = await completeWithFreeAi(event, input, maintenanceAssistantPrompt({
     ...context,
     buttons: linkMode ? [] : actions.map(action => action.label),
   }))
+  const reply = aiReply ? withoutUntrustedChatLinks(aiReply, [siteOrigin()]) : null
 
   return withLinks({
     reply: reply ? withoutEchoedLabels(reply, actions, [lastMessage, ...(faq ? [faq.faq.question] : [])]) : fallback,

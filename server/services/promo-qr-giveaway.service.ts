@@ -19,6 +19,7 @@ import { toPublicSocialAdVoucher } from '../../utils/social-link'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { promoQrVisitorKey as visitorKey } from '../utils/promo-qr-visitor'
 import { getSupabaseAdminClient } from '../utils/supabase'
+import { assertSharedRateLimit } from './rate-limit.service'
 import { listSocialLinks } from '../repositories/social-link.repository'
 import { findPromoQrGiveawayVouchers, type PromoQrGiveawayVoucherRow } from '../repositories/promo-qr.repository'
 import {
@@ -79,7 +80,7 @@ export async function getPromoQrGiveawayState(code: string, visitorId: string): 
  * A visitor who already has one gets the same voucher back. The voucher code is only sent
  * from here, after the "follow us" buttons were opened.
  */
-export async function drawPromoQrGiveaway(code: string, input: PromoQrGiveawayDrawInput): Promise<PromoQrGiveawayResult> {
+export async function drawPromoQrGiveaway(code: string, input: PromoQrGiveawayDrawInput, ip?: string): Promise<PromoQrGiveawayResult> {
   const admin = getSupabaseAdminClient()
   const { promo, pool } = await requireGiveaway(admin, code)
   const key = visitorKey(promo.uuid, input.visitorId)
@@ -108,6 +109,11 @@ export async function drawPromoQrGiveaway(code: string, input: PromoQrGiveawayDr
   const voucher = picked ? available.get(picked.voucherUuid) : null
   if (!voucher) {
     return { status: 'unavailable', voucher: null, message: PROMO_QR_GIVEAWAY_EMPTY_MESSAGE }
+  }
+
+  // The visitor id comes from the browser, so the network address bounds repeat draws.
+  if (ip) {
+    await assertSharedRateLimit(`promo-giveaway-daily:${promo.uuid}:${ip}`, 30, 24 * 60 * 60_000)
   }
 
   const saved = await insertPromoQrDraw(admin, { promoQrId: promo.id, voucherId: voucher.id, visitorKey: key })

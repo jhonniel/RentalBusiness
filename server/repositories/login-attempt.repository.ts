@@ -6,6 +6,17 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 type Client = SupabaseClient<Database>
 
 const memory = new Map<string, LoginAttemptState>()
+const MAX_MEMORY_ATTEMPTS = 10_000
+
+function rememberAttempt(emailHash: string, state: LoginAttemptState) {
+  if (memory.size >= MAX_MEMORY_ATTEMPTS && !memory.has(emailHash)) {
+    const oldest = memory.keys().next().value
+    if (oldest !== undefined) {
+      memory.delete(oldest)
+    }
+  }
+  memory.set(emailHash, state)
+}
 
 function attemptsTable(client: Client) {
   return (client as unknown as SupabaseClient).from('login_attempts')
@@ -50,7 +61,7 @@ export async function findLoginAttempt(client: Client | null, emailHash: string)
 
 export async function saveLoginAttempt(client: Client | null, emailHash: string, state: LoginAttemptState) {
   if (!client) {
-    memory.set(emailHash, state)
+    rememberAttempt(emailHash, state)
     return
   }
 
@@ -64,7 +75,7 @@ export async function saveLoginAttempt(client: Client | null, emailHash: string,
 
   if (error) {
     if (isMissingLoginAttempts(error)) {
-      memory.set(emailHash, state)
+      rememberAttempt(emailHash, state)
       return
     }
     throw new AppError('We could not save that sign-in attempt.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })

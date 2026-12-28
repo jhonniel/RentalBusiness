@@ -7,6 +7,8 @@ import {
 } from '../../utils/image-upload'
 import { AppError, ERROR_CODES } from './errors'
 
+const MAX_INPUT_PIXELS = 100_000_000
+
 export type UploadPart = { filename?: string, type?: string, data: Buffer }
 
 export interface CompressedImage {
@@ -46,7 +48,7 @@ export async function compressImageForStorage(
     const maxEdge = options.maxEdge ?? 1920
     const fit = options.fit ?? 'inside'
     if (options.format === 'png') {
-      const png = await sharp(file.data, { failOn: 'none' })
+      const png = await sharp(file.data, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
         .rotate()
         .resize({ width: maxEdge, height: maxEdge, fit, withoutEnlargement: fit === 'inside' })
         .png({ compressionLevel: 9, palette: true })
@@ -57,7 +59,7 @@ export async function compressImageForStorage(
       return { data: png, type: 'image/png', extension: 'png' }
     }
 
-    let data = await sharp(file.data, { failOn: 'none' })
+    let data = await sharp(file.data, { failOn: 'none', limitInputPixels: MAX_INPUT_PIXELS })
       .rotate()
       .resize({
         width: maxEdge,

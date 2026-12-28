@@ -44,3 +44,8 @@ export async function listAuditLogs(client: Client, filters: {
 
   return { rows: data ?? [], total: count ?? 0 }
 }
+
+export async function insertAuditLog(client: Client, values: Database['public']['Tables']['audit_logs']['Insert']) {
+  const { error } = await client.from('audit_logs').insert(values)
+  return !error
+}

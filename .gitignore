@@ -23,6 +23,11 @@ logs
 .env.*
 !.env.example
 
+# Keys and deployment state
+*.pem
+*.key
+.vercel
+
 # Cloudflare Worker local files
 .dev.vars
 .wrangler

@@ -280,13 +280,14 @@ export async function createRental(
     )
   }
 
-  await updateOwnProfile(client, profile.userId, {
+  const admin = getSupabaseAdminClient()
+  await updateOwnProfile(admin, profile.userId, {
     firstName: input.firstName,
     lastName: input.lastName,
     phone: input.phone || null,
   })
 
-  const created = await insertRentalRequest(client, {
+  const created = await insertRentalRequest(admin, {
     customer_id: profile.profileId,
     starts_on: quote.startsOn,
     ends_on: quote.endsOn,
@@ -304,7 +305,7 @@ export async function createRental(
   })
 
   try {
-    await insertRentalItem(client, {
+    await insertRentalItem(admin, {
       rental_id: created.id,
       product_id: quote.productId,
       quantity: quote.quantity,
@@ -316,9 +317,9 @@ export async function createRental(
       booked_on_sale: quote.bookedOnSale,
     })
 
-    await persistRentalAddonLines(client, created.id, quote.addons ?? [])
+    await persistRentalAddonLines(admin, created.id, quote.addons ?? [])
 
-    await insertRentalStatusHistory(client, {
+    await insertRentalStatusHistory(admin, {
       rentalId: created.id,
       fromStatus: null,
       toStatus: 'draft',
@@ -327,7 +328,7 @@ export async function createRental(
     })
   }
   catch (error) {
-    await deleteRentalById(getSupabaseAdminClient(), created.id)
+    await deleteRentalById(admin, created.id)
     throw error
   }
 
@@ -464,12 +465,13 @@ export async function submitOwnRental(event: H3Event, client: Client, profileId:
   }
 
   const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
+  if (!identity || identity.customer_id !== profileId) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  const row = await updateRentalStatus(client, rental.uuid, 'pending')
-  await insertRentalStatusHistory(client, {
+  const admin = getSupabaseAdminClient()
+  const row = await updateRentalStatus(admin, rental.uuid, 'pending', 'draft')
+  await insertRentalStatusHistory(admin, {
     rentalId: identity.id,
     fromStatus: rental.status,
     toStatus: 'pending',
@@ -645,7 +647,7 @@ export async function cancelOwnRental(event: H3Event, client: Client, profileId:
   }
 
   const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
+  if (!identity || identity.customer_id !== profileId) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
@@ -661,11 +663,11 @@ export async function cancelOwnRental(event: H3Event, client: Client, profileId:
   const { restoreRentalWallet } = await import('./wallet.service')
   await restoreRentalWallet(admin, identity.id, identity.customer_id, rental.uuid)
 
-  const row = await updateRentalStatus(client, rental.uuid, 'cancelled')
+  const row = await updateRentalStatus(admin, rental.uuid, 'cancelled', rental.status)
   await import('./registered-device.service').then(({ releaseDevicesForRental }) =>
     releaseDevicesForRental(admin, identity.id),
   )
-  await insertRentalStatusHistory(client, {
+  await insertRentalStatusHistory(admin, {
     rentalId: identity.id,
     fromStatus: rental.status,
     toStatus: 'cancelled',

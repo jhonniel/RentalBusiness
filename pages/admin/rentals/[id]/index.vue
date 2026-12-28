@@ -88,6 +88,8 @@ const rentalProductNames = computed(() =>
   [...new Set((rental.value?.items || []).map(item => item.product.name))],
 )
 
+const deviceFetch = useRequestFetch()
+
 /** Free registered units for every product on this booking (not only the first catalog page). */
 const {
   data: assignableCatalog,
@@ -100,7 +102,7 @@ const {
       return { items: [] as PublicRegisteredDevice[], ready: true }
     }
     const pages = await Promise.all(uuids.map(productUuid =>
-      $fetch<{ items: PublicRegisteredDevice[], ready: boolean }>('/api/admin/devices', {
+      deviceFetch<{ items: PublicRegisteredDevice[], ready: boolean }>('/api/admin/devices', {
         query: { productUuid, page: 1, pageSize: 50 },
       }),
     ))

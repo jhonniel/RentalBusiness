@@ -10,12 +10,12 @@ export default defineNuxtRouteMiddleware(async (to) => {
     })
   }
 
-  const { loadedProfile, rememberProfile } = useAuth()
+  const { loadedProfile, rememberProfile, authHeaders } = useAuth()
 
   try {
     let profile = loadedProfile()
     if (!profile) {
-      profile = await $fetch<PublicProfile>('/api/auth/me')
+      profile = await $fetch<PublicProfile>('/api/auth/me', { headers: authHeaders() })
       rememberProfile(profile)
     }
 

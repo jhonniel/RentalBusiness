@@ -892,6 +892,7 @@ export function chatGuidedCreatedReply(input: {
   endsOn: string
   pickupTime: string
   waiverUrl: string | null
+  waiverEmailedOnly?: boolean
   emailSent: boolean
   loginEmailSent: boolean
   loginKind: 'temp_password' | 'magic_link' | 'none'
@@ -905,7 +906,9 @@ export function chatGuidedCreatedReply(input: {
   ].join('\n')
   const waiver = input.waiverUrl
     ? `Waiver link (finish your booking):\n${input.waiverUrl}`
-    : 'Waiver link: I could not mint one just now — send your Booking ID on Facebook and we will help.'
+    : input.waiverEmailedOnly
+      ? `Waiver link: I emailed it to ${input.email}. Open that email to finish your booking.`
+      : 'Waiver link: I could not mint one just now — send your Booking ID on Facebook and we will help.'
   const login = input.loginEmailSent
     ? (input.loginKind === 'magic_link'
         ? `Login: I emailed a one-time sign-in link to ${input.email}.\nOpen that email to log in, then change your password on your profile.`

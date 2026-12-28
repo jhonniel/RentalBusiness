@@ -5,7 +5,7 @@ import sharp from 'sharp'
 import { buildWaiverPdf, sanitizeWaiverPdfText, signatureHasInk, waiverBookingFromToLabel, waiverPdfFilename, wrapWaiverPdfLines } from '../../server/utils/waiver-pdf'
 
 const securityHeaders = readFileSync(
-  resolve(process.cwd(), 'server/middleware/security-headers.ts'),
+  resolve(process.cwd(), 'server/middleware/00-a-security-headers.ts'),
   'utf8',
 )
 

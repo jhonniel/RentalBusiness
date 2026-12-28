@@ -5,13 +5,14 @@ import { parseWithSchema } from '../../../utils/validation'
 import { toPublicProfile } from '../../../utils/auth'
 import { updateOwnProfile } from '../../repositories/profile.repository'
 import { defineApiHandler } from '../../utils/api'
-import { requireUser } from '../../utils/auth'
+import { getCurrentProfile, requireUser } from '../../utils/auth'
 import { assertRateLimit } from '../../utils/rate-limit'
-import { getAuthenticatedSupabaseClient, getSupabaseAdminClient } from '../../utils/supabase'
+import { getSupabaseAdminClient } from '../../utils/supabase'
 import { avatarChoiceFromPath } from '../../services/avatar.service'
 
 export default defineApiHandler(async (event) => {
   const user = await requireUser(event)
+  await getCurrentProfile(event)
   assertRateLimit(`profile:${user.sub}`, 20, 60_000)
 
   const body = await readBody(event)
@@ -28,10 +29,7 @@ export default defineApiHandler(async (event) => {
       ? CURRENT_TERMS_VERSION
       : undefined,
   }
-  const client = await getAuthenticatedSupabaseClient(event)
-  const row = await updateOwnProfile(client, user.sub, values).catch(() =>
-    updateOwnProfile(getSupabaseAdminClient(), user.sub, values),
-  )
+  const row = await updateOwnProfile(getSupabaseAdminClient(), user.sub, values)
 
   const profile = toPublicProfile(
     row,

@@ -229,6 +229,8 @@ function setBillingMode(mode: 'day' | 'hour') {
   billingMode.value = mode
 }
 
+const quoteFetch = useRequestFetch()
+
 async function refreshQuote() {
   if (!productSlug.value || !form.startsOn) {
     return
@@ -241,7 +243,7 @@ async function refreshQuote() {
   quoteError.value = ''
   try {
     const window = rentalWindow.value
-    quote.value = await $fetch<AdminQuote>('/api/admin/rentals/quote', {
+    quote.value = await quoteFetch<AdminQuote>('/api/admin/rentals/quote', {
       method: 'POST',
       body: {
         productSlug: productSlug.value,

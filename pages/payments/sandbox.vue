@@ -1,15 +1,22 @@
 <script setup lang="ts">
 import type { PublicPayment } from '~/types/payment'
+import { safeRedirectPath } from '~/utils/auth'
 
 definePageMeta({
   middleware: 'auth',
+  validate: () => Boolean(import.meta.dev),
 })
 
 const route = useRoute()
 const { formatMoney } = useCurrency()
 const toast = useToast()
 const paymentUuid = computed(() => typeof route.query.payment === 'string' ? route.query.payment : '')
-const returnTo = computed(() => typeof route.query.return === 'string' ? route.query.return : '/my-rentals')
+const siteOrigin = String(useRuntimeConfig().public.siteUrl || '').replace(/\/$/, '')
+const returnTo = computed(() => {
+  const target = typeof route.query.return === 'string' ? route.query.return : ''
+  const path = siteOrigin && target.startsWith(`${siteOrigin}/`) ? target.slice(siteOrigin.length) : target
+  return safeRedirectPath(path, '/my-rentals')
+})
 const pending = ref(false)
 const formError = ref('')
 

@@ -5,7 +5,7 @@ export function useOwnAvailabilityHolds(source: () => {
   productUuid?: string
   productSlug?: string
 }) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, authHeaders } = useAuth()
   const holds = ref<OwnAvailabilityHolds | null>(null)
   const query = computed(source)
   const canLoad = computed(() => Boolean(
@@ -23,6 +23,7 @@ export function useOwnAvailabilityHolds(source: () => {
 
     try {
       holds.value = await $fetch<OwnAvailabilityHolds>('/api/availability/holds', {
+        headers: authHeaders(),
         query: {
           ...(query.value.productUuid ? { productUuid: query.value.productUuid } : {}),
           ...(query.value.productSlug ? { productSlug: query.value.productSlug } : {}),

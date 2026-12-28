@@ -1,3 +1,4 @@
+import { sanitizeSearchTerm } from '../../utils/request-security'
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
@@ -89,7 +90,7 @@ function siteOrigin() {
 }
 
 function sanitizeSearch(value?: string) {
-  return value?.replace(/[%_,]/g, '').trim() || undefined
+  return sanitizeSearchTerm(value)
 }
 
 async function notifyCustomerBookingConfirmed(

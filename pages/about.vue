@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, FACEBOOK_MESSENGER_URL } from '~/utils/constants'
-import { aboutPageJsonLd } from '~/utils/seo'
+import { aboutPageJsonLd, serializeJsonLd } from '~/utils/seo'
 import { ABOUT_INTRO, ABOUT_JOURNEY, ABOUT_MISSION, ABOUT_TAGLINE, ABOUT_VALUES, ABOUT_WHO_WE_ARE } from '~/utils/site-content'
 
 useSiteMeta({
@@ -15,7 +15,7 @@ useHead({
     {
       key: 'about-jsonld',
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(aboutPageJsonLd(origin)),
+      innerHTML: serializeJsonLd(aboutPageJsonLd(origin)),
     },
   ],
 })

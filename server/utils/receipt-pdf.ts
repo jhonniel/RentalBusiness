@@ -42,7 +42,7 @@ function pngBytesFromDataUrl(value?: string | null) {
 
 /** Drop near-white pixels so signature ink can sit over the printed name. */
 async function transparentSignaturePng(bytes: Buffer) {
-  const { data, info } = await sharp(bytes)
+  const { data, info } = await sharp(bytes, { limitInputPixels: 16_000_000 })
     .ensureAlpha()
     .raw()
     .toBuffer({ resolveWithObject: true })

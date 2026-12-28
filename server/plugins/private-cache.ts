@@ -3,6 +3,10 @@ import { isPublicCacheableApiPath, PUBLIC_CACHE_CONTROL } from '../../utils/publ
 const PRIVATE_PREFIXES = [
   '/api/',
   '/admin',
+  '/commissioner',
+  '/feedback/',
+  '/reset-password',
+  '/confirm',
   '/dashboard',
   '/my-rentals',
   '/profile',
@@ -19,6 +23,9 @@ function isPrivatePath(path: string) {
 
 export default defineNitroPlugin((nitroApp) => {
   nitroApp.hooks.hook('beforeResponse', (event) => {
+    if (!event.node.res.headersSent) {
+      removeResponseHeader(event, 'x-powered-by')
+    }
     const path = event.path || ''
     if (isPublicCacheableApiPath(path) && event.method === 'GET') {
       setHeader(event, 'cache-control', PUBLIC_CACHE_CONTROL)

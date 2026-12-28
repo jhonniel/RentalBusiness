@@ -134,10 +134,20 @@ export function needsPolicyAcceptance(profile: Pick<PublicProfile, 'termsVersion
 }
 
 export function isSafeRedirectPath(path: unknown): path is string {
-  return typeof path === 'string'
-    && path.startsWith('/')
-    && !path.startsWith('//')
-    && !path.startsWith('/\\')
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//')) {
+    return false
+  }
+  // Browsers drop tabs and newlines and treat backslashes as slashes, which can turn a path into another site.
+  // eslint-disable-next-line no-control-regex
+  if (/[\\\u0000-\u001F\u007F]/.test(path)) {
+    return false
+  }
+  try {
+    return new URL(path, 'https://jry.invalid').origin === 'https://jry.invalid'
+  }
+  catch {
+    return false
+  }
 }
 
 export function safeRedirectPath(path: unknown, fallback = '/dashboard'): string {

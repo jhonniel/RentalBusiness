@@ -67,7 +67,25 @@ export async function loginLockStatus(emailInput: string) {
   }
 }
 
+const signInsInFlight = new Map<string, Promise<unknown>>()
+
+/** Runs sign-ins for one email one at a time so parallel guesses cannot skip the lock. */
 export async function signInWithPasswordLock(input: { email: string, password: string }) {
+  const key = hashLoginEmail(input.email)
+  const previous = signInsInFlight.get(key) ?? Promise.resolve()
+  const run = previous.catch(() => undefined).then(() => attemptSignIn(input))
+  signInsInFlight.set(key, run)
+  try {
+    return await run
+  }
+  finally {
+    if (signInsInFlight.get(key) === run) {
+      signInsInFlight.delete(key)
+    }
+  }
+}
+
+async function attemptSignIn(input: { email: string, password: string }) {
   const email = normalizeLoginEmail(input.email)
   const emailHash = hashLoginEmail(email)
   const admin = loginAttemptAdmin()

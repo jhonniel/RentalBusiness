@@ -179,9 +179,13 @@ export async function createChatGuestRental(event: H3Event, raw: CreateChatGuest
     access,
   })
 
+  // An existing account's waiver link shows that customer's contact details, so it goes only to their inbox.
+  const signedInProfileId = (event.context as { authProfileId?: number | null }).authProfileId
+  const existingAccount = access.kind !== 'temp_password' && signedInProfileId !== customerId
   return {
     rental,
-    waiverUrl,
+    waiverUrl: existingAccount ? null : waiverUrl,
+    waiverEmailedOnly: existingAccount && Boolean(waiverUrl) && (emailSent || loginEmailSent),
     emailSent,
     loginEmailSent,
     loginKind: access.kind,

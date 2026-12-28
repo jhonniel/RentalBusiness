@@ -7,6 +7,7 @@ import { addCalendarDays } from '../../utils/expense'
 import { rentalCodeCandidates, type RentalHistoryRow } from '../../utils/rental'
 import { businessDateTimeToUtc } from '../../utils/rental-window'
 import { AppError, ERROR_CODES, queryLoadError } from '../utils/errors'
+import { isSessionClient } from '../utils/session-client'
 import { listRentalAddonItems } from './addon.repository'
 
 type Client = SupabaseClient<Database>
@@ -146,8 +147,10 @@ function rentalSelectFor(includeSale: boolean, includeArchive: boolean, includeW
   return select
 }
 
-function rentalSelectClause() {
-  return activeRentalSelect
+function rentalSelectClause(client: Client) {
+  return isSessionClient(client)
+    ? activeRentalSelect.replace(/\n\s*commission_per_day,\n\s*commission_amount,/, '')
+    : activeRentalSelect
 }
 
 let rentalSelectReady: Promise<void> | null = null
@@ -284,7 +287,7 @@ export async function updateRentalDiscount(client: Client, uuid: string, values:
         : {}),
     })
     .eq('uuid', uuid)
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .single()
 
   if (error || !data) {
@@ -331,7 +334,7 @@ export async function updateRentalDraft(
     })
     .eq('uuid', uuid)
     .eq('status', 'draft')
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .single()
 
   if (error || !data) {
@@ -377,7 +380,7 @@ export async function updateRentalSchedule(
       total_amount: values.totalAmount,
     })
     .eq('uuid', uuid)
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .single()
 
   if (error || !data) {
@@ -449,13 +452,17 @@ export async function updateRentalItemByRentalId(
   }
 }
 
-export async function updateRentalStatus(client: Client, uuid: string, status: RentalStatus) {
+export async function updateRentalStatus(client: Client, uuid: string, status: RentalStatus, expectedStatus?: RentalStatus) {
   await ensureRentalSelect(client)
-  const { data, error } = await client
+  let query = client
     .from('rental_requests')
     .update({ status })
     .eq('uuid', uuid)
-    .select(rentalSelectClause())
+  if (expectedStatus) {
+    query = query.eq('status', expectedStatus)
+  }
+  const { data, error } = await query
+    .select(rentalSelectClause(client))
     .single()
 
   if (error || !data) {
@@ -476,7 +483,7 @@ export async function archiveRentalRequest(client: Client, uuid: string) {
     .update(payload)
     .eq('uuid', uuid)
     .in('status', ['draft', 'pending'])
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .single()
 
   if (error || !data) {
@@ -542,7 +549,7 @@ export async function findRentalByUuid(client: Client, uuid: string) {
   await ensureRentalSelect(client)
   const { data, error } = await client
     .from('rental_requests')
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .eq('uuid', uuid)
     .maybeSingle()
 
@@ -557,7 +564,7 @@ export async function findRentalByCode(client: Client, code: string) {
   await ensureRentalSelect(client)
   const { data, error } = await client
     .from('rental_requests')
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .in('code', rentalCodeCandidates(code))
     .limit(1)
     .maybeSingle()
@@ -573,7 +580,7 @@ export async function listCommissionerRentals(client: Client, commissionerId: nu
   await ensureRentalSelect(client)
   const { data, error } = await client
     .from('rental_requests')
-    .select(rentalSelectClause())
+    .select(rentalSelectClause(client))
     .eq('commissioner_id', commissionerId)
     .order('created_at', { ascending: false })
     .limit(100)
@@ -628,7 +635,7 @@ export async function listRentals(client: Client, filters: {
   await ensureRentalSelect(client)
   let query = client
     .from('rental_requests')
-    .select(rentalSelectClause(), { count: 'exact' })
+    .select(rentalSelectClause(client), { count: 'exact' })
 
   if (filters.sort === 'admin') {
     query = query

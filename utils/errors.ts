@@ -110,7 +110,12 @@ export function loggedErrorText(error: unknown) {
   }
 
   const cause = error.cause instanceof Error ? error.cause.message : ''
-  return [error.name, error.message, cause].filter(Boolean).join(' | ').slice(0, 500)
+  return [error.name, error.message, cause]
+    .filter(Boolean)
+    .join(' | ')
+    .replace(/([?&](?:token|token_hash|access_token|refresh_token|code)=)[^&\s"']+/gi, '$1[redacted]')
+    .replace(/eyJ[\w-]+\.[\w-]+\.[\w-]+/g, '[redacted]')
+    .slice(0, 500)
 }
 
 export function isAppError(error: unknown): error is AppError {

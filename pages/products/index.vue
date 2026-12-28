@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CatalogListResponse, PublicCategory } from '~/types/catalog'
-import { CATALOG_DESCRIPTION, catalogIndexState, collectionJsonLd, rentalPageTitle } from '~/utils/seo'
+import { CATALOG_DESCRIPTION, catalogIndexState, collectionJsonLd, rentalPageTitle, serializeJsonLd } from '~/utils/seo'
 
 const route = useRoute()
 const router = useRouter()
@@ -50,7 +50,7 @@ useHead(() => ({
     ? [{
         key: 'catalog-jsonld',
         type: 'application/ld+json',
-        innerHTML: JSON.stringify(collectionJsonLd(origin, data.value.items, indexState.value.path)),
+        innerHTML: serializeJsonLd(collectionJsonLd(origin, data.value.items, indexState.value.path)),
       }]
     : [],
 }))

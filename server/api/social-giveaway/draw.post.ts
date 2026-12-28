@@ -4,7 +4,7 @@ import { drawSocialGiveaway } from '../../services/social-giveaway.service'
 import { defineApiHandler } from '../../utils/api'
 import { assertRateLimit } from '../../utils/rate-limit'
 import { getSupabaseAdminClient, isSupabaseConfigured } from '../../utils/supabase'
-import { requireUser } from '../../utils/auth'
+import { getCurrentProfile, requireUser } from '../../utils/auth'
 import { AppError, ERROR_CODES } from '../../utils/errors'
 
 export default defineApiHandler(async (event) => {
@@ -21,6 +21,7 @@ export default defineApiHandler(async (event) => {
   let userId: string | null = null
   try {
     const user = await requireUser(event)
+    await getCurrentProfile(event)
     userId = user.sub
   }
   catch {

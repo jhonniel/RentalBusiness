@@ -129,7 +129,7 @@ export async function acceptWaiver(
   }
 
   const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
+  if (!identity || identity.customer_id !== profileId) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
@@ -142,7 +142,7 @@ export async function acceptWaiver(
     throw new AppError('Draw your signature on the pad.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
 
-  const row = await insertWaiverAcceptance(client, {
+  const row = await insertWaiverAcceptance(getSupabaseAdminClient(), {
     waiver_version_id: version.id,
     rental_id: identity.id,
     customer_id: profileId,
@@ -156,8 +156,8 @@ export async function acceptWaiver(
     terms_version: CURRENT_TERMS_VERSION,
   })
 
-  await stampPrivacyAcknowledgment(client, profileId, CURRENT_PRIVACY_POLICY_VERSION)
-  await stampTermsAcceptance(client, profileId, CURRENT_TERMS_VERSION)
+  await stampPrivacyAcknowledgment(getSupabaseAdminClient(), profileId, CURRENT_PRIVACY_POLICY_VERSION)
+  await stampTermsAcceptance(getSupabaseAdminClient(), profileId, CURRENT_TERMS_VERSION)
 
   const acceptance = toPublicWaiverAcceptance(row)
   await recordAudit(event, client, {

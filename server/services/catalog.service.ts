@@ -1,3 +1,4 @@
+import { sanitizeSearchTerm } from '../../utils/request-security'
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
@@ -109,7 +110,7 @@ function supabaseUrl() {
 }
 
 function sanitizeSearch(value?: string) {
-  return value?.replace(/[%_,]/g, '').trim() || undefined
+  return sanitizeSearchTerm(value)
 }
 
 function uniqueSlug(base: string, existing: string[]) {

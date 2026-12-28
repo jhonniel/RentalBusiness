@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
 import type { CreatePaymentInput, PaymentWebhookInput, SandboxCompleteInput } from '../../utils/payment-validation'
 import { BUSINESS_CURRENCY } from '../../utils/constants'
-import { canTransitionPaymentStatus, checkoutUrlFromMetadata, toPublicPayment } from '../../utils/payment'
+import { canTransitionPaymentStatus, checkoutUrlFromMetadata, isSandboxCheckoutEnabled, toPublicPayment } from '../../utils/payment'
 import { amountDue, collectedPaymentFields, paymentCollectedDeposit } from '../../utils/rental'
 import { canTransitionRentalStatus } from '../../utils/rental-status'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -162,6 +162,10 @@ export async function createPayment(
   profileId: number,
   input: CreatePaymentInput,
 ) {
+  if (getPaymentProvider().name === 'sandbox' && !isSandboxCheckoutEnabled(process.env)) {
+    throw new AppError('Pay with one of the shop payment methods instead.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
   const rental = await getOwnRental(client, input.rentalUuid || input.rentalCode || '')
 
   if (!rental.waiver) {
@@ -181,7 +185,7 @@ export async function createPayment(
   }
 
   const identity = await findRentalIdentity(client, rental.uuid)
-  if (!identity) {
+  if (!identity || identity.customer_id !== profileId) {
     throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 
@@ -324,12 +328,12 @@ export async function completeSandboxPayment(
   input: SandboxCompleteInput,
 ) {
   const provider = getPaymentProvider()
-  if (provider.name !== 'sandbox') {
+  if (provider.name !== 'sandbox' || !isSandboxCheckoutEnabled(process.env)) {
     throw new AppError('Sandbox checkout is not enabled.', 404, ERROR_CODES.NOT_FOUND)
   }
 
   const row = await findPaymentByUuid(client, input.paymentUuid)
-  if (!row?.provider_transaction_id) {
+  if (!row?.provider_transaction_id || row.provider !== 'sandbox') {
     throw new AppError('Payment not found.', 404, ERROR_CODES.NOT_FOUND)
   }
 

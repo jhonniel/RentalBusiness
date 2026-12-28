@@ -2,7 +2,7 @@
 import type { PublicFaq } from '~/types/faq'
 import { APP_NAME, BUSINESS_EMAIL, FACEBOOK_MESSENGER_URL } from '~/utils/constants'
 import { STARTER_FAQS } from '~/utils/faq'
-import { faqPageJsonLd } from '~/utils/seo'
+import { faqPageJsonLd, serializeJsonLd } from '~/utils/seo'
 
 useSiteMeta({
   title: 'Rental FAQs: Booking, Payment, Deposit & Returns',
@@ -21,7 +21,7 @@ useHead(() => ({
     {
       key: 'faq-jsonld',
       type: 'application/ld+json',
-      innerHTML: JSON.stringify(faqPageJsonLd(origin, faqs.value)),
+      innerHTML: serializeJsonLd(faqPageJsonLd(origin, faqs.value)),
     },
   ],
 }))

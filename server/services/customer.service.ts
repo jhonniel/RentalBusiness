@@ -1,3 +1,4 @@
+import { sanitizeSearchTerm } from '../../utils/request-security'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { H3Event } from 'h3'
 import type { Database } from '../../types/database.types'
@@ -29,7 +30,7 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 type Client = SupabaseClient<Database>
 
 function sanitizeSearch(value?: string) {
-  return value?.replace(/[%_,]/g, '').trim() || undefined
+  return sanitizeSearchTerm(value)
 }
 
 function rentalCount(value: unknown) {

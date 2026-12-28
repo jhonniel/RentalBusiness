@@ -1,15 +1,19 @@
 // https://nuxt.com/docs/api/configuration/nuxt-config
 import { dirname, resolve as resolvePath } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { supabaseModuleKey, supabaseModuleUrl } from './utils/supabase-config'
+import { isPrivilegedSupabaseKey, supabaseModuleKey, supabaseModuleUrl } from './utils/supabase-config'
 import { supportErrorHandler } from './server/utils/support-error-handler'
 
 const rootDir = dirname(fileURLToPath(import.meta.url))
 
 const publicSupabaseUrl = process.env.NUXT_PUBLIC_SUPABASE_URL || ''
-const publicSupabaseKey = process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY
+const configuredSupabaseKey = process.env.NUXT_PUBLIC_SUPABASE_ANON_KEY
   || process.env.NUXT_PUBLIC_SUPABASE_KEY
   || ''
+if (isPrivilegedSupabaseKey(configuredSupabaseKey)) {
+  throw new Error('NUXT_PUBLIC_SUPABASE_ANON_KEY holds a secret Supabase key. Use the anon or publishable key instead.')
+}
+const publicSupabaseKey = configuredSupabaseKey
 
 export default defineNuxtConfig({
 
@@ -131,17 +135,12 @@ export default defineNuxtConfig({
     '/reset-password': { ssr: false, headers: { 'x-robots-tag': 'noindex, nofollow' } },
   },
 
+  sourcemap: { client: false },
+
   experimental: {
     typedPages: true,
   },
   compatibilityDate: '2025-07-15',
-
-  hooks: {
-    // Assigned after Nitro clones its config, so the dev error page stays in this process.
-    'nitro:init'(nitro) {
-      nitro.options.devErrorHandler = supportErrorHandler
-    },
-  },
 
   nitro: {
     devErrorHandler: supportErrorHandler,
@@ -160,6 +159,13 @@ export default defineNuxtConfig({
 
   typescript: {
     strict: true,
+  },
+
+  hooks: {
+    // Assigned after Nitro clones its config, so the dev error page stays in this process.
+    'nitro:init'(nitro) {
+      nitro.options.devErrorHandler = supportErrorHandler
+    },
   },
 
   eslint: {
