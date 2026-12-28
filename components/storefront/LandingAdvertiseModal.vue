@@ -402,10 +402,7 @@ onBeforeUnmount(() => {
           class="min-h-0 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6"
           aria-hidden="true"
         >
-          <p class="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#5b6b64]">
-            JRY Rentals
-          </p>
-          <p class="mt-2 text-xl font-semibold tracking-tight text-[#12201a]">
+          <p class="text-xl font-semibold tracking-tight text-[#12201a]">
             {{ title }}
           </p>
           <p
