@@ -82,8 +82,14 @@ export function insetRect(rect: PixelRect, inset = ID_FRAME_INSET): PixelRect {
   }
 }
 
+/** The scan image is already cropped to the live preview, so the guide is an inset of that image. */
 export function idGuideFrame(srcWidth: number, srcHeight: number): PixelRect {
-  return insetRect(coverCropRect(srcWidth, srcHeight))
+  return insetRect({
+    x: 0,
+    y: 0,
+    width: Math.max(1, srcWidth),
+    height: Math.max(1, srcHeight),
+  })
 }
 
 export function cropGray(

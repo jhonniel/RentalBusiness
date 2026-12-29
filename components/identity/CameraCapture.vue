@@ -5,9 +5,9 @@ const cameraStops = new Set<() => void>()
 <script setup lang="ts">
 // Module-scoped cameraStops lives in the first script block.
 /* eslint-disable import/first */
-import { identityGovernmentIdError, scanGovernmentIdVideo } from '~/utils/browser-id-card'
+import { identityGovernmentIdError, rememberCapturedIdAspect, scanGovernmentIdVideo } from '~/utils/browser-id-card'
 import { identityFileBlurError } from '~/utils/browser-image-blur'
-import { ID_CARD_MISSING_MESSAGE, governmentIdLiveHint, lerpQuad, type NormalizedPoint, type NormalizedRect } from '~/utils/id-card-detect'
+import { ID_CARD_MISSING_MESSAGE, ID_PREVIEW_ASPECT, governmentIdLiveHint, lerpQuad, type NormalizedPoint, type NormalizedRect } from '~/utils/id-card-detect'
 import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 /* eslint-enable import/first */
 
@@ -48,6 +48,30 @@ const photoTitle = computed(() => props.facing === 'user' ? 'Selfie with your ID
 const photoAlt = computed(() => props.facing === 'user' ? 'Captured selfie with your ID' : 'Captured government ID')
 const photoViewLabel = computed(() => props.facing === 'user' ? 'View selfie with your ID larger' : 'View government ID photo larger')
 const isIdCamera = computed(() => props.facing !== 'user')
+const cameraFullscreen = useMediaQuery('(max-width: 639px)')
+const cameraModalUi = computed(() => ({
+  overlay: 'z-[60]',
+  content: cameraFullscreen.value
+    ? 'z-[70] flex h-dvh max-h-none w-full max-w-none flex-col rounded-none'
+    : `${modalContentFit('max-w-4xl')} z-[70]`,
+  body: cameraFullscreen.value ? 'flex min-h-0 flex-1 flex-col overflow-hidden p-0' : undefined,
+  footer: MODAL_FOOTER_SAFE,
+}))
+const previewModalUi = computed(() => ({
+  overlay: 'z-[60]',
+  content: cameraFullscreen.value
+    ? 'z-[70] flex h-dvh max-h-none w-full max-w-none flex-col rounded-none'
+    : `${modalContentFit('max-w-3xl')} z-[70]`,
+  body: cameraFullscreen.value ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : undefined,
+}))
+
+function livePreviewAspect() {
+  const video = videoRef.value
+  if (video?.clientWidth && video.clientHeight) {
+    return video.clientWidth / video.clientHeight
+  }
+  return ID_PREVIEW_ASPECT
+}
 
 function setPreview(file: File | null) {
   if (previewUrl.value) {
@@ -129,7 +153,7 @@ function scanLiveId() {
   }
 
   try {
-    const scan = scanGovernmentIdVideo(video)
+    const scan = scanGovernmentIdVideo(video, livePreviewAspect())
     if (!scan) {
       return
     }
@@ -271,6 +295,7 @@ async function capture() {
   const name = props.facing === 'user' ? 'selfie.jpg' : 'government-id.jpg'
   const file = new File([blob], name, { type: 'image/jpeg' })
 
+  const capturedAspect = livePreviewAspect()
   stopCamera()
   const currentCapture = ++captureSession
   previewRejected.value = false
@@ -282,7 +307,7 @@ async function capture() {
   let photoError: string | null = null
   try {
     photoError = isIdCamera.value
-      ? await identityGovernmentIdError(file)
+      ? await identityGovernmentIdError(file, capturedAspect)
       : await identityFileBlurError(file, photoLabel.value)
   }
   catch {
@@ -307,6 +332,9 @@ async function capture() {
   }
 
   previewRejected.value = false
+  if (isIdCamera.value) {
+    rememberCapturedIdAspect(file, capturedAspect)
+  }
   emit('update:modelValue', file)
 }
 
@@ -388,23 +416,25 @@ function useCapturedPhoto() {
     <UModal
       v-model:open="cameraOpen"
       :title="photoTitle"
-      :fullscreen="false"
+      :fullscreen="cameraFullscreen"
       :transition="false"
-      :ui="{
-        overlay: 'z-[60]',
-        content: `${modalContentFit('max-w-4xl')} z-[70]`,
-        footer: MODAL_FOOTER_SAFE,
-      }"
+      :ui="cameraModalUi"
     >
       <template #body>
-        <div class="relative overflow-hidden rounded-xl bg-stone-900">
+        <div
+          class="relative overflow-hidden bg-stone-900"
+          :class="cameraFullscreen ? 'h-[calc(100dvh-12.5rem)] min-h-0 flex-1' : 'rounded-xl'"
+        >
           <video
             ref="videoRef"
             autoplay
             muted
             playsinline
-            class="mx-auto aspect-[4/3] max-h-[70vh] w-full object-cover"
-            :class="facing === 'user' ? '-scale-x-100' : ''"
+            class="w-full object-cover"
+            :class="[
+              cameraFullscreen ? 'absolute inset-0 h-full' : 'mx-auto aspect-[4/3] max-h-[70vh]',
+              facing === 'user' ? '-scale-x-100' : '',
+            ]"
           />
           <IdentityCaptureGuide
             :kind="guideKind"
@@ -450,19 +480,17 @@ function useCapturedPhoto() {
     <UModal
       v-model:open="previewOpen"
       :title="photoTitle"
-      :fullscreen="false"
+      :fullscreen="cameraFullscreen"
       :transition="false"
-      :ui="{
-        overlay: 'z-[60]',
-        content: `${modalContentFit('max-w-3xl')} z-[70]`,
-      }"
+      :ui="previewModalUi"
     >
       <template #body>
         <img
           v-if="previewUrl"
           :src="previewUrl"
           :alt="photoAlt"
-          class="mx-auto max-h-[75vh] w-full rounded-lg object-contain"
+          class="mx-auto w-full object-contain"
+          :class="cameraFullscreen ? 'min-h-0 flex-1 rounded-none' : 'max-h-[75vh] rounded-lg'"
         >
         <p
           v-if="checking"

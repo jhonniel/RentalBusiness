@@ -102,7 +102,7 @@ const idFill = computed(() => props.tone === 'light' ? 'rgba(217,119,6,0.08)' : 
       class="absolute inset-0 h-full w-full"
       viewBox="0 0 400 300"
       fill="none"
-      preserveAspectRatio="xMidYMid meet"
+      preserveAspectRatio="none"
     >
       <path
         :fill="personFill"

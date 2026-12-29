@@ -3,18 +3,32 @@ import {
   analysisSize,
   coverCropRect,
   governmentIdScanError,
+  ID_PREVIEW_ASPECT,
   scanGovernmentId,
   type IdCardScan,
 } from './id-card-detect'
 
-export async function scanGovernmentIdFile(file: File): Promise<IdCardScan | null> {
+const capturedIdAspects = new WeakMap<File, number>()
+
+/** Remembers the phone preview shape so the later upload check uses the same frame. */
+export function rememberCapturedIdAspect(file: File, aspect: number) {
+  if (Number.isFinite(aspect) && aspect > 0) {
+    capturedIdAspects.set(file, aspect)
+  }
+}
+
+function previewAspect(aspect?: number) {
+  return aspect && Number.isFinite(aspect) && aspect > 0 ? aspect : ID_PREVIEW_ASPECT
+}
+
+export async function scanGovernmentIdFile(file: File, aspect = capturedIdAspects.get(file)): Promise<IdCardScan | null> {
   if (!import.meta.client || typeof createImageBitmap !== 'function') {
     return null
   }
 
   try {
     const bitmap = await createImageBitmap(file)
-    const scan = scanBitmap(bitmap)
+    const scan = scanBitmap(bitmap, aspect)
     bitmap.close()
     return scan
   }
@@ -23,20 +37,20 @@ export async function scanGovernmentIdFile(file: File): Promise<IdCardScan | nul
   }
 }
 
-export async function identityGovernmentIdError(file: File) {
-  const scan = await scanGovernmentIdFile(file)
+export async function identityGovernmentIdError(file: File, aspect = capturedIdAspects.get(file)) {
+  const scan = await scanGovernmentIdFile(file, aspect)
   return scan ? governmentIdScanError(scan) : null
 }
 
 let analysisCanvas: HTMLCanvasElement | null = null
 let analysisContext: CanvasRenderingContext2D | null = null
 
-export function scanGovernmentIdVideo(video: HTMLVideoElement): IdCardScan | null {
+export function scanGovernmentIdVideo(video: HTMLVideoElement, aspect?: number): IdCardScan | null {
   if (!video.videoWidth || !video.videoHeight) {
     return null
   }
 
-  const crop = coverCropRect(video.videoWidth, video.videoHeight)
+  const crop = coverCropRect(video.videoWidth, video.videoHeight, previewAspect(aspect))
   const size = analysisSize(crop.width, crop.height)
   const context = analysisDrawContext(size.width, size.height)
   if (!context) {
@@ -77,8 +91,8 @@ function analysisDrawContext(width: number, height: number) {
   return analysisContext
 }
 
-function scanBitmap(bitmap: ImageBitmap): IdCardScan | null {
-  const crop = coverCropRect(bitmap.width, bitmap.height)
+function scanBitmap(bitmap: ImageBitmap, aspect?: number): IdCardScan | null {
+  const crop = coverCropRect(bitmap.width, bitmap.height, previewAspect(aspect))
   const size = analysisSize(crop.width, crop.height)
   const canvas = document.createElement('canvas')
   canvas.width = size.width

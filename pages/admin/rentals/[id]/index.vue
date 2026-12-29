@@ -56,7 +56,7 @@ const [
   },
 ] = await Promise.all([
   useFetch<PublicRental>(
-    () => `/api/admin/rentals/${identifier.value}`,
+  () => `/api/admin/rentals/${identifier.value}`,
   ),
   useFetch<AdminSystemUser[]>('/api/admin/commissioners'),
   useFetch<{
@@ -889,7 +889,7 @@ async function removeRental() {
             </div>
             <h2 class="mt-2 text-2xl font-semibold tracking-tight break-words text-stone-900">
               {{ equipmentLabel || 'Rental request' }}
-            </h2>
+        </h2>
             <p class="mt-1 text-sm text-stone-600">
               {{ customerName }} · {{ formatBookingDateRange(rental.startsOn, rental.endsOn) }}<template v-if="sales">
                 · {{ sales.days }} day{{ sales.days === 1 ? '' : 's' }}
@@ -1019,8 +1019,8 @@ async function removeRental() {
             >
               Mark rental done early
             </UButton>
-          </div>
         </div>
+      </div>
 
         <!-- Mobile: full-width fields, 16px text so iOS does not zoom -->
         <div
@@ -1192,8 +1192,8 @@ async function removeRental() {
                 name="i-lucide-user"
                 class="size-4 text-stone-500"
               />
-              Customer
-            </h3>
+          Customer
+        </h3>
             <div class="mt-4 flex items-start gap-3">
               <AccountAvatar
                 :uuid="rental.customer?.uuid"
@@ -1214,17 +1214,17 @@ async function removeRental() {
                     class="size-3.5 shrink-0 text-stone-400"
                   />
                   {{ rental.customer?.email || 'No account email' }}
-                </p>
-                <p
-                  v-if="rental.customer?.phone"
+        </p>
+        <p
+          v-if="rental.customer?.phone"
                   class="flex items-center gap-1.5 text-stone-600"
-                >
+        >
                   <UIcon
                     name="i-lucide-phone"
                     class="size-3.5 shrink-0 text-stone-400"
                   />
-                  {{ rental.customer.phone }}
-                </p>
+          {{ rental.customer.phone }}
+        </p>
               </div>
             </div>
             <p
@@ -1286,7 +1286,7 @@ async function removeRental() {
                 Save commissioner
               </UButton>
             </div>
-          </section>
+      </section>
 
           <AdminRentalLateFee
             v-if="showLateFee"
@@ -1308,7 +1308,7 @@ async function removeRental() {
                   class="size-4 shrink-0 text-stone-500"
                 />
                 <span class="truncate">Assigned devices</span>
-              </h3>
+        </h3>
               <UButton
                 :to="`/admin/registered-devices?rental=${encodeURIComponent(rental.code)}`"
                 color="neutral"
@@ -1473,8 +1473,8 @@ async function removeRental() {
                       />
                     </button>
                   </span>
-                </li>
-              </ul>
+          </li>
+        </ul>
             </div>
 
             <div class="mt-4 space-y-3 border-t border-stone-100 pt-4">
@@ -1564,7 +1564,7 @@ async function removeRental() {
                 </UButton>
               </div>
             </div>
-          </section>
+      </section>
 
           <AdminRentalExtensions
             :rental="rental"
@@ -1589,8 +1589,8 @@ async function removeRental() {
                   name="i-lucide-file-signature"
                   class="size-4 text-stone-500"
                 />
-                Rental agreement
-              </h3>
+          Rental agreement
+        </h3>
               <span
                 class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
                 :class="rental.waiver ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
@@ -1608,23 +1608,23 @@ async function removeRental() {
             >
               This booking is saved. Copy the waiver link from the confirmation, or create one here. The customer fills any missing name, email, phone, and ID photos before they can sign.
             </p>
-            <template v-if="rental.waiver">
-              <dl class="mt-3 grid gap-3 sm:grid-cols-2">
-                <div>
+        <template v-if="rental.waiver">
+          <dl class="mt-3 grid gap-3 sm:grid-cols-2">
+            <div>
                   <dt class="text-stone-500">
                     Agreement
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ rental.waiver.version.version }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 text-stone-800">
+                {{ rental.waiver.version.version }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Status
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    Accepted
-                  </dd>
+              <dd class="mt-0.5 text-stone-800">
+                Accepted
+              </dd>
                   <div
                     v-if="canResetWaiver"
                     class="mt-3 flex flex-wrap items-center gap-2"
@@ -1663,8 +1663,8 @@ async function removeRental() {
                       </UButton>
                     </template>
                   </div>
-                </div>
-                <div>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     From
                   </dt>
@@ -1684,72 +1684,72 @@ async function removeRental() {
                   <dt class="text-stone-500">
                     Accepted by
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ rental.waiver.signerName }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 text-stone-800">
+                {{ rental.waiver.signerName }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Email
                   </dt>
-                  <dd class="mt-0.5 break-all text-stone-800">
-                    {{ rental.waiver.signerEmail || 'Not recorded' }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 break-all text-stone-800">
+                {{ rental.waiver.signerEmail || 'Not recorded' }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Mobile
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ rental.waiver.signerPhone || rental.customer?.phone || 'Not recorded' }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 text-stone-800">
+                {{ rental.waiver.signerPhone || rental.customer?.phone || 'Not recorded' }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Accepted
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ formatBusinessDateTime(rental.waiver.acceptedAt) }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 text-stone-800">
+                {{ formatBusinessDateTime(rental.waiver.acceptedAt) }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Privacy Policy
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ rental.waiver.privacyPolicyVersion || 'Not recorded' }}
-                  </dd>
-                </div>
-                <div>
+              <dd class="mt-0.5 text-stone-800">
+                {{ rental.waiver.privacyPolicyVersion || 'Not recorded' }}
+              </dd>
+            </div>
+            <div>
                   <dt class="text-stone-500">
                     Terms & Conditions
                   </dt>
-                  <dd class="mt-0.5 text-stone-800">
-                    {{ rental.waiver.termsVersion || 'Not recorded' }}
-                  </dd>
-                </div>
-              </dl>
-              <details class="mt-4">
-                <summary class="cursor-pointer text-sm font-medium text-lumen-700">
-                  View agreement snapshot
-                </summary>
+              <dd class="mt-0.5 text-stone-800">
+                {{ rental.waiver.termsVersion || 'Not recorded' }}
+              </dd>
+            </div>
+          </dl>
+          <details class="mt-4">
+            <summary class="cursor-pointer text-sm font-medium text-lumen-700">
+              View agreement snapshot
+            </summary>
                 <WaiverAgreementText
                   class="mt-3 max-h-80 overflow-y-auto whitespace-pre-wrap rounded-lg border border-stone-100 bg-stone-50 p-3 text-xs leading-5 text-stone-700"
                   :text="waiverSnapshot"
                 />
-              </details>
+          </details>
               <AdminSignedWaiverLink
                 class="mt-4"
                 :rental-uuid="rental.uuid"
               />
-            </template>
+        </template>
             <div
-              v-else
+          v-else
               class="mt-2"
-            >
+        >
               <p class="text-stone-600">
-                No waiver has been accepted on this rental yet.
-              </p>
+          No waiver has been accepted on this rental yet.
+        </p>
               <AdminWaiverLink
                 v-if="canInvite"
                 class="mt-4"
@@ -1759,7 +1759,7 @@ async function removeRental() {
                 :waiver="rental.waiver"
               />
             </div>
-          </section>
+      </section>
 
           <section class="rounded-2xl border border-stone-200 bg-white p-5 text-sm">
             <div class="flex items-center justify-between gap-3">
@@ -1768,8 +1768,8 @@ async function removeRental() {
                   name="i-lucide-id-card"
                   class="size-4 text-stone-500"
                 />
-                Identity documents
-              </h3>
+          Identity documents
+        </h3>
               <span
                 class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
                 :class="rental.identity ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700'"
@@ -1781,46 +1781,46 @@ async function removeRental() {
                 {{ rental.identity ? 'Submitted' : 'Missing' }}
               </span>
             </div>
-            <template v-if="rental.identity">
-              <p class="mt-2 text-stone-600">
-                Submitted for this rental.
+        <template v-if="rental.identity">
+          <p class="mt-2 text-stone-600">
+            Submitted for this rental.
+          </p>
+          <div class="mt-4 grid gap-4 sm:grid-cols-2">
+            <figure>
+              <figcaption class="mb-2 text-stone-500">
+                Government ID
+              </figcaption>
+              <img
+                v-if="rental.identity.governmentIdUrl"
+                :src="rental.identity.governmentIdUrl"
+                alt="Government ID"
+                class="max-h-72 w-full rounded-lg border border-stone-100 object-contain bg-stone-50"
+              >
+              <p
+                v-else
+                class="text-stone-500"
+              >
+                Image is not available.
               </p>
-              <div class="mt-4 grid gap-4 sm:grid-cols-2">
-                <figure>
-                  <figcaption class="mb-2 text-stone-500">
-                    Government ID
-                  </figcaption>
-                  <img
-                    v-if="rental.identity.governmentIdUrl"
-                    :src="rental.identity.governmentIdUrl"
-                    alt="Government ID"
-                    class="max-h-72 w-full rounded-lg border border-stone-100 object-contain bg-stone-50"
-                  >
-                  <p
-                    v-else
-                    class="text-stone-500"
-                  >
-                    Image is not available.
-                  </p>
-                </figure>
-                <figure>
-                  <figcaption class="mb-2 text-stone-500">
-                    Selfie with ID
-                  </figcaption>
-                  <img
-                    v-if="rental.identity.selfieUrl"
-                    :src="rental.identity.selfieUrl"
-                    alt="Selfie holding government ID"
-                    class="max-h-72 w-full rounded-lg border border-stone-100 object-contain bg-stone-50"
-                  >
-                  <p
-                    v-else
-                    class="text-stone-500"
-                  >
-                    Image is not available.
-                  </p>
-                </figure>
-              </div>
+            </figure>
+            <figure>
+              <figcaption class="mb-2 text-stone-500">
+                Selfie with ID
+              </figcaption>
+              <img
+                v-if="rental.identity.selfieUrl"
+                :src="rental.identity.selfieUrl"
+                alt="Selfie holding government ID"
+                class="max-h-72 w-full rounded-lg border border-stone-100 object-contain bg-stone-50"
+              >
+              <p
+                v-else
+                class="text-stone-500"
+              >
+                Image is not available.
+              </p>
+            </figure>
+          </div>
               <div class="mt-4">
                 <UButton
                   type="button"
@@ -1884,20 +1884,20 @@ async function removeRental() {
                   </div>
                 </dl>
               </div>
-            </template>
-            <p
-              v-else
-              class="mt-2 text-stone-600"
-            >
-              No government ID or selfie has been submitted yet.
-            </p>
+        </template>
+        <p
+          v-else
+          class="mt-2 text-stone-600"
+        >
+          No government ID or selfie has been submitted yet.
+        </p>
             <AdminIdentityUpload
               class="mt-4"
               plain
               :rental="rental"
               @uploaded="onIdentityUploaded"
             />
-          </section>
+      </section>
 
           <section
             v-if="(rental.walletAmount ?? 0) > 0"
@@ -2219,7 +2219,7 @@ async function removeRental() {
               The {{ formatMoney(paidAmount) }} already paid, including the deposit and down payment, is not refunded and stays in sales.
             </template>
           </p>
-          <UButton
+        <UButton
             v-if="!cancelOpen"
             class="mt-4"
             color="warning"
@@ -2227,7 +2227,7 @@ async function removeRental() {
             @click="cancelOpen = true"
           >
             Cancel booking
-          </UButton>
+        </UButton>
           <div
             v-else
             class="mt-4 space-y-3"
@@ -2242,7 +2242,7 @@ async function removeRental() {
               />
             </label>
             <div class="flex flex-wrap items-center gap-2">
-              <UButton
+        <UButton
                 color="warning"
                 class="w-full justify-center sm:w-auto"
                 :loading="cancelling"
@@ -2251,15 +2251,15 @@ async function removeRental() {
                 Confirm cancel
               </UButton>
               <UButton
-                color="neutral"
+          color="neutral"
                 variant="ghost"
                 class="w-full justify-center sm:w-auto"
                 :disabled="cancelling"
                 @click="cancelOpen = false"
-              >
+        >
                 Keep booking
-              </UButton>
-            </div>
+        </UButton>
+      </div>
           </div>
         </section>
 
@@ -2271,7 +2271,7 @@ async function removeRental() {
             Permanently removes this rental, its payments, receipts, waiver, and ID files.
             <template v-if="hasPaidPayment">
               Its {{ formatMoney(paidAmount) }} payment will also leave sales. Cancel the booking instead to keep the non-refundable deposit and down payment recorded.
-            </template>
+    </template>
           </p>
           <UButton
             class="mt-4"

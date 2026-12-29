@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import {
   ID_CARD_BLURRY_MESSAGE,
   ID_CARD_MISSING_MESSAGE,
+  coverCropRect,
   governmentIdLiveHint,
   governmentIdScanError,
+  idGuideFrame,
   scanGovernmentId,
 } from '../../utils/id-card-detect'
 
@@ -123,6 +125,21 @@ describe('government ID card detection', () => {
 
     const room = scanGovernmentId(busyRoom(), 320, 240)
     expect(room.present).toBe(false)
+  })
+
+  it('keeps the guide on the tall phone preview instead of cropping it back to 4:3', () => {
+    const crop = coverCropRect(1080, 1920, 390 / 640)
+    expect(crop.width / crop.height).toBeCloseTo(390 / 640, 5)
+    expect(crop.width).toBe(1080)
+    expect(crop.height).toBeLessThan(1920)
+
+    const frame = idGuideFrame(240, 320)
+    expect(frame.y).toBeCloseTo(320 * 0.12, 5)
+    expect(frame.height).toBeCloseTo(320 * 0.76, 5)
+
+    const tall = scanGovernmentId(drawCard(240, 320, 36, 108, 204, 214), 240, 320)
+    expect(tall.present).toBe(true)
+    expect(tall.inFrame).toBe(true)
   })
 
   it('finds a card that sits inside the guide instead of filling the outline', () => {

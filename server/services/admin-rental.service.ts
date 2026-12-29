@@ -280,9 +280,9 @@ export async function getAdminCalendar(client: Client, query: {
   const { startsOn, endsOn } = monthBounds(month)
   const [{ rows, originalEnds }, blockedDates] = await Promise.all([
     listRentalsOverlapping(client, {
-      startsOn,
-      endsOn,
-      status: query.status,
+    startsOn,
+    endsOn,
+    status: query.status,
     }).then(async rows => ({
       rows,
       originalEnds: await calendarOriginalEnds(client, rows.map(row => row.id)),
@@ -319,20 +319,20 @@ async function calendarOriginalEnds(client: Client, rentalIds: number[]) {
 }
 
 function toCalendarEvent(row: Awaited<ReturnType<typeof listRentalsOverlapping>>[number], originalEndsOn: string | null): AdminCalendarEvent {
-  const items = Array.isArray(row.rental_items) ? row.rental_items : []
-  const product = firstName(items[0]?.products)
+      const items = Array.isArray(row.rental_items) ? row.rental_items : []
+      const product = firstName(items[0]?.products)
 
-  return {
+      return {
     originalEndsOn,
-    uuid: row.uuid,
-    code: row.code,
-    status: row.status as CalendarRentalStatus,
-    startsOn: row.starts_on,
-    endsOn: row.ends_on,
+        uuid: row.uuid,
+        code: row.code,
+        status: row.status as CalendarRentalStatus,
+        startsOn: row.starts_on,
+        endsOn: row.ends_on,
     pickupAt: row.pickup_at,
     returnAt: row.return_at,
-    productName: product || row.code,
-    customerName: firstName(row.profiles),
+        productName: product || row.code,
+        customerName: firstName(row.profiles),
   }
 }
 
