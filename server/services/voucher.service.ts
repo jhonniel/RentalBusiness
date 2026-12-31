@@ -355,6 +355,8 @@ async function applyVoucherToRental(
   })
 
   await attributePromoQrCommissioner(admin, identity, voucher)
+  const { resyncHostedCommissionForRental } = await import('./commissioner.service')
+  await resyncHostedCommissionForRental(admin, rental.uuid)
   const credited = await findRentalByUuid(admin, rental.uuid)
   return toPublicRental(credited ?? row)
 }
@@ -402,6 +404,8 @@ async function removeVoucherFromRental(
     next: { discountAmount: 0, totalAmount: rental.subtotal },
   })
 
+  const { resyncHostedCommissionForRental } = await import('./commissioner.service')
+  await resyncHostedCommissionForRental(admin, rental.uuid)
   return toPublicRental(row)
 }
 

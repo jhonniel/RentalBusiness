@@ -7,6 +7,7 @@ import { firstReceipts, type ReceiptRow } from './receipt'
 import { toPublicRentalVoucher, type VoucherRedemptionRow } from './voucher'
 import { firstWaiverAcceptance, type WaiverAcceptanceRow } from './waiver'
 import { fromMinorUnits, toMinorUnits } from './currency'
+import { commissionerSaleBookingFromRental, commissionerShopSale } from './commissioner-sales'
 import { commissionDeductedFromSale } from './commission'
 import { rentalBalanceUnpaid } from './rental-balance'
 import { calendarDateInZone } from './datetime'
@@ -505,7 +506,7 @@ export function paymentBalanceMoved(before: RentalPaymentChange | null, after: R
     || toMinorUnits(before?.depositDue ?? 0) !== toMinorUnits(after?.depositDue ?? 0)
 }
 
-export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'walletAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance' | 'status'>) {
+export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'startsOn' | 'endsOn' | 'discountAmount' | 'walletAmount' | 'totalAmount' | 'commissionAmount' | 'commissionPerDay' | 'commissioner' | 'pendingExtensionAmount' | 'extensionLines' | 'paymentBalance' | 'status'> & Partial<Pick<PublicRental, 'addons' | 'billingUnit' | 'hostedListing' | 'hostedFloorDaily'>>) {
   const extensions = rental.extensionLines ?? []
   const baseEndsOn = extensions[0]?.previousEndsOn ?? rental.endsOn
   const days = rentalPeriodDays(rental.startsOn, rental.endsOn)
@@ -527,7 +528,11 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
   const fullyPaid = rental.paymentBalance
     ? rentalBalanceUnpaid(rental.paymentBalance) === 0 && (rental.pendingExtensionAmount ?? 0) <= 0
     : ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue', 'returned', 'completed'].includes(rental.status) && (rental.pendingExtensionAmount ?? 0) <= 0
-  const commissionOnSale = commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
+  const shopSale = commissionerShopSale(commissionerSaleBookingFromRental(rental))
+  const usesCommissionerPrice = shopSale != null
+  const commissionOnSale = usesCommissionerPrice
+    ? 0
+    : commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
   const units = rental.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0)
   const perDay = rental.commissioner ? Math.max(0, rental.commissionPerDay ?? 0) : 0
   const commissionFor = (dayCount: number) => fromMinorUnits(toMinorUnits(perDay * dayCount * units))
@@ -557,7 +562,10 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
     commissionOnSale: fromMinorUnits(commissionOnSale),
     discounts: fromMinorUnits(Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     grossRent: fromMinorUnits(rent + Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
-    shopKeeps: fromMinorUnits(confirmedRent - commissionOnSale),
+    usesCommissionerPrice,
+    shopKeeps: usesCommissionerPrice
+      ? fromMinorUnits(Math.min(confirmedRent, toMinorUnits(shopSale ?? 0)))
+      : fromMinorUnits(confirmedRent - commissionOnSale),
   }
 }
 

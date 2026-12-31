@@ -1056,7 +1056,7 @@ async function markPaid() {
                   </p>
                 </div>
                 <p class="text-xs text-white/60">
-                  {{ rental.hostedListing ? 'Shop share after your storefront price' : 'Shop share after commission' }}
+                  {{ sales?.usesCommissionerPrice ? 'Shop share at the commissioner price' : rental.hostedListing ? 'Shop share after your storefront price' : 'Shop share after commission' }}
                 </p>
               </div>
               <dl class="mt-4 grid gap-2 border-t border-white/10 pt-3 text-xs sm:grid-cols-4">

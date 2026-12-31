@@ -15,7 +15,8 @@ import { BOOKED_RENTAL_STATUSES, CANCELLED_RENTAL_STATUSES, DONE_RENTAL_STATUSES
 import { commissionDeductedFromSale, commissionSaleDeductionDate, isCommissionEarned } from './commission'
 import { calendarDateInZone } from './datetime'
 import { isRefundPayment, paymentKind } from './payment'
-import { amountToPay, isAdminRentalLate, paymentCollectedDeposit, paymentDepositHeld, paymentSaleEffect } from './rental'
+import { salesPaymentEffect } from './commissioner-sales'
+import { amountToPay, isAdminRentalLate, paymentCollectedDeposit, paymentDepositHeld } from './rental'
 import { bookingFullyPaid, historicalRentOnlyPaid, mainPaidPayment, rentalPaymentBalance, unpaidDepositDue, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
 import { extensionPaymentStatus, rentalActualSale } from './rental-extension'
 
@@ -25,6 +26,8 @@ export interface AnalyticsPaymentRow {
   paid_at: string | null
   metadata?: unknown
   rental_id?: number | null
+  /** Shop sale counted for this payment when a commissioner booking uses the commissioner price. */
+  shopSaleEffect?: number
 }
 
 export interface AnalyticsRentalRow {
@@ -322,7 +325,7 @@ export function actualSalesOn(
       return sum
     }
     const paidOn = calendarDateInZone(payment.paid_at)
-    return paidOn < startOn || paidOn > endOn ? sum : sum + Math.round(paymentSaleEffect(payment) * 100)
+    return paidOn < startOn || paidOn > endOn ? sum : sum + Math.round(salesPaymentEffect(payment) * 100)
   }, 0)
   const commissions = expenses.reduce((sum, expense) => {
     const countedOn = commissionSaleDate(expense)
@@ -522,6 +525,8 @@ export interface PromoSaleBookingRow {
   commissionAmount: number
   payments: BalancePaymentRow[]
   extensions?: BalanceExtensionRow[]
+  /** When set, actual sales use this commissioner-price amount instead of rent minus commission. */
+  shopSale?: number | null
 }
 
 /** Compare sale-priced vs regular-priced bookings using actual sales (after discounts and unpaid balance; commission comes off once the booking is fully paid and confirmed, even before it is done). */
@@ -557,6 +562,7 @@ export function promoSaleComparison(
       payments: booking.payments,
       extensions: booking.extensions ?? [],
       pendingBalance: balance?.balanceDue ?? 0,
+      shopSale: booking.shopSale,
       status: booking.status,
       fullyPaid: bookingFullyPaid({
         status: booking.status,

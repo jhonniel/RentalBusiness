@@ -43,6 +43,8 @@ export interface PublicRentalItem {
     hourlyEnabled?: boolean
     hourlyPrice?: number | null
     replacementValue: number | null
+    /** Admin/commissioner: shop commissioner price used for actual sales. Never sent on customer APIs. */
+    commissionerDailyPrice?: number | null
   }
 }
 

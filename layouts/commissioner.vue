@@ -5,13 +5,13 @@ const { logout, profile } = useAuth()
 
 const links = [
   { label: 'Dashboard', to: '/commissioner', icon: 'i-lucide-layout-dashboard' },
-  { label: 'My rentals', to: '/my-rentals', icon: 'i-lucide-history' },
   { label: 'Bookings', to: '/commissioner/bookings', icon: 'i-lucide-clipboard-list' },
   { label: 'Rentals', to: '/commissioner/rentals', icon: 'i-lucide-receipt' },
   { label: 'Calendar', to: '/commissioner/calendar', icon: 'i-lucide-calendar-days' },
   { label: 'Storefront', to: '/commissioner/storefront', icon: 'i-lucide-store' },
   { label: 'Equipment', to: '/commissioner/equipment', icon: 'i-lucide-package' },
   { label: 'Commissions', to: '/commissioner/commissions', icon: 'i-lucide-hand-coins' },
+  { label: 'My rentals', to: '/my-rentals', icon: 'i-lucide-history' },
   { label: 'New booking', to: '/commissioner/bookings/new', icon: 'i-lucide-plus' },
 ]
 

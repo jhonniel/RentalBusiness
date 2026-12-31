@@ -40,6 +40,10 @@ import {
 } from '../repositories/analytics.repository'
 import { listExtensionAmountsByRentalIds } from '../repositories/rental-extension.repository'
 import { attachCommissionSaleContext } from './commission-sale.service'
+import {
+  expensesWithoutCommissionerPriceSales,
+  paymentsWithCommissionerSales,
+} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
@@ -68,11 +72,15 @@ export async function getAdminSalesChart(client: Client, query: { month?: string
     throw new AppError('Choose a year that has already started.', 400, ERROR_CODES.VALIDATION_ERROR)
   }
 
-  const [payments, expenseRows] = await Promise.all([
+  const [analyticsPaymentRows, expenseRows] = await Promise.all([
     listAnalyticsPayments(client),
     listAnalyticsExpenses(client),
   ])
-  const expenses = await attachCommissionSaleContext(client, expenseRows)
+  const [{ payments, context }, expensesWithCommission] = await Promise.all([
+    paymentsWithCommissionerSales(client, analyticsPaymentRows),
+    attachCommissionSaleContext(client, expenseRows),
+  ])
+  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
   const periods = salesPeriodsWithData(payments, expenses, today)
 
   if (year) {
@@ -114,7 +122,7 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
   const today = calendarDateInZone()
   const monthStartsOn = monthStart(today)
 
-  const [payments, rentals, expenseRows, recurringExpenses, products, items, commissions, customerCount, openMoneyRentals, promoRentals, addons, addonItems] = await Promise.all([
+  const [analyticsPaymentRows, rentals, expenseRows, recurringExpenses, products, items, commissions, customerCount, openMoneyRentals, promoRentals, addons, addonItems] = await Promise.all([
     listAnalyticsPayments(client),
     listAnalyticsRentals(client),
     listAnalyticsExpenses(client),
@@ -132,10 +140,12 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
     ...openMoneyRentals.map(row => row.id),
     ...promoRentals.map(row => row.id),
   ])]
-  const [expenses, extensions] = await Promise.all([
+  const [{ payments, context }, expensesWithCommission, extensions] = await Promise.all([
+    paymentsWithCommissionerSales(client, analyticsPaymentRows),
     attachCommissionSaleContext(client, expenseRows),
     listExtensionAmountsByRentalIds(client, extensionIds).catch(() => []),
   ])
+  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
 
   const now = new Date()
   const days = lastCalendarDays(14, today)
@@ -198,6 +208,7 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
       commissionAmount: row.commissioner_id ? Number(row.commission_amount) || 0 : 0,
       payments: paymentRows(row.payment_transactions),
       extensions: extensionsFor(row.id),
+      shopSale: context.shopSaleById.get(row.id) ?? null,
     }
   })
 

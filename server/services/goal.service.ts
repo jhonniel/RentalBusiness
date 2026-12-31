@@ -30,7 +30,7 @@ import {
   type GoalSettingsInput,
 } from '../../utils/goal-settings'
 import { FREE_CHAT_AI } from '../../utils/maintenance-chat'
-import { paymentSaleEffect } from '../../utils/rental'
+import { salesPaymentEffect } from '../../utils/commissioner-sales'
 import { rentalPaymentBalance } from '../../utils/rental-balance'
 import {
   listAnalyticsExpenses,
@@ -44,6 +44,10 @@ import { findSettingByKey, upsertSetting } from '../repositories/setting.reposit
 import { recordAudit } from '../utils/audit'
 import { getProductAvailabilityCalendar } from './availability.service'
 import { attachCommissionSaleContext } from './commission-sale.service'
+import {
+  expensesWithoutCommissionerPriceSales,
+  paymentsWithCommissionerSales,
+} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
@@ -83,7 +87,7 @@ function bookingStatsByMonth(
     if (payment.rental_id == null || !payment.paid_at) {
       continue
     }
-    const effect = paymentSaleEffect(payment)
+    const effect = salesPaymentEffect(payment)
     if (!effect) {
       continue
     }
@@ -380,7 +384,7 @@ function commissionerSalesForMonth(input: {
     if (paidOn < input.startsOn || paidOn > input.endsOn) {
       continue
     }
-    const effect = paymentSaleEffect(payment)
+    const effect = salesPaymentEffect(payment)
     if (!effect) {
       continue
     }
@@ -414,7 +418,7 @@ function commissionerSalesForMonth(input: {
 }
 
 export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
-  const [payments, expenseRows, recurring, items, pipelineRows, commissionerRentals, settings] = await Promise.all([
+  const [paymentRows, expenseRows, recurring, items, pipelineRows, commissionerRentals, settings] = await Promise.all([
     listAnalyticsPayments(client),
     listAnalyticsExpenses(client),
     listAnalyticsRecurringExpenses(client),
@@ -423,7 +427,11 @@ export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
     listGoalCommissionerRentals(client).catch(() => []),
     loadGoalSettings(client),
   ])
-  const expenses = await attachCommissionSaleContext(client, expenseRows)
+  const [{ payments, context }, expensesWithCommission] = await Promise.all([
+    paymentsWithCommissionerSales(client, paymentRows),
+    attachCommissionSaleContext(client, expenseRows),
+  ])
+  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
 
   const today = calendarDateInZone()
   const currentMonth = monthKey(today)

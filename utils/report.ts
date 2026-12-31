@@ -23,7 +23,8 @@ import { rentalOccupiesInventory } from './rental-status'
 import { rentalPeriodDays } from './rental-window'
 import { rentalDepositHeld } from './analytics'
 import { isRefundPayment, paymentKind } from './payment'
-import { paymentDepositHeld, paymentSaleEffect } from './rental'
+import { salesPaymentEffect } from './commissioner-sales'
+import { paymentDepositHeld } from './rental'
 import { bookingFullyPaid, type BalancePaymentRow } from './rental-balance'
 import { toCsv } from './csv'
 
@@ -38,6 +39,7 @@ export interface ReportPaymentRow {
   paid_at: string | null
   created_at?: string
   metadata?: unknown
+  shopSaleEffect?: number
   rental_requests?: ReportPaymentRental | ReportPaymentRental[] | null
 }
 
@@ -182,7 +184,7 @@ export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, ends
     return [{
       uuid: payment.uuid,
       paidOn,
-      amount: paymentSaleEffect(payment),
+      amount: salesPaymentEffect(payment),
       paidAmount: refund ? -Number(payment.amount) : Number(payment.amount),
       depositHeld,
       ...(refund ? { refund: true } : {}),

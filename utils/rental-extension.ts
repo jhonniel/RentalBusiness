@@ -39,6 +39,8 @@ export function rentalActualSale(input: {
   /** Commission comes off the sale once the booking is fully paid and confirmed, even if the rental is not done. */
   status?: string | null
   fullyPaid?: boolean
+  /** Commissioner-price shop sale. When set, commission is not taken off again. */
+  shopSale?: number | null
 }) {
   const paid = input.payments.filter(payment => payment.status === 'paid')
   const main = paid
@@ -60,8 +62,12 @@ export function rentalActualSale(input: {
   const rent = Math.round(Math.max(0, input.totalAmount) * 100)
   const unpaid = Math.min(rent, pending)
   const fullyPaid = input.fullyPaid ?? unpaid === 0
+  const confirmed = Math.max(0, rent - unpaid)
+  if (input.shopSale != null) {
+    return Math.min(confirmed, Math.round(Math.max(0, input.shopSale) * 100)) / 100
+  }
   const commission = commissionDeductedFromSale(input.status, fullyPaid) ? Math.round(Math.max(0, input.commissionAmount) * 100) : 0
-  return Math.max(0, rent - unpaid - commission) / 100
+  return Math.max(0, confirmed - commission) / 100
 }
 
 export function separatelyBilledExtensionTotal(extensions: {

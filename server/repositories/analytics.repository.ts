@@ -352,3 +352,90 @@ export async function listAnalyticsAddonItems(client: Client) {
 
   return data ?? []
 }
+
+const COMMISSIONER_SALE_SELECT = `
+  id,
+  uuid,
+  commissioner_id,
+  starts_on,
+  ends_on,
+  billing_unit,
+  total_amount,
+  discount_amount,
+  wallet_amount,
+  hosted_listing,
+  hosted_floor_daily,
+  rental_items (
+    quantity,
+    daily_price,
+    line_total,
+    billing_unit,
+    products ( commissioner_daily_price, long_stay_less, long_stay_min_days )
+  ),
+  rental_addon_items ( line_total )
+`
+
+const COMMISSIONER_SALE_SELECT_NO_HOSTED = `
+  id,
+  uuid,
+  commissioner_id,
+  starts_on,
+  ends_on,
+  billing_unit,
+  total_amount,
+  discount_amount,
+  wallet_amount,
+  rental_items (
+    quantity,
+    daily_price,
+    line_total,
+    billing_unit,
+    products ( commissioner_daily_price )
+  ),
+  rental_addon_items ( line_total )
+`
+
+const COMMISSIONER_SALE_SELECT_BASIC = `
+  id,
+  uuid,
+  commissioner_id,
+  starts_on,
+  ends_on,
+  billing_unit,
+  total_amount,
+  discount_amount,
+  rental_items (
+    quantity,
+    daily_price,
+    line_total,
+    billing_unit,
+    products ( uuid )
+  )
+`
+
+function missingCommissionerSaleColumn(error: { code?: string, message?: string } | null) {
+  const text = `${error?.code ?? ''} ${error?.message ?? ''}`
+  return /hosted_listing|hosted_floor_daily|commissioner_daily_price|wallet_amount|rental_addon_items|long_stay_less|long_stay_min_days/i.test(text)
+}
+
+/** Commissioner bookings used to count shop sales at the commissioner price. */
+export async function listCommissionerSaleBookings(client: Client) {
+  const load = (select: string) => client
+    .from('rental_requests')
+    .select(select)
+    .not('commissioner_id', 'is', null)
+
+  let { data, error } = await load(COMMISSIONER_SALE_SELECT)
+  if (error && missingCommissionerSaleColumn(error)) {
+    ;({ data, error } = await load(COMMISSIONER_SALE_SELECT_NO_HOSTED))
+  }
+  if (error && missingCommissionerSaleColumn(error)) {
+    ;({ data, error } = await load(COMMISSIONER_SALE_SELECT_BASIC))
+  }
+
+  if (error) {
+    throw new AppError('We could not load commissioner sales.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return (data ?? []) as Array<Record<string, unknown>>
+}

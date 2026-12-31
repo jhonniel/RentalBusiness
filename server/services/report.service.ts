@@ -42,11 +42,25 @@ import {
   listReportUtilizationItems,
 } from '../repositories/report.repository'
 import { attachCommissionSaleContext } from './commission-sale.service'
+import {
+  expensesWithoutCommissionerPriceSales,
+  loadCommissionerSaleContext,
+  reportPaymentsWithCommissionerSales,
+} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
 async function allSaleExpenses(client: Client) {
-  return attachCommissionSaleContext(client, await listReportSaleExpenses(client))
+  const [expenses, context] = await Promise.all([
+    attachCommissionSaleContext(client, await listReportSaleExpenses(client)),
+    loadCommissionerSaleContext(client),
+  ])
+  return expensesWithoutCommissionerPriceSales(expenses, context)
+}
+
+async function salePayments(client: Client) {
+  const { payments } = await reportPaymentsWithCommissionerSales(client, await listReportPayments(client))
+  return payments
 }
 
 async function saleExpenses(client: Client, startsOn: string, endsOn: string) {
@@ -69,7 +83,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   if (type === 'overview') {
     const previousRange = previousReportRange(startsOn, endsOn)
     const [payments, everyExpense, recordedExpenses, bookings, previousBookings] = await Promise.all([
-      listReportPayments(client),
+      salePayments(client),
       allSaleExpenses(client),
       listReportExpenses(client, startsOn, endsOn),
       listReportBookings(client, startsOn, endsOn),
@@ -123,7 +137,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
 
   if (type === 'sales') {
     const [payments, expenses] = await Promise.all([
-      listReportPayments(client),
+      salePayments(client),
       saleExpenses(client, startsOn, endsOn),
     ])
     const rows = toSalesRows(payments, startsOn, endsOn)
@@ -195,7 +209,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
 
   if (type === 'profit') {
     const [payments, expenses] = await Promise.all([
-      listReportPayments(client),
+      salePayments(client),
       saleExpenses(client, startsOn, endsOn),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)

@@ -134,6 +134,8 @@ export async function recastRentalWallet(admin: Client, rentalUuid: string) {
     totalAmount,
     depositAmount: rental.depositAmount,
   }))
+  const { resyncHostedCommissionForRental } = await import('./commissioner.service')
+  await resyncHostedCommissionForRental(admin, rental.uuid)
   return toPublicRental(updated)
 }
 
@@ -243,6 +245,8 @@ async function applyWalletToRental(
     next: { walletAmount: nextAmount, totalAmount } as unknown as Json,
   })
 
+  const { resyncHostedCommissionForRental } = await import('./commissioner.service')
+  await resyncHostedCommissionForRental(admin, rental.uuid)
   const credited = await findRentalByUuid(admin, rental.uuid)
   return toPublicRental(credited ?? row)
 }
@@ -294,6 +298,8 @@ async function removeWalletFromRental(event: H3Event, rentalUuid: string, custom
     next: { walletAmount: 0, totalAmount } as unknown as Json,
   })
 
+  const { resyncHostedCommissionForRental } = await import('./commissioner.service')
+  await resyncHostedCommissionForRental(admin, rental.uuid)
   return toPublicRental(row)
 }
 

@@ -19,7 +19,9 @@ import type { RentalFeedbackSummary } from '../../types/feedback'
 import type { SendFeedbackLinkInput } from '../../utils/feedback-validation'
 import type { SendWaiverInviteInput } from '../../utils/waiver-validation'
 import { listLatestFeedbackByRentalIds, type FeedbackRequestRow } from '../repositories/feedback.repository'
+import { commissionerShopSale } from '../../utils/commissioner-sales'
 import { isRentalCode, toShopRental } from '../../utils/rental'
+import { commissionerSaleBookingFromRow } from './commissioner-sales.service'
 import { promoQrPath } from '../../utils/promo-qr'
 import { isUuid } from '../../utils/slug'
 import { AppError, ERROR_CODES } from '../utils/errors'
@@ -257,7 +259,21 @@ export async function syncAssignedCommission(
       days: input.days,
       depositAmount: 0,
     })
-    const full = line.commissionAmount
+    const saved = await findRentalByUuid(client, rental.uuid) as unknown as Record<string, unknown> | null
+    const shopSale = saved
+      ? commissionerShopSale(commissionerSaleBookingFromRow({
+          ...saved,
+          commissioner_id: hosted.commissionerId,
+          hosted_listing: true,
+          hosted_floor_daily: hosted.floorDailyPrice,
+          rental_items: saved.rental_items,
+          rental_addon_items: saved.rental_addon_items,
+        }))
+      : null
+    const creditedRent = Number(saved?.total_amount ?? line.lineTotal) || 0
+    const full = shopSale == null
+      ? line.commissionAmount
+      : Math.max(0, Math.round((creditedRent - shopSale) * 100) / 100)
     const amount = input.paidRent ? commissionForPaidRent(full, input.paidRent.rent, input.paidRent.balanceDue) : full
     const commissioner = await findProfileKeyByUuid(client, hosted.commissionerUuid)
     await updateRentalCommission(client, rental.uuid, {
@@ -311,6 +327,37 @@ export async function syncAssignedCommission(
     commissionerUuid: assigned?.commissioner.uuid ?? null,
     commissionAmount: amount,
   }
+}
+
+/** After a voucher or wallet change, keep a hosted booking’s commissioner share as rent minus the shop sale. */
+export async function resyncHostedCommissionForRental(client: Client, rentalUuid: string) {
+  const { hostedContextForRental } = await import('./commissioner-hosting.service')
+  const hosted = await hostedContextForRental(rentalUuid)
+  if (!hosted) {
+    return
+  }
+  const row = await findRentalByUuid(client, rentalUuid)
+  const rental = row ? toShopRental(row as Parameters<typeof toShopRental>[0]) : null
+  const item = rental?.items[0]
+  const rentalId = Number((row as { id?: number } | null)?.id)
+  if (!row || !rental || !item?.product?.uuid || !Number.isFinite(rentalId)) {
+    return
+  }
+  await syncAssignedCommission(client, {
+    id: rentalId,
+    uuid: rental.uuid,
+    code: rental.code,
+    status: rental.status,
+  }, {
+    commissionerUuid: hosted.commissionerUuid,
+    productUuid: item.product.uuid,
+    productName: item.product.name,
+    startsOn: rental.startsOn,
+    endsOn: rental.endsOn,
+    days: rentalPeriodDays(rental.startsOn, rental.endsOn),
+    hours: rental.billedHours,
+    quantity: item.quantity,
+  })
 }
 
 async function loadOwnedRental(client: Client, profileId: number, identifier: string) {

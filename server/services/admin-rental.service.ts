@@ -175,6 +175,10 @@ async function enrichAdminRental(
   rental.hostedListing = Boolean(hosted)
   rental.hostedFloorDaily = hosted?.floorDailyPrice ?? null
   rental.hostedListedDaily = hosted?.listedDailyPrice ?? null
+  if (rental.commissioner) {
+    const { attachShopCommissionerPrices } = await import('./commissioner-sales.service')
+    await attachShopCommissionerPrices(client, rental)
+  }
   return rental
 }
 
@@ -209,10 +213,11 @@ export async function listAdminRentals(client: Client, query: {
   const now = new Date()
   const rentalIds = rows.map(row => row.id)
   const doneIds = rows.filter(row => canSendFeedback(row.status as RentalStatus)).map(row => row.id)
-  const [extensions, feedback, deviceCounts] = await Promise.all([
+  const [extensions, feedback, deviceCounts, commissionerSales] = await Promise.all([
     listExtensionAmountsByRentalIds(client, rentalIds).catch(() => []),
     listLatestFeedbackByRentalIds(client, doneIds).catch(() => new Map<number, FeedbackRequestRow>()),
     countActiveAssignmentsByRentalIds(client, rentalIds).catch(() => new Map<number, number>()),
+    import('./commissioner-sales.service').then(module => module.loadCommissionerSaleContext(client)).catch(() => null),
   ])
   return {
     items: rows.map((row) => {
@@ -249,6 +254,7 @@ export async function listAdminRentals(client: Client, query: {
           pendingBalance: paymentBalance?.balanceDue ?? 0,
           status: rental.status,
           fullyPaid: rentalBalanceUnpaid(paymentBalance) === 0 && unpaidExtensionAmount(payments, rentalExtensions) === 0 && Boolean(payments.some(payment => payment.status === 'paid')),
+          shopSale: commissionerSales?.shopSaleById.get(row.id) ?? null,
         }),
       }
     }),
