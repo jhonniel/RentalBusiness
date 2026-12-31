@@ -203,6 +203,8 @@ Phase 13 additions:
 - CSV export is rate-limited and written to the audit log
 - Report math stays in `utils/report.ts`; pages display API results
 - Public report payloads and CSV files omit internal ids
+- Late-fee and cancel report rows use rental `uuid`/`code` only. Void reasons and cancel reasons are operational notes. Customer emails and phones stay off report payloads. Missing `rental_late_fees` returns empty late-fee rows instead of failing the rest of Reports.
+- The dashboard sales eye also hides Reports Actual sales, Booking value, Expenses, and Net profit with one asterisk per digit. The same `jry-admin-dashboard-sales-visible` cookie is used. CSV exports still contain the real amounts.
 
 Phase 15 additions:
 

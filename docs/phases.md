@@ -365,6 +365,10 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 129 — Reports show canceled bookings and late fees (completed)
+
+Admin → Reports now lists canceled and rejected bookings with the cancel date, reason, and any paid amount kept on cancel. A **Late fees** report lists paid, still due, and voided late fees, including the void reason. A voided fee keeps the amount from the void time. Overview cards add canceled bookings, rejected bookings, refunds, voucher and wallet discounts, late fees paid, and late fees voided. The sales report shows payment kind, refunds, and late-fee payments. If the late-fee table is missing, those late-fee rows stay empty and the other reports still load. No new SQL.
+
 ## Phase 128 — Commissioner sales use the commissioner price (completed)
 
 Admin Actual sales for a booking with a commissioner and a commissioner price count that commissioner price, not the customer daily price. If the booking applied Less per day, that less comes off the commissioner price. A voucher or wallet credit also comes off. The shop sale never goes above the rent the customer pays. That commissioner-price sale is counted when rent is paid. The booking commission is not taken off those sales a second time. Shop bookings without a commissioner price keep the old rule: paid rent, then commission once the booking is fully paid and confirmed. Dashboard, the sales chart, Goal, Promo Sale, booking Actual sale, and finance reports use this rule. A hosted booking’s commissioner share is rent minus that shop sale after a voucher or wallet change. No new SQL.

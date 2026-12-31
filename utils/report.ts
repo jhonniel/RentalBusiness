@@ -4,6 +4,7 @@ import type {
   ExpenseReportRow,
   FinanceSummary,
   InventoryReportRow,
+  LateFeeReportRow,
   ProfitReportRow,
   RentalReportRow,
   ReportBreakdownPoint,
@@ -25,6 +26,7 @@ import { rentalDepositHeld } from './analytics'
 import { isRefundPayment, paymentKind } from './payment'
 import { salesPaymentEffect } from './commissioner-sales'
 import { paymentDepositHeld } from './rental'
+import { buildLateFee, LATE_FEE_OUT_STATUSES, LATE_FEE_TYPE_LABELS, type LateFeeRecord, type LateFeeType } from './late-fee'
 import { bookingFullyPaid, type BalancePaymentRow } from './rental-balance'
 import { toCsv } from './csv'
 
@@ -78,6 +80,91 @@ export interface ReportRentalRow {
   } | {
     first_name: string
     last_name: string
+  }[] | null
+  payment_transactions?: Array<{
+    amount: number
+    status: string
+    metadata?: unknown
+  }> | {
+    amount: number
+    status: string
+    metadata?: unknown
+  } | null
+  cancelledOn?: string | null
+  cancelReason?: string | null
+  retainedAmount?: number
+}
+
+export interface ReportLateFeeRow {
+  uuid: string
+  fee_type: LateFeeType
+  custom_amount: number | null
+  stopped_at: string | null
+  paid_amount: number | null
+  paid_at: string | null
+  voided_at: string | null
+  void_reason: string | null
+  rental_requests?: ReportLateFeeRental | ReportLateFeeRental[] | null
+}
+
+export interface ReportLateFeeRental {
+  uuid: string
+  code: string
+  status: RentalStatus
+  return_at: string | null
+  billing_unit?: string | null
+  rental_items?: Array<{
+    quantity: number
+    daily_price: number
+    billing_unit?: string | null
+    products?: {
+      late_fee?: number | null
+      hourly_late_fee?: number | null
+    } | Array<{
+      late_fee?: number | null
+      hourly_late_fee?: number | null
+    }> | null
+  }> | null
+}
+
+export interface ReportCancelRow {
+  created_at: string
+  note: string | null
+  to_status: string
+  rental_requests?: {
+    uuid: string
+    code: string
+    status: RentalStatus
+    starts_on: string
+    ends_on: string
+    total_amount: number
+    payment_transactions?: Array<{
+      amount: number
+      status: string
+      metadata?: unknown
+    }> | {
+      amount: number
+      status: string
+      metadata?: unknown
+    } | null
+    profiles?: ReportRentalRow['profiles']
+  } | {
+    uuid: string
+    code: string
+    status: RentalStatus
+    starts_on: string
+    ends_on: string
+    total_amount: number
+    payment_transactions?: Array<{
+      amount: number
+      status: string
+      metadata?: unknown
+    }> | {
+      amount: number
+      status: string
+      metadata?: unknown
+    } | null
+    profiles?: ReportRentalRow['profiles']
   }[] | null
 }
 
@@ -192,6 +279,7 @@ export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, ends
       method: payment.payment_method,
       rentalUuid: rental?.uuid ?? null,
       rentalCode: rental?.code ?? null,
+      kind: refund ? 'refund' : paymentKind(payment.metadata),
     }]
   })
 }
@@ -233,7 +321,8 @@ export function toProfitRows(sales: SalesReportRow[], expenses: ExpenseReportRow
 
 export function toRentalRows(rentals: ReportRentalRow[], startsOn: string, endsOn: string): RentalReportRow[] {
   return rentals
-    .filter(rental => overlapDayCount(rental.starts_on, rental.ends_on, startsOn, endsOn) > 0)
+    .filter(rental => overlapDayCount(rental.starts_on, rental.ends_on, startsOn, endsOn) > 0
+      || Boolean(rental.cancelledOn && inCalendarRange(rental.cancelledOn, startsOn, endsOn)))
     .map((rental) => {
       const customer = first(rental.profiles)
       return {
@@ -244,8 +333,278 @@ export function toRentalRows(rentals: ReportRentalRow[], startsOn: string, endsO
         endsOn: rental.ends_on,
         totalAmount: Number(rental.total_amount),
         customerName: customer ? `${customer.first_name} ${customer.last_name}`.trim() : null,
+        cancelledOn: rental.cancelledOn ?? null,
+        cancelReason: rental.cancelReason ?? null,
+        retainedAmount: Math.max(0, Number(rental.retainedAmount ?? 0) || 0),
       }
     })
+    .sort((left, right) => (right.cancelledOn || right.startsOn).localeCompare(left.cancelledOn || left.startsOn))
+}
+
+export function rentalReportSummary(rows: RentalReportRow[]) {
+  const canceled = rows.filter(row => row.status === 'cancelled')
+  return {
+    count: rows.length,
+    totalAmount: roundMoney(rows.reduce((sum, row) => sum + row.totalAmount, 0)),
+    canceledCount: canceled.length,
+    canceledValue: roundMoney(canceled.reduce((sum, row) => sum + row.totalAmount, 0)),
+    rejectedCount: rows.filter(row => row.status === 'rejected').length,
+  }
+}
+
+function cancelRental(row: ReportCancelRow) {
+  return first(row.rental_requests)
+}
+
+function paymentsOf(rental: NonNullable<ReturnType<typeof cancelRental>>) {
+  const payments = rental.payment_transactions
+  if (!payments) {
+    return []
+  }
+  return Array.isArray(payments) ? payments : [payments]
+}
+
+export function withRentalCancels(rentals: ReportRentalRow[], cancels: ReportCancelRow[], startsOn: string, endsOn: string): ReportRentalRow[] {
+  const latest = new Map<string, ReportCancelRow>()
+  for (const cancel of cancels) {
+    const rental = cancelRental(cancel)
+    if (!rental || (cancel.to_status !== 'cancelled' && cancel.to_status !== 'rejected')) {
+      continue
+    }
+    const current = latest.get(rental.uuid)
+    if (!current || cancel.created_at > current.created_at) {
+      latest.set(rental.uuid, cancel)
+    }
+  }
+
+  const byUuid = new Map(rentals.map(rental => [rental.uuid, { ...rental }]))
+  for (const [uuid, cancel] of latest) {
+    const cancelledOn = calendarDateInZone(cancel.created_at)
+    const nested = cancelRental(cancel)
+    if (!nested) {
+      continue
+    }
+    const existing = byUuid.get(uuid)
+    const rental = existing ?? {
+      uuid: nested.uuid,
+      code: nested.code,
+      status: nested.status,
+      starts_on: nested.starts_on,
+      ends_on: nested.ends_on,
+      total_amount: nested.total_amount,
+      profiles: nested.profiles,
+    }
+    if (existing || inCalendarRange(cancelledOn, startsOn, endsOn) || overlapDayCount(rental.starts_on, rental.ends_on, startsOn, endsOn) > 0) {
+      byUuid.set(uuid, {
+        ...rental,
+        cancelledOn,
+        cancelReason: cancelReasonFromNote(cancel.note),
+        retainedAmount: retainedAmountFromPayments(paymentsOf(nested)),
+      })
+    }
+  }
+
+  return [...byUuid.values()].map((rental) => {
+    if (rental.status !== 'cancelled' && rental.status !== 'rejected') {
+      return rental
+    }
+    const payments = Array.isArray(rental.payment_transactions)
+      ? rental.payment_transactions
+      : rental.payment_transactions
+        ? [rental.payment_transactions]
+        : []
+    return {
+      ...rental,
+      cancelledOn: rental.cancelledOn ?? (inCalendarRange(rental.starts_on, startsOn, endsOn) ? rental.starts_on : null),
+      retainedAmount: rental.retainedAmount ?? retainedAmountFromPayments(payments),
+    }
+  })
+}
+
+export function cancelReasonFromNote(note: string | null | undefined) {
+  const match = String(note || '').match(/Reason:\s*(.+)$/i)
+  return match?.[1]?.trim() || null
+}
+
+export function retainedAmountFromPayments(payments: Array<{ amount: number, status: string, metadata?: unknown }> | null | undefined) {
+  const rows = payments ?? []
+  return rows.reduce((sum, payment) => {
+    if (payment.status !== 'paid' || !payment.metadata || typeof payment.metadata !== 'object' || Array.isArray(payment.metadata)) {
+      return sum
+    }
+    const record = payment.metadata as { retainedAmount?: unknown, nonRefundable?: unknown }
+    if (record.nonRefundable !== true) {
+      return sum
+    }
+    return sum + Math.max(0, Number(record.retainedAmount ?? payment.amount) || 0)
+  }, 0)
+}
+
+function lateFeeRental(row: ReportLateFeeRow) {
+  const rental = first(row.rental_requests)
+  if (!rental?.return_at) {
+    return null
+  }
+  return {
+    rental,
+    fee: buildLateFee({
+      status: rental.status,
+      returnAt: rental.return_at,
+      billingUnit: rental.billing_unit === 'hour' ? 'hour' : 'day',
+      items: (rental.rental_items ?? []).map((item, index) => ({
+        uuid: `item-${index}`,
+        quantity: item.quantity,
+        dailyPrice: Number(item.daily_price) || 0,
+        lineTotal: 0,
+        billingUnit: item.billing_unit === 'hour' ? 'hour' as const : 'day' as const,
+        product: {
+          uuid: `product-${index}`,
+          slug: 'item',
+          name: 'Equipment',
+          sku: 'ITEM',
+          depositAmount: 0,
+          lateFee: Number(first(item.products)?.late_fee ?? 0) || 0,
+          hourlyLateFee: Number(first(item.products)?.hourly_late_fee ?? 0) || 0,
+          replacementValue: null,
+        },
+      })),
+    }, {
+      uuid: row.uuid,
+      rental_id: 0,
+      fee_type: row.fee_type,
+      custom_amount: row.custom_amount,
+      stopped_at: row.stopped_at ?? row.voided_at,
+      paid_amount: row.paid_amount,
+      paid_at: row.paid_at,
+      voided_at: row.voided_at,
+      void_reason: row.void_reason,
+    } satisfies LateFeeRecord, true, row.voided_at ? new Date(row.voided_at) : new Date()),
+  }
+}
+
+export function toLateFeeRows(rows: ReportLateFeeRow[], startsOn: string, endsOn: string): LateFeeReportRow[] {
+  return rows.flatMap((row) => {
+    const mapped = lateFeeRental(row)
+    if (!mapped) {
+      return []
+    }
+    const status = mapped.fee.status
+    if (status !== 'paid' && status !== 'void' && status !== 'due' && status !== 'accruing') {
+      return []
+    }
+    const today = calendarDateInZone()
+    const recordedOn = calendarDateInZone(row.paid_at || row.voided_at || mapped.rental.return_at || '')
+    const openInRange = (status === 'due' || status === 'accruing')
+      && inCalendarRange(today, startsOn, endsOn)
+      && Boolean(recordedOn && recordedOn <= today)
+    if (!recordedOn || (!inCalendarRange(recordedOn, startsOn, endsOn) && !openInRange)) {
+      return []
+    }
+    return [{
+      uuid: row.uuid,
+      rentalUuid: mapped.rental.uuid,
+      rentalCode: mapped.rental.code,
+      status,
+      type: LATE_FEE_TYPE_LABELS[mapped.fee.type],
+      amount: mapped.fee.amount,
+      recordedOn,
+      paidOn: row.paid_at ? calendarDateInZone(row.paid_at) : null,
+      voidedOn: row.voided_at ? calendarDateInZone(row.voided_at) : null,
+      voidReason: row.void_reason,
+    }]
+  }).sort((left, right) => right.recordedOn.localeCompare(left.recordedOn))
+}
+
+export function lateFeeReportSummary(rows: LateFeeReportRow[]) {
+  const paid = rows.filter(row => row.status === 'paid')
+  const voided = rows.filter(row => row.status === 'void')
+  const due = rows.filter(row => row.status === 'due' || row.status === 'accruing')
+  const sum = (list: LateFeeReportRow[]) => roundMoney(list.reduce((total, row) => total + row.amount, 0))
+  return {
+    count: rows.length,
+    paid: sum(paid),
+    voided: sum(voided),
+    due: sum(due),
+    paidCount: paid.length,
+    voidedCount: voided.length,
+    dueCount: due.length,
+  }
+}
+
+export function salesAdjustmentTotals(rows: SalesReportRow[]) {
+  return {
+    refunds: roundMoney(rows.filter(row => row.refund).reduce((sum, row) => sum + Math.abs(row.amount), 0)),
+    lateFees: roundMoney(rows.filter(row => row.kind === 'late_fee').reduce((sum, row) => sum + row.amount, 0)),
+  }
+}
+
+const PAYMENT_KIND_LABELS: Record<SalesReportRow['kind'], string> = {
+  booking: 'Booking',
+  extension: 'Extension',
+  late_fee: 'Late fee',
+  balance: 'Balance',
+  refund: 'Refund',
+  deposit: 'Deposit',
+}
+
+export function paymentKindLabel(kind: SalesReportRow['kind']) {
+  return PAYMENT_KIND_LABELS[kind]
+}
+
+export function unsavedLateFeeRows(rentals: ReportLateFeeRental[], storedRentalUuids: Set<string>): ReportLateFeeRow[] {
+  return rentals.flatMap((rental) => {
+    if (storedRentalUuids.has(rental.uuid) || !LATE_FEE_OUT_STATUSES.includes(rental.status) || !rental.return_at) {
+      return []
+    }
+    return [{
+      uuid: rental.uuid,
+      fee_type: (rental.billing_unit === 'hour' ? 'hourly' : 'schedule') as LateFeeType,
+      custom_amount: null,
+      stopped_at: null,
+      paid_amount: null,
+      paid_at: null,
+      voided_at: null,
+      void_reason: null,
+      rental_requests: rental,
+    }]
+  })
+}
+
+export function cancelReportStats(
+  bookings: ReportBookingRow[],
+  cancels: ReportCancelRow[],
+  startsOn: string,
+  endsOn: string,
+) {
+  const canceled = new Map<string, number>()
+  const rejected = new Set<string>()
+  for (const booking of bookings) {
+    const key = booking.uuid || `${booking.starts_on}:${booking.ends_on}:${booking.total_amount}:${booking.status}`
+    if (booking.status === 'cancelled' && inCalendarRange(booking.starts_on, startsOn, endsOn)) {
+      canceled.set(key, Number(booking.total_amount) || 0)
+    }
+    if (booking.status === 'rejected' && inCalendarRange(booking.starts_on, startsOn, endsOn)) {
+      rejected.add(key)
+    }
+  }
+  for (const cancel of cancels) {
+    const rental = cancelRental(cancel)
+    const cancelledOn = calendarDateInZone(cancel.created_at)
+    if (!rental || !inCalendarRange(cancelledOn, startsOn, endsOn)) {
+      continue
+    }
+    if (cancel.to_status === 'cancelled') {
+      canceled.set(rental.uuid, Number(rental.total_amount) || 0)
+    }
+    if (cancel.to_status === 'rejected') {
+      rejected.add(rental.uuid)
+    }
+  }
+  return {
+    canceledBookings: canceled.size,
+    canceledValue: roundMoney([...canceled.values()].reduce((sum, amount) => sum + amount, 0)),
+    rejectedBookings: rejected.size,
+  }
 }
 
 export function toInventoryRows(products: ReportProductRow[]): InventoryReportRow[] {
@@ -608,11 +967,14 @@ export function commissionsByCommissioner(rows: CommissionReportRow[]): ReportCo
 }
 
 export interface ReportBookingRow {
+  uuid?: string
   status: RentalStatus
   starts_on: string
   ends_on: string
   billing_unit?: string | null
   total_amount: number
+  discount_amount?: number | null
+  wallet_amount?: number | null
   rental_items?: Array<{
     quantity: number
     line_total: number
@@ -639,6 +1001,10 @@ export function bookingStats(rows: ReportBookingRow[], startsOn: string, endsOn:
       value: Number(item.line_total),
     })))).slice(0, 8),
     rentalsByStatus: breakdown(inRange.map(row => ({ label: row.status, value: 1 }))),
+    discounts: roundMoney(booked.reduce((sum, row) => sum + Math.max(0, Number(row.discount_amount ?? 0) || 0) + Math.max(0, Number(row.wallet_amount ?? 0) || 0), 0)),
+    canceledBookings: inRange.filter(row => row.status === 'cancelled').length,
+    canceledValue: roundMoney(inRange.filter(row => row.status === 'cancelled').reduce((sum, row) => sum + Number(row.total_amount), 0)),
+    rejectedBookings: inRange.filter(row => row.status === 'rejected').length,
   }
 }
 
@@ -660,8 +1026,8 @@ export function toReportCsv(report: AdminReport): string {
       )
     case 'sales':
       return toCsv(
-        ['paidOn', 'amount', 'currency', 'method', 'rentalCode', 'uuid'],
-        report.rows.map(row => [row.paidOn, row.amount, row.currency, row.method, row.rentalCode, row.uuid]),
+        ['paidOn', 'kind', 'amount', 'currency', 'method', 'rentalCode', 'uuid'],
+        report.rows.map(row => [row.paidOn, row.kind, row.amount, row.currency, row.method, row.rentalCode, row.uuid]),
       )
     case 'expenses':
       return toCsv(
@@ -675,8 +1041,13 @@ export function toReportCsv(report: AdminReport): string {
       )
     case 'rentals':
       return toCsv(
-        ['code', 'status', 'startsOn', 'endsOn', 'totalAmount', 'customerName', 'uuid'],
-        report.rows.map(row => [row.code, row.status, row.startsOn, row.endsOn, row.totalAmount, row.customerName, row.uuid]),
+        ['code', 'status', 'startsOn', 'endsOn', 'cancelledOn', 'cancelReason', 'retainedAmount', 'totalAmount', 'customerName', 'uuid'],
+        report.rows.map(row => [row.code, row.status, row.startsOn, row.endsOn, row.cancelledOn, row.cancelReason, row.retainedAmount, row.totalAmount, row.customerName, row.uuid]),
+      )
+    case 'late-fees':
+      return toCsv(
+        ['recordedOn', 'rentalCode', 'status', 'type', 'amount', 'paidOn', 'voidedOn', 'voidReason', 'uuid'],
+        report.rows.map(row => [row.recordedOn, row.rentalCode, row.status, row.type, row.amount, row.paidOn, row.voidedOn, row.voidReason, row.uuid]),
       )
     case 'inventory':
       return toCsv(

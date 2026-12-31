@@ -7,22 +7,27 @@ import { calendarDateInZone } from '../../utils/datetime'
 import { monthStart, saleReportExpenses, salesDelta } from '../../utils/analytics'
 import {
   bookingStats,
+  cancelReportStats,
   commissionsByCommissioner,
   expensesByCategory,
   expensesByVendor,
   commissionStatusTotals,
   expenseStatusTotals,
   financeSummary,
+  lateFeeReportSummary,
   previousReportRange,
+  rentalReportSummary,
   reportBucketFor,
   reportFilename,
   reportMeta,
+  salesAdjustmentTotals,
   salesByMethod,
   toCommissionRows,
   toExpenseRows,
   toInventoryRows,
   toActualMonths,
   toActualTrend,
+  toLateFeeRows,
   toMonthGroups,
   toProfitRows,
   toRentalRows,
@@ -30,11 +35,17 @@ import {
   toSalesRows,
   toTrendPoints,
   toUtilizationRows,
+  unsavedLateFeeRows,
+  withRentalCancels,
 } from '../../utils/report'
+import type { ReportCancelRow, ReportLateFeeRental, ReportLateFeeRow, ReportRentalRow } from '../../utils/report'
 import { recordAudit } from '../utils/audit'
 import {
   listReportBookings,
+  listReportCancelHistory,
   listReportExpenses,
+  listReportLateFees,
+  listReportLateRentals,
   listReportPayments,
   listReportSaleExpenses,
   listReportProducts,
@@ -67,6 +78,18 @@ async function saleExpenses(client: Client, startsOn: string, endsOn: string) {
   return saleReportExpenses(await allSaleExpenses(client), startsOn, endsOn)
 }
 
+function lateFeeRowsFor(lateFees: unknown[], lateRentals: unknown[], startsOn: string, endsOn: string) {
+  const stored = lateFees as ReportLateFeeRow[]
+  const storedUuids = new Set(stored.flatMap((row) => {
+    const rental = Array.isArray(row.rental_requests) ? row.rental_requests[0] : row.rental_requests
+    return rental?.uuid ? [rental.uuid] : []
+  }))
+  return toLateFeeRows([
+    ...stored,
+    ...unsavedLateFeeRows(lateRentals as ReportLateFeeRental[], storedUuids),
+  ], startsOn, endsOn)
+}
+
 function range(query: ReportQuery) {
   const today = calendarDateInZone()
   return {
@@ -82,12 +105,15 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
 
   if (type === 'overview') {
     const previousRange = previousReportRange(startsOn, endsOn)
-    const [payments, everyExpense, recordedExpenses, bookings, previousBookings] = await Promise.all([
+    const [payments, everyExpense, recordedExpenses, bookings, previousBookings, cancels, lateFees, lateRentals] = await Promise.all([
       salePayments(client),
       allSaleExpenses(client),
       listReportExpenses(client, startsOn, endsOn),
       listReportBookings(client, startsOn, endsOn),
       listReportBookings(client, previousRange.startsOn, previousRange.endsOn),
+      listReportCancelHistory(client),
+      listReportLateFees(client),
+      listReportLateRentals(client),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(saleReportExpenses(everyExpense, startsOn, endsOn), startsOn, endsOn)
@@ -104,6 +130,10 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
     })
     const commissionRows = toCommissionRows(toExpenseRows(recordedExpenses, startsOn, endsOn))
     const stats = bookingStats(bookings, startsOn, endsOn)
+    const cancelStats = cancelReportStats(bookings, cancels as unknown as ReportCancelRow[], startsOn, endsOn)
+    const lateFeeRows = lateFeeRowsFor(lateFees, lateRentals, startsOn, endsOn)
+    const lateFeeTotals = lateFeeReportSummary(lateFeeRows)
+    const adjustments = salesAdjustmentTotals(sales)
     const trend = toActualTrend(toTrendPoints(sales, expenseRows, startsOn, endsOn, bucket))
     return {
       ...meta,
@@ -120,6 +150,13 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
         averageBooking: stats.averageBooking,
         unclaimedCommissions: commissionRows.filter(row => row.status === 'unclaimed').reduce((sum, row) => sum + row.amount, 0),
         collectedCommissions: commissionRows.filter(row => row.status === 'collected').reduce((sum, row) => sum + row.amount, 0),
+        canceledBookings: cancelStats.canceledBookings,
+        canceledValue: cancelStats.canceledValue,
+        rejectedBookings: cancelStats.rejectedBookings,
+        refunds: adjustments.refunds,
+        lateFeesPaid: lateFeeTotals.paid,
+        lateFeesVoided: lateFeeTotals.voided,
+        discounts: stats.discounts,
       },
       charts: {
         bucket,
@@ -154,6 +191,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
         paid: Math.round(rows.reduce((sum, row) => sum + (row.paidAmount ?? row.amount), 0) * 100) / 100,
         depositsHeld: Math.round(rows.reduce((sum, row) => sum + (row.depositHeld ?? 0), 0) * 100) / 100,
         commissions: totals.commissions,
+        ...salesAdjustmentTotals(rows),
       },
       charts: {
         bucket,
@@ -228,11 +266,33 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
   }
 
   if (type === 'rentals') {
-    const rows = toRentalRows(await listReportRentals(client, startsOn, endsOn), startsOn, endsOn)
+    const [rentals, cancels] = await Promise.all([
+      listReportRentals(client, startsOn, endsOn),
+      listReportCancelHistory(client),
+    ])
+    const rows = toRentalRows(
+      withRentalCancels(rentals as unknown as ReportRentalRow[], cancels as unknown as ReportCancelRow[], startsOn, endsOn),
+      startsOn,
+      endsOn,
+    )
     return {
       ...meta,
       type,
-      summary: { count: rows.length, totalAmount: rows.reduce((sum, row) => sum + row.totalAmount, 0) },
+      summary: rentalReportSummary(rows),
+      rows,
+    }
+  }
+
+  if (type === 'late-fees') {
+    const [lateFees, lateRentals] = await Promise.all([
+      listReportLateFees(client),
+      listReportLateRentals(client),
+    ])
+    const rows = lateFeeRowsFor(lateFees, lateRentals, startsOn, endsOn)
+    return {
+      ...meta,
+      type,
+      summary: lateFeeReportSummary(rows),
       rows,
     }
   }

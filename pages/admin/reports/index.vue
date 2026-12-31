@@ -2,11 +2,12 @@
 import type { AdminReport, ReportBarItem, ReportCharts, ReportComparison, ReportType } from '~/types/report'
 import AdminDeltaBadge from '~/components/admin/AdminDeltaBadge.vue'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
-import { REPORT_TYPES } from '~/types/report'
+import { REPORT_TYPE_LABELS, REPORT_TYPES } from '~/types/report'
 import { calendarDateInZone } from '~/utils/datetime'
 import { monthStart } from '~/utils/analytics'
 import { monthBounds, monthKey } from '~/utils/calendar'
-import { paymentMethodLabel } from '~/utils/report'
+import { paymentKindLabel, paymentMethodLabel } from '~/utils/report'
+import { maskCountedAmount } from '~/utils/count-up'
 
 definePageMeta({
   layout: 'admin',
@@ -22,6 +23,17 @@ const type = ref<ReportType>('overview')
 const startsOn = ref(monthStart(calendarDateInZone()))
 const endsOn = ref(monthBounds(monthKey(calendarDateInZone())).endsOn)
 const { formatMoney } = useCurrency()
+const salesVisible = useCookie('jry-admin-dashboard-sales-visible', {
+  default: () => true,
+  sameSite: 'lax',
+  maxAge: 60 * 60 * 24 * 365,
+})
+const HIDDEN_REPORT_AMOUNTS = new Set(['Actual sales', 'Booking value', 'Expenses', 'Net profit', 'Profit'])
+
+function reportMoney(label: string, amount: number) {
+  const value = formatMoney(amount)
+  return !salesVisible.value && HIDDEN_REPORT_AMOUNTS.has(label) ? maskCountedAmount(value) : value
+}
 
 const query = computed(() => ({
   startsOn: startsOn.value,
@@ -51,6 +63,7 @@ const csvHref = computed(() => {
 interface SummaryCard {
   label: string
   value: string
+  fitValue?: string
   hint?: string
   tone?: 'good' | 'bad'
   odometer?: number
@@ -76,7 +89,7 @@ const sharedFitValue = computed(() => {
 
   return summaryCards.value
     .filter(card => card.label !== 'Actual sales' && card.odometer === undefined)
-    .map(card => card.value)
+    .map(card => card.fitValue ?? card.value)
     .sort((left, right) => right.length - left.length)[0]
 })
 
@@ -89,23 +102,31 @@ const summaryCards = computed<SummaryCard[]>(() => {
   if (report.type === 'overview') {
     const summary = report.summary
     return [
-      { label: 'Actual sales', value: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid and confirmed bookings`, large: true },
-      { label: 'Expenses', value: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses', large: true },
+      { label: 'Actual sales', value: reportMoney('Actual sales', summary.actualSales), fitValue: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid and confirmed bookings`, large: true },
+      { label: 'Expenses', value: reportMoney('Expenses', summary.otherExpenses), fitValue: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses', large: true },
       { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed`, costComparison: summary.commissionsComparison, costLabel: 'commissions', large: true },
-      { label: 'Net profit', value: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit), large: true },
-      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings, large: true },
+      { label: 'Net profit', value: reportMoney('Net profit', summary.profit), fitValue: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit), large: true },
+      { label: 'Refunds', value: formatMoney(summary.refunds), hint: 'Money given back, already taken off sales', large: true },
       { label: 'Days booked', value: summary.bookedDays.toLocaleString('en-PH'), hint: 'Days rented across those bookings, counting an hourly booking as 1 day', comparison: summary.bookedDaysComparison, large: true, centered: true },
-      { label: 'Booking value', value: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions', large: true },
+      { label: 'Booking value', value: reportMoney('Booking value', summary.bookedValue), fitValue: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions', large: true },
       { label: 'Average booking', value: formatMoney(summary.averageBooking), large: true },
+      { label: 'Canceled bookings', value: String(summary.canceledBookings), hint: `${formatMoney(summary.canceledValue)} rental total`, odometer: summary.canceledBookings, large: true },
+      { label: 'Rejected bookings', value: String(summary.rejectedBookings), hint: 'Rejected bookings starting in this range', odometer: summary.rejectedBookings, large: true },
+      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings, large: true },
+      { label: 'Discounts', value: formatMoney(summary.discounts), hint: 'Voucher and wallet credit on confirmed bookings', large: true },
+      { label: 'Late fees paid', value: formatMoney(summary.lateFeesPaid), hint: 'Paid late fees in this range', large: true },
+      { label: 'Late fees voided', value: formatMoney(summary.lateFeesVoided), hint: 'Voided late fees in this range', large: true },
     ]
   }
 
   if (report.type === 'sales') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid and confirmed bookings' },
+      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.total), fitValue: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid and confirmed bookings' },
       { label: 'Paid payments', value: String(report.summary.count) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions) },
       { label: 'Deposits held', value: formatMoney(report.summary.depositsHeld), hint: 'Not counted as sales' },
+      { label: 'Refunds', value: formatMoney(report.summary.refunds), hint: 'Already taken off actual sales' },
+      { label: 'Late fees', value: formatMoney(report.summary.lateFees), hint: 'Paid late-fee payments' },
     ]
   }
 
@@ -130,9 +151,9 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'profit') {
     return [
-      { label: 'Actual sales', value: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid and confirmed bookings, deposits not counted' },
-      { label: 'Expenses', value: formatMoney(report.summary.otherExpenses) },
-      { label: 'Profit', value: formatMoney(report.summary.profit), hint: `Actual sales minus expenses · ${percent(report.summary.margin)}`, tone: profitTone(report.summary.profit) },
+      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.actualSales), fitValue: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid and confirmed bookings, deposits not counted' },
+      { label: 'Expenses', value: reportMoney('Expenses', report.summary.otherExpenses), fitValue: formatMoney(report.summary.otherExpenses) },
+      { label: 'Profit', value: reportMoney('Profit', report.summary.profit), fitValue: formatMoney(report.summary.profit), hint: `Actual sales minus expenses · ${percent(report.summary.margin)}`, tone: profitTone(report.summary.profit) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions), hint: 'Already taken off actual sales' },
     ]
   }
@@ -141,6 +162,17 @@ const summaryCards = computed<SummaryCard[]>(() => {
     return [
       { label: 'Rentals', value: String(report.summary.count) },
       { label: 'Rental totals', value: formatMoney(report.summary.totalAmount) },
+      { label: 'Canceled', value: String(report.summary.canceledCount), hint: formatMoney(report.summary.canceledValue) },
+      { label: 'Rejected', value: String(report.summary.rejectedCount) },
+    ]
+  }
+
+  if (report.type === 'late-fees') {
+    return [
+      { label: 'Late fees', value: String(report.summary.count) },
+      { label: 'Paid', value: formatMoney(report.summary.paid), hint: `${report.summary.paidCount} paid` },
+      { label: 'Voided', value: formatMoney(report.summary.voided), hint: `${report.summary.voidedCount} voided` },
+      { label: 'Still due', value: formatMoney(report.summary.due), hint: `${report.summary.dueCount} due or accruing` },
     ]
   }
 
@@ -231,7 +263,7 @@ const mobileRows = computed(() => {
     return report.rows.map(row => ({
       key: row.uuid,
       title: row.rentalCode || 'Sale',
-      meta: row.paidOn,
+      meta: `${row.paidOn} · ${paymentKindLabel(row.kind)} · ${paymentMethodLabel(row.method)}`,
       value: formatMoney(row.amount),
     }))
   }
@@ -249,8 +281,24 @@ const mobileRows = computed(() => {
     return report.rows.map(row => ({
       key: row.uuid,
       title: row.code,
-      meta: `${row.customerName || '—'} · ${row.startsOn} – ${row.endsOn}`,
+      meta: [
+        row.customerName || '—',
+        `${row.startsOn} – ${row.endsOn}`,
+        row.cancelledOn ? `Canceled ${row.cancelledOn}` : '',
+        row.cancelReason || '',
+        row.retainedAmount ? `Retained ${formatMoney(row.retainedAmount)}` : '',
+        row.status,
+      ].filter(Boolean).join(' · '),
       value: formatMoney(row.totalAmount),
+    }))
+  }
+
+  if (report.type === 'late-fees') {
+    return report.rows.map(row => ({
+      key: row.uuid,
+      title: row.rentalCode || 'Late fee',
+      meta: [row.recordedOn, row.status, row.type, row.voidReason || ''].filter(Boolean).join(' · '),
+      value: formatMoney(row.amount),
     }))
   }
 
@@ -278,7 +326,7 @@ const mobileRows = computed(() => {
       <AdminPageHeader
         eyebrow="Finance"
         title="Reports"
-        description="Sales, expenses, commissions, profit, rentals, inventory, and utilization. Totals use Asia/Manila dates. Profit is sales minus expenses and commissions."
+        description="Sales, expenses, commissions, profit, rentals, late fees, inventory, and utilization. Totals use Asia/Manila dates. Profit is sales minus expenses and commissions."
       />
       <UButton
         :to="csvHref"
@@ -299,14 +347,14 @@ const mobileRows = computed(() => {
         <span class="mb-1 block text-xs font-medium text-stone-600">Report</span>
         <select
           v-model="type"
-          class="w-full rounded-md border border-stone-200 px-3 py-2 text-sm capitalize"
+          class="w-full rounded-md border border-stone-200 px-3 py-2 text-sm"
         >
           <option
             v-for="item in REPORT_TYPES"
             :key="item"
             :value="item"
           >
-            {{ item }}
+            {{ REPORT_TYPE_LABELS[item] }}
           </option>
         </select>
       </label>
@@ -367,10 +415,28 @@ const mobileRows = computed(() => {
             :odometer="card.odometer"
             :large="card.large"
             :centered="card.centered"
-            :fit-value="index === 0 ? undefined : sharedFitValue"
+            :fit-value="index === 0 ? card.fitValue : sharedFitValue"
             :hint="card.hint || undefined"
             :value-tone="card.tone === 'bad' ? 'bad' : card.tone === 'good' ? 'good' : null"
           >
+            <template
+              v-if="card.label === 'Actual sales'"
+              #corner
+            >
+              <button
+                type="button"
+                class="inline-flex size-11 items-center justify-center rounded-full"
+                :class="index === 0 && !card.tone ? 'text-white/70 hover:bg-white/10 hover:text-white' : 'text-stone-400 hover:bg-stone-100 hover:text-stone-700'"
+                :aria-pressed="salesVisible"
+                :aria-label="salesVisible ? 'Hide sales numbers' : 'Show sales numbers'"
+                @click.stop="salesVisible = !salesVisible"
+              >
+                <UIcon
+                  :name="salesVisible ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+                  class="size-4"
+                />
+              </button>
+            </template>
             <template
               v-if="card.costComparison"
               #badge
@@ -593,6 +659,9 @@ const mobileRows = computed(() => {
                 Rental
               </th>
               <th class="px-4 py-3 font-medium">
+                Kind
+              </th>
+              <th class="px-4 py-3 font-medium">
                 Method
               </th>
               <th class="px-4 py-3 font-medium">
@@ -610,6 +679,9 @@ const mobileRows = computed(() => {
               </td>
               <td class="px-4 py-3">
                 {{ row.rentalCode || '—' }}
+              </td>
+              <td class="px-4 py-3">
+                {{ paymentKindLabel(row.kind) }}
               </td>
               <td class="px-4 py-3">
                 {{ paymentMethodLabel(row.method) }}
@@ -689,6 +761,15 @@ const mobileRows = computed(() => {
               <th class="px-4 py-3 font-medium">
                 Status
               </th>
+              <th class="px-4 py-3 font-medium">
+                Canceled on
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Reason
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Retained
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-stone-100">
@@ -697,7 +778,12 @@ const mobileRows = computed(() => {
               :key="row.uuid"
             >
               <td class="px-4 py-3">
-                {{ row.code }}
+                <NuxtLink
+                  :to="`/admin/rentals/${row.code}`"
+                  class="text-lumen-700 hover:underline"
+                >
+                  {{ row.code }}
+                </NuxtLink>
               </td>
               <td class="px-4 py-3">
                 {{ row.customerName || '—' }}
@@ -710,6 +796,77 @@ const mobileRows = computed(() => {
               </td>
               <td class="px-4 py-3">
                 <StatusBadge :status="row.status" />
+              </td>
+              <td class="px-4 py-3">
+                {{ row.cancelledOn || '—' }}
+              </td>
+              <td class="px-4 py-3 text-stone-500">
+                {{ row.cancelReason || '—' }}
+              </td>
+              <td class="px-4 py-3">
+                {{ row.retainedAmount ? formatMoney(row.retainedAmount) : '—' }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+
+        <table
+          v-else-if="data?.type === 'late-fees'"
+          class="min-w-full text-left text-sm"
+        >
+          <thead class="bg-stone-50 text-stone-500">
+            <tr>
+              <th class="px-4 py-3 font-medium">
+                Recorded
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Rental
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Type
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Amount
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Status
+              </th>
+              <th class="px-4 py-3 font-medium">
+                Void reason
+              </th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-stone-100">
+            <tr
+              v-for="row in data.rows"
+              :key="row.uuid"
+            >
+              <td class="px-4 py-3">
+                {{ row.recordedOn }}
+              </td>
+              <td class="px-4 py-3">
+                <NuxtLink
+                  v-if="row.rentalCode"
+                  :to="`/admin/rentals/${row.rentalCode}`"
+                  class="text-lumen-700 hover:underline"
+                >
+                  {{ row.rentalCode }}
+                </NuxtLink>
+                <template v-else>
+                  —
+                </template>
+              </td>
+              <td class="px-4 py-3">
+                {{ row.type }}
+              </td>
+              <td class="px-4 py-3">
+                {{ formatMoney(row.amount) }}
+              </td>
+              <td class="px-4 py-3 capitalize">
+                {{ row.status === 'void' ? 'voided' : row.status }}
+              </td>
+              <td class="px-4 py-3 text-stone-500">
+                {{ row.voidReason || '—' }}
               </td>
             </tr>
           </tbody>

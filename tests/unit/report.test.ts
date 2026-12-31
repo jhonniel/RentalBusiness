@@ -3,26 +3,33 @@ import { inclusiveDayCount, overlapDayCount } from '../../utils/datetime'
 import { toCsv } from '../../utils/csv'
 import {
   bookingStats,
+  cancelReasonFromNote,
+  cancelReportStats,
   previousReportRange,
   commissionsByCommissioner,
   expensesByCategory,
   expensesByVendor,
   expenseStatusTotals,
   expenseTotal,
+  lateFeeReportSummary,
   reportPeriodRange,
   financeSummary,
   groupMonthsByYear,
   reportBucketFor,
   reportBuckets,
+  retainedAmountFromPayments,
   salesByMethod,
   toCommissionRows,
   toExpenseRows,
+  toLateFeeRows,
   toMonthGroups,
   toReportCsv,
+  toRentalRows,
   toSalesRows,
   toActualTrend,
   toTrendPoints,
   toUtilizationRows,
+  withRentalCancels,
   commissionStatusTotals,
 } from '../../utils/report'
 import { reportQuerySchema } from '../../utils/report-validation'
@@ -310,6 +317,97 @@ describe('report charts and commissions', () => {
       ['paid', 1],
       ['pending', 1],
     ])
+    expect(stats).toMatchObject({ canceledBookings: 1, canceledValue: 900, rejectedBookings: 0, discounts: 0 })
+  })
+})
+
+describe('canceled bookings and late fees', () => {
+  it('reads the cancel reason and the amount kept on a paid cancel', () => {
+    expect(cancelReasonFromNote('Admin cancelled the booking. Reason: Customer changed dates')).toBe('Customer changed dates')
+    expect(retainedAmountFromPayments([
+      { amount: 1500, status: 'paid', metadata: { nonRefundable: true, retainedAmount: 1500 } },
+      { amount: 200, status: 'paid', metadata: { kind: 'late_fee' } },
+    ])).toBe(1500)
+  })
+
+  it('adds cancel date, reason, and retained amount to the rentals report', () => {
+    const rows = toRentalRows(withRentalCancels([
+      {
+        uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        code: 'JRY-20261201-00001',
+        status: 'cancelled',
+        starts_on: '2026-12-02',
+        ends_on: '2026-12-04',
+        total_amount: 1800,
+        profiles: { first_name: 'Ava', last_name: 'Cruz' },
+      },
+    ], [{
+      created_at: '2026-12-01T04:00:00.000Z',
+      note: 'Admin cancelled the booking. The 1500.00 PHP already paid is not refunded. Reason: Plans changed',
+      to_status: 'cancelled',
+      rental_requests: {
+        uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        code: 'JRY-20261201-00001',
+        status: 'cancelled',
+        starts_on: '2026-12-02',
+        ends_on: '2026-12-04',
+        total_amount: 1800,
+        payment_transactions: [{ amount: 1500, status: 'paid', metadata: { nonRefundable: true, retainedAmount: 1500 } }],
+        profiles: { first_name: 'Ava', last_name: 'Cruz' },
+      },
+    }], '2026-12-01', '2026-12-31'), '2026-12-01', '2026-12-31')
+
+    expect(rows).toMatchObject([{
+      code: 'JRY-20261201-00001',
+      cancelledOn: '2026-12-01',
+      cancelReason: 'Plans changed',
+      retainedAmount: 1500,
+    }])
+    expect(cancelReportStats([
+      { uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'cancelled', starts_on: '2026-12-02', ends_on: '2026-12-04', total_amount: 1800 },
+    ], [{
+      created_at: '2026-12-01T04:00:00.000Z',
+      note: 'Reason: Plans changed',
+      to_status: 'cancelled',
+      rental_requests: {
+        uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        code: 'JRY-20261201-00001',
+        status: 'cancelled',
+        starts_on: '2026-12-02',
+        ends_on: '2026-12-04',
+        total_amount: 1800,
+      },
+    }], '2026-12-01', '2026-12-31')).toEqual({ canceledBookings: 1, canceledValue: 1800, rejectedBookings: 0 })
+  })
+
+  it('freezes a voided late fee at the void time and lists it on the late-fees report', () => {
+    const rows = toLateFeeRows([{
+      uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      fee_type: 'full_day',
+      custom_amount: null,
+      stopped_at: null,
+      paid_amount: null,
+      paid_at: null,
+      voided_at: '2026-10-24T05:00:00.000Z',
+      void_reason: 'Returned early',
+      rental_requests: {
+        uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        code: 'JRY-20261024-00002',
+        status: 'active',
+        return_at: '2026-10-24T02:00:00.000Z',
+        billing_unit: 'day',
+        rental_items: [{ quantity: 1, daily_price: 900, billing_unit: 'day', products: { late_fee: 0, hourly_late_fee: 0 } }],
+      },
+    }], '2026-10-01', '2026-10-31')
+
+    expect(rows).toMatchObject([{
+      rentalCode: 'JRY-20261024-00002',
+      status: 'void',
+      amount: 900,
+      voidedOn: '2026-10-24',
+      voidReason: 'Returned early',
+    }])
+    expect(lateFeeReportSummary(rows)).toMatchObject({ count: 1, voided: 900, voidedCount: 1, paid: 0 })
   })
 })
 
@@ -343,6 +441,26 @@ describe('report csv and validation', () => {
       months: [],
       rows: [{ date: '2026-09-13', sales: 10, expenses: 4, profit: 6 }],
     })).not.toContain(',id')
+    expect(toReportCsv({
+      type: 'late-fees',
+      startsOn: '2026-10-01',
+      endsOn: '2026-10-31',
+      timezone: 'Asia/Manila',
+      currency: 'PHP',
+      summary: { count: 1, paid: 0, voided: 900, due: 0, paidCount: 0, voidedCount: 1, dueCount: 0 },
+      rows: [{
+        uuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        rentalUuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        rentalCode: 'JRY-20261024-00002',
+        status: 'void',
+        type: '1 day of rent per day late',
+        amount: 900,
+        recordedOn: '2026-10-24',
+        paidOn: null,
+        voidedOn: '2026-10-24',
+        voidReason: 'Returned early',
+      }],
+    })).toContain('voidReason')
   })
 })
 

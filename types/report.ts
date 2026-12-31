@@ -16,11 +16,24 @@ export const REPORT_TYPES = [
   'commissions',
   'profit',
   'rentals',
+  'late-fees',
   'inventory',
   'utilization',
 ] as const
 
 export type ReportType = (typeof REPORT_TYPES)[number]
+
+export const REPORT_TYPE_LABELS: Record<ReportType, string> = {
+  'overview': 'Overview',
+  'sales': 'Sales',
+  'expenses': 'Expenses',
+  'commissions': 'Commissions',
+  'profit': 'Profit',
+  'rentals': 'Rentals',
+  'late-fees': 'Late fees',
+  'inventory': 'Inventory',
+  'utilization': 'Utilization',
+}
 
 export interface ReportMeta {
   type: ReportType
@@ -42,6 +55,7 @@ export interface SalesReportRow {
   method: string | null
   rentalUuid: string | null
   rentalCode: string | null
+  kind: 'booking' | 'extension' | 'late_fee' | 'balance' | 'refund' | 'deposit'
 }
 
 export interface ExpenseReportRow {
@@ -71,6 +85,22 @@ export interface RentalReportRow {
   endsOn: string
   totalAmount: number
   customerName: string | null
+  cancelledOn: string | null
+  cancelReason: string | null
+  retainedAmount: number
+}
+
+export interface LateFeeReportRow {
+  uuid: string
+  rentalUuid: string | null
+  rentalCode: string | null
+  status: 'paid' | 'void' | 'due' | 'accruing'
+  type: string
+  amount: number
+  recordedOn: string
+  paidOn: string | null
+  voidedOn: string | null
+  voidReason: string | null
 }
 
 export interface InventoryReportRow {
@@ -184,6 +214,13 @@ export type AdminReport
       collectedCommissions: number
       expensesComparison: ReportComparison
       commissionsComparison: ReportComparison
+      canceledBookings: number
+      canceledValue: number
+      rejectedBookings: number
+      refunds: number
+      lateFeesPaid: number
+      lateFeesVoided: number
+      discounts: number
     }
     charts: ReportCharts
     months: ReportMonthGroup[]
@@ -191,7 +228,7 @@ export type AdminReport
   })
   | (ReportMeta & {
     type: 'sales'
-    summary: { count: number, total: number, average: number, paid: number, depositsHeld: number, commissions: number }
+    summary: { count: number, total: number, average: number, paid: number, depositsHeld: number, commissions: number, refunds: number, lateFees: number }
     charts: ReportCharts
     rows: SalesReportRow[]
   })
@@ -216,8 +253,13 @@ export type AdminReport
   })
   | (ReportMeta & {
     type: 'rentals'
-    summary: { count: number, totalAmount: number }
+    summary: { count: number, totalAmount: number, canceledCount: number, canceledValue: number, rejectedCount: number }
     rows: RentalReportRow[]
+  })
+  | (ReportMeta & {
+    type: 'late-fees'
+    summary: { count: number, paid: number, voided: number, due: number, paidCount: number, voidedCount: number, dueCount: number }
+    rows: LateFeeReportRow[]
   })
   | (ReportMeta & {
     type: 'inventory'
