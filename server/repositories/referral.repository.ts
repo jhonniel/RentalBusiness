@@ -121,6 +121,19 @@ export async function markInvitePrompted(client: Client, profileId: number) {
   return true
 }
 
+export async function customerHasRental(client: Client, customerId: number) {
+  const { count, error } = await (client as unknown as SupabaseClient)
+    .from('rental_requests')
+    .select('id', { count: 'exact', head: true })
+    .eq('customer_id', customerId)
+
+  if (error) {
+    throw new AppError('We could not check that account.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return (count ?? 0) > 0
+}
+
 export async function findReferralByReferee(client: Client, refereeId: number) {
   const { data, error } = await referrals(client)
     .select('uuid, referrer_id, referee_id')

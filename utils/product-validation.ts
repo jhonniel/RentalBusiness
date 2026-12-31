@@ -83,6 +83,7 @@ export const productInputSchema = z.object({
   depositAmount: money.default(0),
   lateFee: money.default(0),
   commissionPerDay: money.default(0),
+  commissionerDailyPrice: money.default(0),
   replacementValue: optionalMoney,
   hiddenPriceFields: z.array(z.enum(PRICE_FIELD_KEYS)).default([]).transform(fields => (
     PRICE_FIELD_KEYS.filter(key => fields.includes(key))
@@ -282,6 +283,7 @@ export const availabilityQuerySchema = z.object({
     value => value === '' || value === null || value === undefined ? undefined : value,
     z.coerce.number().int().min(MIN_RENTAL_HOURS, 'Choose at least 1 hour.').max(MAX_RENTAL_HOURS, 'Hourly rental can be at most 24 hours.').optional(),
   ),
+  host: z.string().trim().max(40).optional().or(z.literal('')),
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',
   path: ['productUuid'],
@@ -315,6 +317,7 @@ export const availabilityCalendarQuerySchema = z.object({
   quantity: z.coerce.number().int().min(1, 'Quantity must be at least 1.').max(99).default(1),
   from: z.string().date().optional(),
   to: z.string().date().optional(),
+  host: z.string().trim().max(40).optional().or(z.literal('')),
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',
   path: ['productUuid'],

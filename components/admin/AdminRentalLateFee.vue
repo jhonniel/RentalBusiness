@@ -13,9 +13,12 @@ import {
 import { paymentMethodLabel } from '~/utils/report'
 import { SHOP_PAYMENT_METHODS } from '~/utils/rental'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   rental: PublicRental
-}>()
+  readonly?: boolean
+}>(), {
+  readonly: false,
+})
 
 const emit = defineEmits<{
   changed: []
@@ -139,7 +142,7 @@ function markPaid() {
         </h3>
         <p class="mt-1 text-xs text-stone-500">
           Applies on its own when the equipment is not marked returned by {{ formatBusinessDateTime(fee.returnAt) }}.
-          It stops adding up when you mark the rental done or record the payment.
+          It stops adding up when the rental is marked done or the payment is recorded.
         </p>
       </div>
       <span
@@ -209,7 +212,7 @@ function markPaid() {
       />
 
       <form
-        v-if="canChangeLateFee(fee.status)"
+        v-if="!readonly && canChangeLateFee(fee.status)"
         class="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_10rem_auto] sm:items-end"
         @submit.prevent="saveType"
       >
@@ -261,7 +264,7 @@ function markPaid() {
       </form>
 
       <div
-        v-if="canPayLateFee(fee.status) || canVoidLateFee(fee.status) || fee.status === 'void'"
+        v-if="!readonly && (canPayLateFee(fee.status) || canVoidLateFee(fee.status) || fee.status === 'void')"
         class="mt-4 flex flex-wrap items-end gap-2 border-t border-stone-100 pt-4"
       >
         <template v-if="canPayLateFee(fee.status)">

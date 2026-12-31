@@ -12,8 +12,14 @@ export function customerNotificationHref(metadata: unknown): string | null {
   if (page === 'profile') {
     return '/profile'
   }
+  if (page === 'commissioner-equipment') {
+    return '/commissioner/equipment'
+  }
 
   const rentalCode = (metadata as { rentalCode?: unknown }).rentalCode
+  if (page === 'commissioner-booking' && typeof rentalCode === 'string' && isRentalCode(rentalCode)) {
+    return `/commissioner/bookings/${rentalCode}`
+  }
   if (typeof rentalCode !== 'string' || !isRentalCode(rentalCode)) {
     return null
   }

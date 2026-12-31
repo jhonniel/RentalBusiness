@@ -1,9 +1,17 @@
 <script setup lang="ts">
+import { commissionerStorefrontPathFromRedirect } from '~/utils/commissioner-storefront'
+
 const points = [
   'Check live availability before you book',
   'Sign the digital waiver in one step',
   'Pay deposits and keep receipts',
 ]
+const route = useRoute()
+const backTo = computed(() => (
+  commissionerStorefrontPathFromRedirect(route.query.redirect)
+  || commissionerStorefrontPathFromRedirect(route.query.next)
+  || '/'
+))
 </script>
 
 <template>
@@ -47,7 +55,7 @@ const points = [
       <header class="flex items-center justify-between px-4 py-5 sm:px-8 lg:justify-end">
         <AppLogo class="lg:hidden" />
         <UButton
-          to="/"
+          :to="backTo"
           color="neutral"
           variant="ghost"
           class="rounded-full"

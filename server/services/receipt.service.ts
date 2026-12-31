@@ -3,10 +3,10 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database, Json } from '../../types/database.types'
 import type { ReceiptSnapshot } from '../../types/receipt'
 import type { RentalReminderInput } from '../../utils/receipt-validation'
-import { APP_NAME, BUSINESS_CURRENCY, RECEIPT_RECEIVED_BY } from '../../utils/constants'
+import { APP_NAME, BUSINESS_CURRENCY } from '../../utils/constants'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { receiptCopyEmail, receiptIssuedEmail, rentalReminderEmail } from '../../utils/email-templates'
-import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
+import { RECEIPT_PURPOSE_LABELS, buildReceiptStatement, isReceiptNumber, paymentPurpose, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptReceivedByName, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { rentalPeriodDays } from '../../utils/rental-window'
 import { formatBookingDate, formatBusinessDate, formatBusinessDateTime } from '../../utils/datetime'
 import { LATE_FEE_TYPE_LABELS, type LateFeeType } from '../../utils/late-fee'
@@ -59,6 +59,7 @@ function buildSnapshot(input: {
   customerEmail: string | null
   business: { name: string, email: string | null, phone: string | null, address: string | null, currency: string }
   receivedBySignature?: string | null
+  receivedBy?: string | null
 }): ReceiptSnapshot {
   return {
     receiptNumber: '',
@@ -109,7 +110,7 @@ function buildSnapshot(input: {
       provider: input.payment.provider,
       paidAt: input.payment.paid_at,
     },
-    receivedBy: RECEIPT_RECEIVED_BY,
+    receivedBy: input.receivedBy || receiptReceivedByName({}),
     ...(input.receivedBySignature
       ? { receivedBySignature: input.receivedBySignature }
       : {}),
@@ -179,6 +180,14 @@ export async function issueReceiptForPayment(
   const business = await findBusinessProfile(admin)
   const rental = toPublicRental(rentalRow)
   const purpose = paymentPurpose(payment.metadata)
+  const metadata = payment.metadata && typeof payment.metadata === 'object' && !Array.isArray(payment.metadata)
+    ? payment.metadata as Record<string, unknown>
+    : {}
+  let commissionerName: string | null = null
+  if (metadata.recordedBy === 'commissioner' && rentalIdentity?.commissioner_id) {
+    const commissioner = await findProfileById(admin, rentalIdentity.commissioner_id)
+    commissionerName = [commissioner?.first_name, commissioner?.last_name].filter(Boolean).join(' ') || null
+  }
   const snapshot = await withSalePricesOnSnapshot(admin, rental, buildSnapshot({
     rental,
     payment,
@@ -188,6 +197,10 @@ export async function issueReceiptForPayment(
     customerEmail: email,
     business,
     receivedBySignature,
+    receivedBy: receiptReceivedByName({
+      recordedBy: metadata.recordedBy,
+      commissionerName,
+    }),
   }))
 
   let row

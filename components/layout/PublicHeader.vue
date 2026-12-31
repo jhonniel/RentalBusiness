@@ -1,13 +1,30 @@
 <script setup lang="ts">
 import { publicNavItems } from '~/utils/navigation'
+import { normalizeCommissionerReferralCode } from '~/utils/commissioner-referral'
+import { commissionerStorefrontPath } from '~/utils/commissioner-storefront'
+import { authPageLocation, queryRedirectPath } from '~/utils/auth'
 
+const route = useRoute()
 const mobileOpen = ref(false)
 const searchOpen = ref(false)
 const search = ref('')
 const router = useRouter()
 const { isAuthenticated, homePath, logout, profile } = useAuth()
+const storefrontToken = computed(() => {
+  if (route.path.startsWith('/c/')) {
+    return normalizeCommissionerReferralCode(route.params.id) || ''
+  }
+  const host = Array.isArray(route.query.host) ? route.query.host[0] : route.query.host
+  return route.path.startsWith('/rentals/new') ? (normalizeCommissionerReferralCode(host) || '') : ''
+})
+const catalogPath = computed(() => storefrontToken.value ? commissionerStorefrontPath(storefrontToken.value) : '/products')
+const guestAuthRedirect = computed(() => storefrontToken.value ? queryRedirectPath(route.fullPath) : undefined)
+const signInTo = computed(() => authPageLocation('/login', guestAuthRedirect.value))
+const registerTo = computed(() => authPageLocation('/register', guestAuthRedirect.value))
 const visibleNavItems = computed(() =>
-  publicNavItems.filter(item => item.enabled && item.to && (!item.authRequired || isAuthenticated.value)),
+  publicNavItems
+    .filter(item => item.enabled && item.to && (!item.authRequired || isAuthenticated.value))
+    .map(item => item.to === '/products' ? { ...item, to: catalogPath.value } : item),
 )
 
 watch(() => mobileOpen.value, (isOpen) => {
@@ -25,14 +42,14 @@ function submitSearch() {
   const query = search.value.trim()
   searchOpen.value = false
   mobileOpen.value = false
-  router.push(query ? { path: '/products', query: { search: query } } : '/products')
+  router.push(query ? { path: catalogPath.value, query: { search: query } } : catalogPath.value)
 }
 </script>
 
 <template>
   <header class="sticky top-0 z-40 border-b border-[#12201a]/6 bg-white">
     <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:gap-4 sm:px-6 lg:px-8">
-      <AppLogo />
+      <AppLogo :to="storefrontToken ? catalogPath : '/'" />
 
       <nav
         class="hidden items-center gap-7 lg:flex"
@@ -106,7 +123,7 @@ function submitSearch() {
         </template>
         <template v-else>
           <UButton
-            to="/login"
+            :to="signInTo"
             color="neutral"
             variant="outline"
             class="rounded-full"
@@ -114,7 +131,7 @@ function submitSearch() {
             Sign in
           </UButton>
           <UButton
-            to="/register"
+            :to="registerTo"
             color="neutral"
             class="rounded-full"
           >
@@ -197,7 +214,7 @@ function submitSearch() {
           </template>
           <template v-else>
             <UButton
-              to="/login"
+              :to="signInTo"
               color="neutral"
               variant="outline"
               block
@@ -206,7 +223,7 @@ function submitSearch() {
               Sign in
             </UButton>
             <UButton
-              to="/register"
+              :to="registerTo"
               color="neutral"
               block
               class="rounded-full"

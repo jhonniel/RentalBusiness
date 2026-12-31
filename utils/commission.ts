@@ -26,6 +26,26 @@ export function canReleaseCommissionerBooking(status: string) {
   return (COMMISSIONER_RELEASE_STATUSES as readonly string[]).includes(status)
 }
 
+export function canAcceptCommissionerBooking(status: string) {
+  return status === 'pending'
+}
+
+export function canConfirmCommissionerBooking(rental: {
+  status: string
+  totalAmount: number
+  depositAmount: number
+  voucher?: unknown
+  walletAmount?: number | null
+}) {
+  if (rental.status === 'paid') {
+    return true
+  }
+  const due = Math.max(0, Number(rental.totalAmount || 0) + Number(rental.depositAmount || 0))
+  return rental.status === 'awaiting_payment'
+    && due === 0
+    && Boolean(rental.voucher)
+}
+
 export const COMMISSION_EARNED_STATUSES = ['approved', 'ready_for_pickup', 'active', 'overdue', 'returned', 'completed'] as const
 
 export function isCommissionEarned(rentalStatus: string) {

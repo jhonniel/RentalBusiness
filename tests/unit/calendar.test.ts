@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { adminCalendarFindQuerySchema, adminCalendarQuerySchema } from '../../utils/admin-validation'
+import { adminCalendarFindQuerySchema, adminCalendarQuerySchema, commissionerCalendarQuerySchema } from '../../utils/admin-validation'
 import {
   applyCalendarPick,
   blocksOnDate,
@@ -118,6 +118,8 @@ describe('admin calendar', () => {
   it('accepts a month query and rejects an invalid month', () => {
     expect(adminCalendarQuerySchema.parse({ month: '2026-09' })).toEqual({ month: '2026-09' })
     expect(adminCalendarQuerySchema.safeParse({ month: '2026-9' }).success).toBe(false)
+    expect(commissionerCalendarQuerySchema.parse({ month: '2026-12', status: 'pending' })).toEqual({ month: '2026-12', status: 'pending' })
+    expect(commissionerCalendarQuerySchema.safeParse({ month: '2026-12', commissionerId: '1' }).success).toBe(false)
   })
 
   it('accepts a booking ID search and rejects anything else', () => {

@@ -1,8 +1,21 @@
 <script setup lang="ts">
 import { APP_NAME, BUSINESS_ADDRESS, BUSINESS_EMAIL, BUSINESS_PHONE, BUSINESS_PHONE_DISPLAY, FACEBOOK_URL, INSTAGRAM_URL } from '~/utils/constants'
+import { normalizeCommissionerReferralCode } from '~/utils/commissioner-referral'
+import { authPageLocation, queryRedirectPath } from '~/utils/auth'
 
 const year = new Date().getFullYear()
+const route = useRoute()
 const { isAuthenticated } = useAuth()
+const guestAuthRedirect = computed(() => {
+  if (route.path.startsWith('/c/') && normalizeCommissionerReferralCode(route.params.id)) {
+    return queryRedirectPath(route.fullPath)
+  }
+  const host = Array.isArray(route.query.host) ? route.query.host[0] : route.query.host
+  return route.path.startsWith('/rentals/new') && normalizeCommissionerReferralCode(host)
+    ? queryRedirectPath(route.fullPath)
+    : undefined
+})
+const registerTo = computed(() => authPageLocation('/register', guestAuthRedirect.value))
 </script>
 
 <template>
@@ -27,7 +40,7 @@ const { isAuthenticated } = useAuth()
           </li>
           <li>
             <NuxtLink
-              to="/register"
+              :to="registerTo"
               class="hover:text-white"
             >
               Create account

@@ -31,9 +31,9 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 | terms_accepted_at | timestamptz | |
 | marketing_opt_in | boolean | Separate from privacy and terms |
 | marketing_opted_at | timestamptz | |
-| referral_code | text | Commissioner booking share code (`/c/{code}`). Separate from customer invites. |
+| referral_code | text | Commissioner storefront share code (`/c/{code}`). Separate from customer invites. |
 | invite_code | text | Customer invite code for `/invite/{code}`. Allocated by the server. Unique when set, including case-insensitive match, and distinct from commissioner `referral_code` (`20261225170000_unique_invite_codes.sql`). |
-| invite_prompted_at | timestamptz | Set when a new account claims or skips the referral prompt. Existing accounts are backfilled. |
+| invite_prompted_at | timestamptz | Set when a new account claims or skips the referral prompt, or when a returning account already has a booking. Existing accounts are backfilled. |
 | avatar_path | text | Chosen profile avatar key (`choice:jry-01` through `choice:jry-16`). Null keeps the default generated avatar. Written only by the server (`20261225160000_profile_avatars.sql`). |
 | created_at / updated_at | timestamptz | |
 
@@ -50,7 +50,8 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `id`, `uuid`, `slug` (unique, generated from `name`), `sku` (unique, generated from `name`; not shown on product forms)
 - `category_id` → product_categories
 - `name`, `description`, `short_description`
-- `daily_price`, `weekly_price`, `monthly_price`, `hourly_enabled`, `hourly_price`, `hourly_late_fee`, `hourly_discount`, `hourly_less`, `hourly_less_hours`, `hourly_less_min_hours`, `long_stay_less`, `long_stay_min_days`, `deposit_amount`, `late_fee`, `commission_per_day`, `replacement_value`
+- `daily_price`, `weekly_price`, `monthly_price`, `hourly_enabled`, `hourly_price`, `hourly_late_fee`, `hourly_discount`, `hourly_less`, `hourly_less_hours`, `hourly_less_min_hours`, `long_stay_less`, `long_stay_min_days`, `deposit_amount`, `late_fee`, `commission_per_day`, `commissioner_daily_price`, `replacement_value`
+- `commissioner_daily_price` (`20261230040000_commissioner_hosted_devices.sql`) is the lowest daily price a commissioner may list for a device assigned to them. The server reads it. It is not granted to the public catalog.
 - `sale_daily_price`, `sale_starts_at`, `sale_ends_at` — snapshot of the daily sale that is on now, or the next upcoming daily sale. The schedule itself is `product_daily_sales`. Needs `20261210140000_product_sale_price.sql` and `20261223190000_product_daily_sales.sql`.
 
 **product_daily_sales**
@@ -105,6 +106,16 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `purchase_cost`, `purchase_date`, `replacement_value`
 - Registered-device fields (`20261125100000_registered_devices.sql`): `public_code` (unique `jry-dev-…` QR token, auto-generated), optional `label`, `bag_pin`, `wifi_name`, `wifi_password`, `bag_contents` (jsonb string array). Empty `bag_contents` falls back to product `included_accessories` on the public scan page.
 
+**commissioner_hosted_devices**
+
+- `id`, `uuid`, `equipment_asset_id` → equipment_assets (one commissioner per device), `commissioner_id` → profiles, `listed_daily_price`, `created_at`, `updated_at`
+- The listed price cannot be saved below the product `commissioner_daily_price`. A hosted device is left out of shop stock. Needs `20261230040000_commissioner_hosted_devices.sql`. The server uses the service role. Anon and authenticated have no table access.
+
+**commissioner_device_borrows**
+
+- `id`, `uuid`, `equipment_asset_id` → equipment_assets, `rental_id` → rental_requests, `requester_id` → profiles, `lender_id` → profiles, `status` (`pending` \| `approved` \| `declined` \| `cancelled`), `created_at`, `responded_at`
+- A commissioner requests to borrow another commissioner’s hosted device for one booking. The owner approves or declines. An approved request holds that unit for the booking dates. Needs `20261230140000_commissioner_device_borrows.sql`. The server uses the service role. Anon and authenticated have no table access.
+
 **rental_asset_assignments**
 
 - `rental_id` → rental_requests
@@ -136,6 +147,7 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 - `notes`, `admin_notes`
 - `created_at`, `updated_at`
 - `archived_at` — set when a draft or pending booking is archived after 24 hours (`20261223180000_rental_archive_stale.sql`). Status becomes `cancelled`. Customers cannot read archived rows. Until that SQL is pasted, expiry still cancels the booking and the customer can still see the cancelled row.
+- `hosted_listing`, `hosted_floor_daily`, `hosted_listed_daily` (`20261230040000_commissioner_hosted_devices.sql`) — set when the booking is made on a commissioner storefront. The shop keeps the floor and the commissioner keeps the markup. These columns are read by the server.
 - Generated list-sort helpers (paste `20261130100000_admin_rental_list_sort.sql`): `admin_sort_bucket` (1 pending / 2 ongoing-active / 3 completed / 4 cancelled), `admin_sort_oldest_first` (`created_at` for pending and ongoing rows), `admin_sort_newest_first` (`created_at` for completed and cancelled rows). Admin `/admin/rentals` orders by those so pending and ongoing show oldest first, then completed and cancelled newest first.
 
 **rental_items**

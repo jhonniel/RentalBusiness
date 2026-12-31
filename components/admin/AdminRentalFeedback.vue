@@ -5,13 +5,16 @@ import type { AdminRentalFeedback, SentFeedbackLink } from '~/types/feedback'
 import { formatBusinessDateTime } from '~/utils/datetime'
 import { FEEDBACK_LINK_DAYS, FEEDBACK_RATING_LABELS } from '~/utils/feedback'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   rental: PublicRental
-}>()
+  apiBase?: string
+}>(), {
+  apiBase: '/api/admin/rentals',
+})
 
 const toast = useToast()
 const { data: feedback, refresh, pending } = useFetch<AdminRentalFeedback>(
-  () => `/api/admin/rentals/${props.rental.uuid}/feedback`,
+  () => `${props.apiBase}/${props.rental.uuid}/feedback`,
   { watch: [() => props.rental.status] },
 )
 
@@ -80,7 +83,7 @@ async function send() {
   formError.value = ''
   sending.value = true
   try {
-    const result = await $fetch<SentFeedbackLink>(`/api/admin/rentals/${props.rental.uuid}/feedback`, {
+    const result = await $fetch<SentFeedbackLink>(`${props.apiBase}/${props.rental.uuid}/feedback`, {
       method: 'POST',
       body: { email: email.value.trim(), earnsReward: earnsReward.value },
     })
@@ -207,7 +210,7 @@ async function send() {
     <template v-else-if="feedback">
       <p class="mt-3 text-sm text-stone-600">
         <template v-if="feedback.canSend">
-          Send the customer a link to rate this booking from 1 to 5 stars. The questions match the equipment they rented. Only admins can create the link, and it works for {{ FEEDBACK_LINK_DAYS }} days.
+          Send the customer a link to rate this booking from 1 to 5 stars. The questions match the equipment they rented. The shop or the commissioner on this booking can create the link, and it works for {{ FEEDBACK_LINK_DAYS }} days.
         </template>
         <template v-else>
           You can send a feedback link once the booking is returned or done.

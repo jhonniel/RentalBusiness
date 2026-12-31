@@ -34,6 +34,10 @@ vi.mock('../../server/repositories/registered-device.repository', () => db)
 vi.mock('../../server/repositories/rental.repository', () => rentals)
 vi.mock('../../server/repositories/product.repository', () => ({ findProductIdByUuid: vi.fn() }))
 vi.mock('../../server/repositories/addon.repository', () => ({ listRentalAddonItems: vi.fn() }))
+vi.mock('../../server/services/commissioner-hosting.service', () => ({
+  assertDeviceMatchesRental: vi.fn(),
+  hostedDevicesByAssetUuid: vi.fn(async () => new Map()),
+}))
 vi.stubGlobal('useRuntimeConfig', () => ({ public: { siteUrl: 'https://jryrentals.online' } }))
 
 const {

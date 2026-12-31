@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const REFERRAL_SETTING_KEY = 'referral_program'
 export const REFERRAL_STORAGE_KEY = 'jry-invite-code'
+export const REFERRAL_PROMPT_SEEN_KEY = 'jry-referral-prompt-seen'
 export const REFERRAL_SETUP_SQL = 'supabase/migrations/20261225150000_customer_referrals.sql'
 export const REFERRAL_SETUP_MESSAGE = `Paste ${REFERRAL_SETUP_SQL} in Supabase to turn on the referral program.`
 export const REFERRAL_WALLET_SQL = 'supabase/migrations/20261225180000_referral_wallet.sql'
@@ -146,4 +147,37 @@ export function clearRememberedInviteCode() {
     return
   }
   sessionStorage.removeItem(REFERRAL_STORAGE_KEY)
+}
+
+export function referralAccountIsNew(input: {
+  role: string
+  invitePromptedAt: string | null
+  claimed: boolean
+  hasRentals: boolean
+}) {
+  if (input.role !== 'customer' && input.role !== 'commissioner') {
+    return false
+  }
+  if (input.invitePromptedAt || input.claimed || input.hasRentals) {
+    return false
+  }
+  return true
+}
+
+function referralPromptSeenKey(profileUuid: string) {
+  return `${REFERRAL_PROMPT_SEEN_KEY}:${profileUuid}`
+}
+
+export function markReferralPromptSeen(profileUuid: string | null | undefined) {
+  if (!import.meta.client || !profileUuid) {
+    return
+  }
+  localStorage.setItem(referralPromptSeenKey(profileUuid), '1')
+}
+
+export function readReferralPromptSeen(profileUuid: string | null | undefined) {
+  if (!import.meta.client || !profileUuid) {
+    return false
+  }
+  return localStorage.getItem(referralPromptSeenKey(profileUuid)) === '1'
 }

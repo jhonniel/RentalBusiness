@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { authPageLocation, queryRedirectPath, rememberAuthNext } from '~/utils/auth'
+
 definePageMeta({
   layout: 'auth',
 })
@@ -12,9 +14,14 @@ const route = useRoute()
 const { isConfigured, authErrorMessage } = useAuth()
 
 const email = computed(() => typeof route.query.email === 'string' ? route.query.email : '')
+const requestedRedirect = computed(() => queryRedirectPath(route.query.redirect))
 const formError = ref('')
 const sent = ref(false)
 const pending = ref(false)
+
+onMounted(() => {
+  rememberAuthNext(requestedRedirect.value)
+})
 
 async function resend() {
   formError.value = ''
@@ -30,7 +37,10 @@ async function resend() {
   try {
     await $fetch('/api/auth/resend-confirmation', {
       method: 'POST',
-      body: { email: email.value },
+      body: {
+        email: email.value,
+        ...(requestedRedirect.value ? { next: requestedRedirect.value } : {}),
+      },
     })
 
     sent.value = true
@@ -77,7 +87,7 @@ async function resend() {
         Resend confirmation
       </UButton>
       <UButton
-        to="/login"
+        :to="authPageLocation('/login', requestedRedirect)"
         color="neutral"
         variant="ghost"
         size="lg"

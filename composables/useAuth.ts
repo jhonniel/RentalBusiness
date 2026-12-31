@@ -1,5 +1,6 @@
 import type { PublicProfile } from '~/types/auth'
-import { AUTH_NEXT_STORAGE_KEY, accountHomePath, extractAuthErrorMessage, isSafeRedirectPath, mapAuthError, oauthConfirmUrl, rememberPendingPolicies, resolvePostLoginPath } from '~/utils/auth'
+import { AUTH_NEXT_STORAGE_KEY, accountHomePath, extractAuthErrorMessage, isSafeRedirectPath, mapAuthError, oauthConfirmUrl, queryRedirectPath, rememberPendingPolicies, resolvePostLoginPath } from '~/utils/auth'
+import { readRememberedCommissionerReferral } from '~/utils/commissioner-referral'
 import { hasUsableSupabaseConfig } from '~/utils/supabase-config'
 
 export function useAuth() {
@@ -57,6 +58,7 @@ export function useAuth() {
 
   async function logout() {
     await supabase.auth.signOut()
+    useState<string | null>('referral-prompt-checked', () => null).value = null
     rememberProfile(null)
     toast.add({
       title: 'Signed out',
@@ -70,7 +72,19 @@ export function useAuth() {
   }
 
   function redirectAfterLogin(requested?: unknown, role = profile.value?.role) {
-    return resolvePostLoginPath(requested, role)
+    const path = resolvePostLoginPath(queryRedirectPath(requested), role)
+    if (queryRedirectPath(requested)) {
+      return path
+    }
+
+    if (!role || role === 'customer') {
+      const commissionerUuid = readRememberedCommissionerReferral()
+      if (commissionerUuid) {
+        return `/c/${commissionerUuid}`
+      }
+    }
+
+    return path
   }
 
   async function signInWithGoogle(options: {

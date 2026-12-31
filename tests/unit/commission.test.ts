@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildCommissionerRankings, canCollectCommission, canReleaseCommissionerBooking, commissionAmount, commissionDeductedFromSale, commissionerPayoutLabel, commissionPayoutFromStatuses, commissionStillToRecord, isCommissionEarned, isWaitingCommission, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
+import { buildCommissionerRankings, canAcceptCommissionerBooking, canCollectCommission, canConfirmCommissionerBooking, canReleaseCommissionerBooking, commissionAmount, commissionDeductedFromSale, commissionerPayoutLabel, commissionPayoutFromStatuses, commissionStillToRecord, isCommissionEarned, isWaitingCommission, sortCommissionerRanksByLinkedCustomers, summarizeCommissions } from '../../utils/commission'
 
 describe('commission', () => {
   it('takes commission off the sale once the booking is fully paid and confirmed, even before it is done', () => {
@@ -111,5 +111,31 @@ describe('commission', () => {
     expect(commissionerPayoutLabel('not_recorded', 'draft')).toBe('After approval')
     expect(commissionerPayoutLabel('unclaimed', 'completed')).toBe('Unclaimed')
     expect(commissionerPayoutLabel('collected', 'completed')).toBe('Collected')
+  })
+
+  it('lets a commissioner accept a pending booking and confirm it after payment', () => {
+    expect(canAcceptCommissionerBooking('pending')).toBe(true)
+    expect(canAcceptCommissionerBooking('awaiting_payment')).toBe(false)
+    expect(canConfirmCommissionerBooking({
+      status: 'paid',
+      totalAmount: 1000,
+      depositAmount: 0,
+    })).toBe(true)
+    expect(canConfirmCommissionerBooking({
+      status: 'awaiting_payment',
+      totalAmount: 0,
+      depositAmount: 0,
+      voucher: { code: 'SAVE' },
+    })).toBe(true)
+    expect(canConfirmCommissionerBooking({
+      status: 'awaiting_payment',
+      totalAmount: 1000,
+      depositAmount: 0,
+    })).toBe(false)
+    expect(canConfirmCommissionerBooking({
+      status: 'pending',
+      totalAmount: 1000,
+      depositAmount: 0,
+    })).toBe(false)
   })
 })

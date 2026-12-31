@@ -5,7 +5,9 @@ import { productHighlights, productVisual, resolvedProductImage } from '~/utils/
 
 const props = defineProps<{
   product: CatalogProduct
+  detailTo?: string
 }>()
+const detailPath = computed(() => props.detailTo || `/products/${props.product.slug}`)
 
 const { formatMoney } = useCurrency()
 const image = computed(() => props.product.images[0])
@@ -26,7 +28,7 @@ function useFallback() {
 <template>
   <article class="flex h-full flex-col overflow-hidden rounded-2xl border border-[#12201a]/8 bg-white shadow-[0_1px_2px_rgb(18_32_26_/_4%)] transition-shadow hover:shadow-[0_8px_24px_rgb(18_32_26_/_8%)]">
     <NuxtLink
-      :to="`/products/${product.slug}`"
+      :to="detailPath"
       class="flex flex-1 flex-col"
     >
       <div class="relative flex h-44 shrink-0 items-center justify-center bg-white px-4 py-6 sm:h-56 sm:px-6 sm:py-8">
@@ -93,7 +95,7 @@ function useFallback() {
     </NuxtLink>
     <div class="px-5 pb-5">
       <UButton
-        :to="`/products/${product.slug}`"
+        :to="detailPath"
         color="neutral"
         variant="outline"
         block

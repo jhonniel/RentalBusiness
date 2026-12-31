@@ -103,7 +103,6 @@ const agenda = computed(() => calendarAgenda(
   focusCode.value ? [] : blockedDates.value,
 ))
 const focusedItem = computed(() => items.value.find(item => item.code === focusCode.value) ?? null)
-const cells = computed(() => weeks.value.flatMap(week => week.days))
 const monthLabel = computed(() => formatBusinessDate(`${month.value}-01`, {
   month: 'long',
   year: 'numeric',
@@ -317,166 +316,118 @@ watch(detailsOpen, (open) => {
         @saved="onBlockSaved"
       />
 
-      <div class="hidden min-w-0 overflow-x-auto rounded-xl border border-stone-200 bg-white md:block">
-        <div class="grid min-w-0 grid-cols-7 border-b border-stone-100 bg-stone-50 text-xs font-medium text-stone-500">
-          <p
-            v-for="label in weekdayLabels"
-            :key="label"
-            class="px-3 py-2"
-          >
-            {{ label }}
-          </p>
-        </div>
-        <div
-          v-for="(week, weekIndex) in weeks"
-          :key="`week-${weekIndex}`"
-          class="grid min-h-28 min-w-0 grid-cols-7 border-b border-stone-100 last:border-b-0"
-          :style="{ gridTemplateRows: weekRows(week.lanes) }"
-        >
-          <button
-            v-for="(date, index) in week.days"
-            :key="date || `empty-${weekIndex}-${index}`"
-            type="button"
-            class="flex min-w-0 flex-col items-start justify-start border-r border-stone-100 p-2 text-left last:border-r-0 disabled:cursor-default"
-            :style="{ gridColumn: index + 1, gridRow: '1 / -1' }"
-            :class="date && dayIsViewed(date)
-              ? 'bg-lumen-50 ring-2 ring-inset ring-lumen-600'
-              : date && dayIsPast(date)
-                ? 'bg-stone-50 text-stone-400'
-                : date === today
-                  ? 'bg-lumen-50/60'
-                  : date && dayIsSelected(date)
-                    ? 'bg-amber-50'
-                    : date && dayHasBlock(date)
-                      ? 'bg-stone-100'
-                      : date && dayHasBooking(date)
-                        ? 'bg-lumen-50/40'
-                        : 'bg-white'"
-            :disabled="!date"
-            @click="date && openDay(date)"
-          >
+      <div class="min-w-0 overflow-x-auto rounded-xl border border-stone-200 bg-white">
+        <div class="min-w-[42rem] md:min-w-0">
+          <div class="grid min-w-0 grid-cols-7 border-b border-stone-100 bg-stone-50 text-xs font-medium text-stone-500">
             <p
-              v-if="date"
-              class="text-xs font-medium"
-              :class="date === today ? 'text-lumen-800' : 'text-stone-500'"
+              v-for="label in weekdayLabels"
+              :key="label"
+              class="px-1 py-2 md:px-3"
             >
-              {{ dayNumber(date) }}
+              {{ label }}
             </p>
-          </button>
-          <template
-            v-for="bar in week.bars"
-            :key="`${weekIndex}-${bar.entry.key}`"
+          </div>
+          <div
+            v-for="(week, weekIndex) in weeks"
+            :key="`week-${weekIndex}`"
+            class="grid min-h-28 min-w-0 grid-cols-7 border-b border-stone-100 last:border-b-0"
+            :style="{ gridTemplateRows: weekRows(week.lanes) }"
           >
-            <div
-              v-if="bar.entry.kind === 'block'"
-              class="pointer-events-none z-10 my-0.5 flex min-w-0 items-center bg-stone-200/90 px-1.5"
-              :class="[
-                bar.continuesBefore ? 'ml-0 rounded-l-none' : 'ml-1 rounded-l-md',
-                bar.continuesAfter ? 'mr-0 rounded-r-none' : 'mr-1 rounded-r-md',
-                focusCode ? 'opacity-30' : '',
-              ]"
-              :style="{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 2 }"
+            <button
+              v-for="(date, index) in week.days"
+              :key="date || `empty-${weekIndex}-${index}`"
+              type="button"
+              class="flex min-w-0 flex-col items-start justify-start border-r border-stone-100 p-1 text-left last:border-r-0 disabled:cursor-default md:p-2"
+              :style="{ gridColumn: index + 1, gridRow: '1 / -1' }"
+              :class="date && dayIsViewed(date)
+                ? 'bg-lumen-50 ring-2 ring-inset ring-lumen-600'
+                : date && dayIsPast(date)
+                  ? 'bg-stone-50 text-stone-400'
+                  : date === today
+                    ? 'bg-lumen-50/60'
+                    : date && dayIsSelected(date)
+                      ? 'bg-amber-50'
+                      : date && dayHasBlock(date)
+                        ? 'bg-stone-100'
+                        : date && dayHasBooking(date)
+                          ? 'bg-lumen-50/40'
+                          : 'bg-white'"
+              :disabled="!date"
+              @click="date && openDay(date)"
             >
-              <p class="truncate text-xs font-medium text-stone-800">
-                Blocked · {{ bar.entry.block.productName }}
+              <p
+                v-if="date"
+                class="text-xs font-medium"
+                :class="date === today ? 'text-lumen-800' : 'text-stone-500'"
+              >
+                {{ dayNumber(date) }}
               </p>
-            </div>
-            <NuxtLink
-              v-else
-              :to="`/admin/rentals/${bar.entry.item.code}`"
-              :title="barTitle(bar.entry.item)"
-              class="relative z-10 my-0.5 flex min-w-0 flex-col justify-center overflow-hidden px-1.5 ring-1 ring-inset transition-opacity hover:brightness-95"
-              :class="[
-                bookingColor(bar.entry.item.code).bar,
-                bar.continuesBefore ? 'ml-0 rounded-l-none' : 'ml-1 rounded-l-md',
-                bar.continuesAfter ? 'mr-0 rounded-r-none' : 'mr-1 rounded-r-md',
-                isDimmed(bar.entry.item) ? 'opacity-30' : '',
-                focusCode === bar.entry.item.code ? 'ring-2' : '',
-              ]"
-              :style="{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 2 }"
+            </button>
+            <template
+              v-for="bar in week.bars"
+              :key="`${weekIndex}-${bar.entry.key}`"
             >
-              <span
-                v-if="bar.extensionFrom !== null"
-                class="pointer-events-none absolute inset-y-0 right-0 flex items-center justify-end bg-white/45 pr-1.5"
-                :class="bar.extensionFrom > 0 ? 'border-l-2 border-dashed border-stone-500/50' : ''"
-                :style="{ left: barPercent(bar.extensionFrom, bar.span), backgroundImage: EXTENSION_STRIPES }"
-              >
-                <span
-                  v-if="bar.extensionFrom > 0"
-                  class="rounded bg-white/90 px-1 text-[10px] font-semibold tracking-wide uppercase"
-                >
-                  Extended
-                </span>
-              </span>
               <div
-                class="relative min-w-0 pr-1"
-                :style="bar.extensionFrom ? { maxWidth: barPercent(bar.extensionFrom, bar.span) } : undefined"
+                v-if="bar.entry.kind === 'block'"
+                class="pointer-events-none z-10 my-0.5 flex min-w-0 items-center bg-stone-200/90 px-1.5"
+                :class="[
+                  bar.continuesBefore ? 'ml-0 rounded-l-none' : 'ml-1 rounded-l-md',
+                  bar.continuesAfter ? 'mr-0 rounded-r-none' : 'mr-1 rounded-r-md',
+                  focusCode ? 'opacity-30' : '',
+                ]"
+                :style="{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 2 }"
               >
-                <p class="truncate text-xs font-medium leading-tight">
-                  {{ bar.entry.item.code }}
-                </p>
-                <p class="truncate text-[11px] leading-tight opacity-75">
-                  <template v-if="bar.extensionFrom === 0">
-                    Extended ·
-                  </template>
-                  {{ bar.entry.item.productName }}
-                  <template v-if="bar.entry.item.customerName">
-                    · {{ bar.entry.item.customerName }}
-                  </template>
+                <p class="truncate text-xs font-medium text-stone-800">
+                  Blocked · {{ bar.entry.block.productName }}
                 </p>
               </div>
-            </NuxtLink>
-          </template>
-        </div>
-      </div>
-
-      <div class="w-full min-w-0 rounded-xl border border-stone-200 bg-white p-3 md:hidden">
-        <div class="grid w-full min-w-0 grid-cols-7 text-center text-[11px] font-medium text-stone-500">
-          <p
-            v-for="label in weekdayLabels"
-            :key="`mobile-${label}`"
-          >
-            {{ label.slice(0, 1) }}
-          </p>
-        </div>
-        <div class="mt-2 grid w-full min-w-0 grid-cols-7 gap-1">
-          <button
-            v-for="(date, index) in cells"
-            :key="date || `mobile-empty-${index}`"
-            type="button"
-            data-compact
-            class="relative aspect-square min-h-0 min-w-0 rounded-md text-sm"
-            :class="!date
-              ? 'invisible'
-              : dayIsViewed(date)
-                ? 'bg-lumen-100 font-medium text-lumen-800'
-                : dayIsPast(date)
-                  ? 'text-stone-300'
-                  : date === today
-                    ? 'bg-lumen-100 font-medium text-lumen-800'
-                    : dayIsSelected(date)
-                      ? 'bg-amber-100 text-stone-900'
-                      : dayHasBlock(date)
-                        ? 'bg-stone-200 text-stone-800'
-                        : dayHasBooking(date)
-                          ? 'bg-lumen-100 text-lumen-900'
-                          : 'text-stone-700'"
-            :disabled="!date"
-            @click="date && openDay(date)"
-          >
-            {{ date ? dayNumber(date) : '' }}
-            <span
-              v-if="date && eventsOnDate(focusedItems, date).length"
-              class="absolute bottom-1 left-1/2 flex -translate-x-1/2 gap-0.5"
-            >
-              <span
-                v-for="item in eventsOnDate(focusedItems, date).slice(0, 3)"
-                :key="item.uuid"
-                class="size-1.5 rounded-full"
-                :class="bookingColor(item.code).dot"
-              />
-            </span>
-          </button>
+              <NuxtLink
+                v-else
+                :to="`/admin/rentals/${bar.entry.item.code}`"
+                :title="barTitle(bar.entry.item)"
+                class="relative z-10 my-0.5 flex min-w-0 flex-col justify-center overflow-hidden px-1.5 ring-1 ring-inset transition-opacity hover:brightness-95"
+                :class="[
+                  bookingColor(bar.entry.item.code).bar,
+                  bar.continuesBefore ? 'ml-0 rounded-l-none' : 'ml-1 rounded-l-md',
+                  bar.continuesAfter ? 'mr-0 rounded-r-none' : 'mr-1 rounded-r-md',
+                  isDimmed(bar.entry.item) ? 'opacity-30' : '',
+                  focusCode === bar.entry.item.code ? 'ring-2' : '',
+                ]"
+                :style="{ gridColumn: `${bar.column} / span ${bar.span}`, gridRow: bar.lane + 2 }"
+              >
+                <span
+                  v-if="bar.extensionFrom !== null"
+                  class="pointer-events-none absolute inset-y-0 right-0 flex items-center justify-end bg-white/45 pr-1.5"
+                  :class="bar.extensionFrom > 0 ? 'border-l-2 border-dashed border-stone-500/50' : ''"
+                  :style="{ left: barPercent(bar.extensionFrom, bar.span), backgroundImage: EXTENSION_STRIPES }"
+                >
+                  <span
+                    v-if="bar.extensionFrom > 0"
+                    class="rounded bg-white/90 px-1 text-[10px] font-semibold tracking-wide uppercase"
+                  >
+                    Extended
+                  </span>
+                </span>
+                <div
+                  class="relative min-w-0 pr-1"
+                  :style="bar.extensionFrom ? { maxWidth: barPercent(bar.extensionFrom, bar.span) } : undefined"
+                >
+                  <p class="truncate text-xs font-medium leading-tight">
+                    {{ bar.entry.item.code }}
+                  </p>
+                  <p class="truncate text-[11px] leading-tight opacity-75">
+                    <template v-if="bar.extensionFrom === 0">
+                      Extended ·
+                    </template>
+                    {{ bar.entry.item.productName }}
+                    <template v-if="bar.entry.item.customerName">
+                      · {{ bar.entry.item.customerName }}
+                    </template>
+                  </p>
+                </div>
+              </NuxtLink>
+            </template>
+          </div>
         </div>
       </div>
 

@@ -65,6 +65,7 @@ export interface ProductRow {
   deposit_amount: number
   late_fee: number
   commission_per_day?: number | null
+  commissioner_daily_price?: number | null
   replacement_value: number | null
   hidden_price_fields?: string[] | null
   quantity: number
@@ -347,6 +348,7 @@ export function toPublicProduct(row: ProductRow, images: ImageRow[], supabaseUrl
     depositAmount: Number(row.deposit_amount),
     lateFee: Number(row.late_fee),
     commissionPerDay: Number(row.commission_per_day ?? 0),
+    commissionerDailyPrice: Number(row.commissioner_daily_price ?? 0),
     replacementValue: row.replacement_value === null ? null : Number(row.replacement_value),
     hiddenPriceFields: parseHiddenPriceFields(row.hidden_price_fields),
     quantity: row.quantity,
@@ -457,6 +459,7 @@ export function labelRentedAssets<T extends { uuid?: string, status: string, pro
   assets: T[],
   holds: { productUuid: string, quantity: number, returnAt: string }[],
   assignedHolds: AssetAssignmentHold[] = [],
+  options: { skipFallbackUuids?: Set<string> } = {},
 ): T[] {
   const returns = new Map<string, string[]>()
   for (const hold of holds) {
@@ -506,6 +509,9 @@ export function labelRentedAssets<T extends { uuid?: string, status: string, pro
   // Pass 2: leftover product-qty holds fall onto the next unassigned eligible units.
   return labeled.map(({ assigned, ...asset }) => {
     if (assigned || asset.rental || !RENTAL_LABEL_STATUSES.has(asset.status)) {
+      return asset
+    }
+    if (asset.uuid && options.skipFallbackUuids?.has(asset.uuid)) {
       return asset
     }
 

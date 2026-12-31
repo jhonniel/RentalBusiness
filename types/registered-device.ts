@@ -64,6 +64,10 @@ export interface PublicRegisteredDevice {
     endsOn: string
     assignedAt: string
   } | null
+  hosted: {
+    commissionerUuid: string
+    commissionerName: string
+  } | null
   updatedAt: string | null
 }
 

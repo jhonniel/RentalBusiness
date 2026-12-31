@@ -25,8 +25,9 @@ export function buildAuthConfirmUrl(
   const url = new URL('/confirm', `${origin}/`)
   url.searchParams.set('token_hash', tokenHash)
   url.searchParams.set('type', type)
-  if (typeof next === 'string' && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')) {
-    url.searchParams.set('next', next)
+  const safeNext = queryRedirectPath(next)
+  if (safeNext) {
+    url.searchParams.set('next', safeNext)
   }
   return url.toString()
 }
@@ -131,6 +132,43 @@ export function needsPolicyAcceptance(profile: Pick<PublicProfile, 'termsVersion
   }
 
   return !profile.termsVersion || !profile.privacyPolicyVersion
+}
+
+export function queryRedirectPath(value: unknown) {
+  const raw = Array.isArray(value) ? value[0] : value
+  return isSafeRedirectPath(raw) ? raw : undefined
+}
+
+export function authPageLocation(path: '/login' | '/register' | '/verify-email', redirect?: unknown) {
+  const next = queryRedirectPath(redirect)
+  return next ? { path, query: { redirect: next } } : { path }
+}
+
+export function rememberAuthNext(path: unknown) {
+  if (!import.meta.client) {
+    return
+  }
+
+  const next = queryRedirectPath(path)
+  if (!next) {
+    return
+  }
+
+  sessionStorage.setItem(AUTH_NEXT_STORAGE_KEY, next)
+}
+
+export function readRememberedAuthNext() {
+  if (!import.meta.client) {
+    return undefined
+  }
+
+  return queryRedirectPath(sessionStorage.getItem(AUTH_NEXT_STORAGE_KEY))
+}
+
+export function clearRememberedAuthNext() {
+  if (import.meta.client) {
+    sessionStorage.removeItem(AUTH_NEXT_STORAGE_KEY)
+  }
 }
 
 export function isSafeRedirectPath(path: unknown): path is string {

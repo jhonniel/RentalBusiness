@@ -20,6 +20,15 @@ export const customerNavItems: NavItem[] = [
   { label: 'Profile', to: '/profile', icon: 'i-lucide-user', enabled: true },
 ]
 
+export function accountNavItems(role?: string | null): NavItem[] {
+  if (role === 'commissioner') {
+    return customerNavItems.map(item => item.to === '/dashboard'
+      ? { ...item, to: '/commissioner' }
+      : item)
+  }
+  return customerNavItems
+}
+
 export const adminNavItems: NavItem[] = [
   { label: 'Dashboard', to: '/admin', icon: 'i-lucide-layout-dashboard', enabled: true },
   { label: 'Rentals', to: '/admin/rentals', icon: 'i-lucide-clipboard-list', enabled: true },

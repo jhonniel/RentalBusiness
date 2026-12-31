@@ -99,13 +99,17 @@ export async function listRegisteredDevices(client: Client, filters: {
   uuid?: string
   from: number
   to: number
+  all?: boolean
 }) {
   let query = client
     .from('equipment_assets')
     .select(DEVICE_SELECT, { count: 'exact' })
     .order('label', { ascending: true, nullsFirst: false })
     .order('asset_code')
-    .range(filters.from, filters.to)
+
+  if (!filters.all) {
+    query = query.range(filters.from, filters.to)
+  }
 
   if (filters.uuid) {
     query = query.eq('uuid', filters.uuid)

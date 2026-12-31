@@ -1,8 +1,21 @@
 import type { PublicReceipt, ReceiptPurpose, ReceiptSnapshot, ReceiptSnapshotAddonItem, ReceiptSnapshotItem, ReceiptStatementLine } from '~/types/receipt'
 import type { Json } from '~/types/database.types'
+import { RECEIPT_RECEIVED_BY } from './constants'
 import { toMinorUnits } from './currency'
 import { paymentKind } from './payment'
 import { rentalPeriodDays } from './rental-window'
+
+/** Shop receipts keep the shop Received by name. A commissioner-recorded payment prints that commissioner’s name. */
+export function receiptReceivedByName(input: {
+  recordedBy?: unknown
+  commissionerName?: string | null
+}) {
+  if (input.recordedBy === 'commissioner') {
+    const name = String(input.commissionerName || '').trim()
+    return name || 'Commissioner'
+  }
+  return RECEIPT_RECEIVED_BY
+}
 
 /** Older snapshots mixed add-ons into `items` with sku `Add-on`. */
 const LEGACY_ADDON_SKU = 'Add-on'

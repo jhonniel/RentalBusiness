@@ -1,7 +1,7 @@
 import type { H3Event } from 'h3'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '../../types/database.types'
-import type { AdminRentalQuoteQuery, CreateRentalInput, RentalQuoteQuery, RescheduleOwnRentalInput } from '../../utils/rental-validation'
+import type { AdminRentalQuoteQuery, CommissionerRentalQuoteQuery, CreateRentalInput, RentalQuoteQuery, RescheduleOwnRentalInput } from '../../utils/rental-validation'
 import type { PublicRental, RentalQuote, RentalReschedulePreview } from '../../types/rental'
 import { isBookableProductStatus } from '../../utils/constants'
 import { customerBadgesFromStatuses } from '../../utils/customer-badges'
@@ -40,6 +40,13 @@ import { cancelOpenPaymentsByRentalId, findPaidPaymentByRentalId } from '../repo
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { persistRentalAddonLines, quoteSelectedAddons, retainedAddonUuidsForRental } from './addon.service'
 import { loadProductAssetStockOrNull, rentableStockForProduct } from './asset-stock.service'
+import {
+  hostedLineForQuote,
+  hostedRentableStock,
+  occupyingScopeFor,
+  saveHostedBooking,
+  type HostedQuoteContext,
+} from './commissioner-hosting.service'
 import { notifyNewBookingEmails } from './booking-email.service'
 
 type Client = SupabaseClient<Database>
@@ -65,14 +72,18 @@ async function loadActiveProduct(client: Client, query: { productUuid?: string, 
   return row
 }
 
-export async function buildQuote(client: Client, query: RentalQuoteQuery | AdminRentalQuoteQuery, options?: {
+export async function buildQuote(client: Client, query: RentalQuoteQuery | AdminRentalQuoteQuery | CommissionerRentalQuoteQuery, options?: {
   exceptRentalUuid?: string
   allowPastStart?: boolean
   confirmedOnly?: boolean
   allowComplimentary?: boolean
+  host?: string | null
+  hostedCommissionerId?: number
 }): Promise<RentalQuote & {
   productId: number
   hasBlockedDates: boolean
+  hosted: HostedQuoteContext | null
+  hostedCommissionAmount: number
 }> {
   const product = await loadActiveProduct(client, query)
   const hourly = typeof query.hours === 'number'
@@ -87,16 +98,29 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     throw new AppError('Those dates are in the past.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
 
+  const hostToken = options?.host || ('host' in query ? String(query.host || '') : '')
+  const scope = await occupyingScopeFor({
+    host: hostToken || null,
+    exceptRentalUuid: options?.exceptRentalUuid,
+    commissionerId: options?.hostedCommissionerId,
+    productUuid: product.uuid,
+  })
+  if (scope.hosted && hourly) {
+    throw new AppError('Commissioner storefront bookings are daily rentals.', 422, ERROR_CODES.VALIDATION_ERROR)
+  }
   const booked = await getBookedQuantity(client, product.id, window.startsOn, window.endsOn, {
     pickupAt: window.pickupAt,
     returnAt: window.returnAt,
     exceptRentalUuid: options?.exceptRentalUuid,
     confirmedOnly: options?.confirmedOnly,
+    scope: { hosted: scope.hosted, commissionerId: scope.commissionerId },
   })
   const blockedRanges = await listBlockedRanges(client, product.id, window.startsOn, window.endsOn)
   const hasBlockedDates = blockedRanges.length > 0
   const availability = evaluateAvailability({
-    ...rentableStockForProduct(product, await loadProductAssetStockOrNull()),
+    ...(scope.hosted && scope.commissionerId
+      ? await hostedRentableStock(scope.commissionerId, product.uuid)
+      : rentableStockForProduct(product, await loadProductAssetStockOrNull())),
     bookedQuantity: booked,
     requestedQuantity: query.quantity,
     hasBlockedDates,
@@ -105,6 +129,15 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   if (hourly && (!product.hourly_enabled || !(hourlyPrice > 0))) {
     throw new AppError('Hourly rental is not available for this equipment.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
+  const hostedLine = scope.context && !hourly
+    ? hostedLineForQuote(scope.context, {
+        longStayLess: Number(product.long_stay_less ?? 0),
+        longStayMinDays: Number(product.long_stay_min_days ?? 3),
+        quantity: query.quantity,
+        days: window.days,
+        depositAmount: Number(product.deposit_amount),
+      })
+    : null
   const line = hourly
     ? quoteHourlyRentalLine({
         hourlyPrice,
@@ -116,16 +149,16 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
         hourlyLessHours: Number(product.hourly_less_hours ?? 0),
         hourlyLessMinHours: Number(product.hourly_less_min_hours ?? 1),
       })
-    : quoteRentalLine({
-        dailyPrice: chargedDailyPriceFromRow(product),
-        weeklyPrice: product.weekly_price === null ? null : Number(product.weekly_price),
-        monthlyPrice: product.monthly_price === null ? null : Number(product.monthly_price),
-        depositAmount: Number(product.deposit_amount),
-        longStayLess: chargedLongStayLessFromRow(product),
-        longStayMinDays: Number(product.long_stay_min_days ?? 3),
-        quantity: query.quantity,
-        days: window.days,
-      })
+    : hostedLine ?? quoteRentalLine({
+      dailyPrice: chargedDailyPriceFromRow(product),
+      weeklyPrice: product.weekly_price === null ? null : Number(product.weekly_price),
+      monthlyPrice: product.monthly_price === null ? null : Number(product.monthly_price),
+      depositAmount: Number(product.deposit_amount),
+      longStayLess: chargedLongStayLessFromRow(product),
+      longStayMinDays: Number(product.long_stay_min_days ?? 3),
+      quantity: query.quantity,
+      days: window.days,
+    })
 
   const billingUnit = hourly ? 'hour' as const : 'day' as const
   const days = 'days' in line ? line.days : window.days
@@ -137,15 +170,17 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
           : Number(product.sale_hourly_price),
         product.sale_hourly_ends_at ?? null,
       )
-    : productSaleActive(
-        Number(product.daily_price),
-        product.sale_daily_price === null || product.sale_daily_price === undefined
-          ? null
-          : Number(product.sale_daily_price),
-        product.sale_ends_at ?? null,
-        Date.now(),
-        product.sale_starts_at ?? null,
-      )
+    : hostedLine
+      ? false
+      : productSaleActive(
+          Number(product.daily_price),
+          product.sale_daily_price === null || product.sale_daily_price === undefined
+            ? null
+            : Number(product.sale_daily_price),
+          product.sale_ends_at ?? null,
+          Date.now(),
+          product.sale_starts_at ?? null,
+        )
   let exceptRentalId: number | undefined
   let retainUuids: string[] | undefined
   if (options?.exceptRentalUuid) {
@@ -179,7 +214,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     billingUnit,
     hourlyPrice: hourly ? hourlyPrice : null,
     quantity: line.quantity,
-    dailyPrice: chargedDailyPriceFromRow(product),
+    dailyPrice: hostedLine ? hostedLine.dailyPrice : chargedDailyPriceFromRow(product),
     bookedOnSale,
     rentAmount: line.rentAmount,
     lessAmount: line.lessAmount,
@@ -193,6 +228,8 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     addonTotal: addonQuote.total,
     productId: product.id,
     hasBlockedDates,
+    hosted: scope.context,
+    hostedCommissionAmount: hostedLine?.commissionAmount ?? 0,
   }
 
   if (!options?.exceptRentalUuid) {
@@ -222,7 +259,7 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
   }, {
     dailyPrice: liveQuote.dailyPrice,
     hourlyPrice: liveQuote.hourlyPrice,
-    longStayLess: chargedLongStayLessFromRow(product),
+    longStayLess: hostedLine ? Number(product.long_stay_less ?? 0) : chargedLongStayLessFromRow(product),
     longStayMinDays: Number(product.long_stay_min_days ?? 3),
     hourlyDiscount: chargedHourlyDiscountFromRow(product),
     hourlyLess: Number(product.hourly_less ?? 0),
@@ -235,6 +272,8 @@ export async function buildQuote(client: Client, query: RentalQuoteQuery | Admin
     ...locked,
     productId: product.id,
     hasBlockedDates,
+    hosted: liveQuote.hosted,
+    hostedCommissionAmount: liveQuote.hostedCommissionAmount,
   }
 }
 
@@ -244,11 +283,18 @@ export async function quoteRental(
   options: { confirmedOnly?: boolean, allowComplimentary?: boolean } = {},
 ) {
   const exceptRentalUuid = 'exceptRentalUuid' in query ? query.exceptRentalUuid : undefined
-  const { productId: _productId, hasBlockedDates: _hasBlockedDates, ...quote } = await buildQuote(client, query, {
+  const {
+    productId: _productId,
+    hasBlockedDates: _hasBlockedDates,
+    hosted: _hosted,
+    hostedCommissionAmount: _hostedCommissionAmount,
+    ...quote
+  } = await buildQuote(client, query, {
     exceptRentalUuid,
     allowPastStart: Boolean(exceptRentalUuid),
     confirmedOnly: options.confirmedOnly,
     allowComplimentary: options.allowComplimentary,
+    host: 'host' in query ? query.host : undefined,
   })
   return quote
 }
@@ -260,7 +306,7 @@ export async function createRental(
   input: CreateRentalInput,
 ) {
   await expireUnconfirmedRentals(event).catch(() => undefined)
-  const quote = await buildQuote(client, input)
+  const quote = await buildQuote(client, input, { host: input.host || null })
 
   if (!quote.canFulfill) {
     throw new AppError(
@@ -333,24 +379,33 @@ export async function createRental(
   }
 
   try {
-    const { applyBookingCommissioner } = await import('./commissioner.service')
-    await applyBookingCommissioner(getSupabaseAdminClient(), {
-      id: created.id,
-      uuid: created.uuid,
-      code: created.code,
-      status: 'draft',
-    }, profile.profileId, {
-      productUuid: quote.product.uuid,
-      productName: quote.product.name,
-      startsOn: quote.startsOn,
-      endsOn: quote.endsOn,
-      quantity: quote.quantity,
-      hours: quote.hours,
-    }, {
-      referralCommissionerUuid: input.commissionerUuid || null,
-    })
+    if (quote.hosted) {
+      await saveHostedBooking(created.uuid, quote.hosted, quote.hostedCommissionAmount)
+    }
+    else {
+      const { applyBookingCommissioner } = await import('./commissioner.service')
+      await applyBookingCommissioner(getSupabaseAdminClient(), {
+        id: created.id,
+        uuid: created.uuid,
+        code: created.code,
+        status: 'draft',
+      }, profile.profileId, {
+        productUuid: quote.product.uuid,
+        productName: quote.product.name,
+        startsOn: quote.startsOn,
+        endsOn: quote.endsOn,
+        quantity: quote.quantity,
+        hours: quote.hours,
+      }, {
+        referralCommissionerUuid: input.commissionerUuid || null,
+      })
+    }
   }
   catch (error) {
+    if (quote.hosted) {
+      await deleteRentalById(admin, created.id)
+      throw error
+    }
     logger.warn('Commissioner was not applied to a new booking', {
       rentalCode: created.code,
       error: error instanceof Error ? error.message : String(error),
@@ -377,6 +432,7 @@ export async function listOwnRentals(
   client: Client,
   query: { status?: import('../../utils/constants').RentalStatus, page: number, pageSize: number },
   event?: H3Event,
+  customerId?: number,
 ) {
   if (event) {
     await expireUnconfirmedRentals(event).catch(() => undefined)
@@ -388,6 +444,7 @@ export async function listOwnRentals(
     from,
     to: from + query.pageSize - 1,
     hideArchived: true,
+    customerId,
   })
 
   return {

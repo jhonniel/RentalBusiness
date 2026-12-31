@@ -31,6 +31,8 @@ const props = defineProps<{
   initialEndsOn?: string
   initialPickupTime?: string
   initialHours?: number
+  host?: string
+  catalogTo?: string
 }>()
 
 const { isAuthenticated } = useAuth()
@@ -101,6 +103,7 @@ const rentQuery = computed(() => withCommissionerReferralQuery({
   quantity: '1',
   ...(props.hourlyEnabled ? { billing: hourly.value ? 'hour' : 'day' } : {}),
   ...(hourly.value ? { hours: String(hourlyHours.value) } : {}),
+  ...(props.host ? { host: props.host } : {}),
 }))
 
 const rentTo = computed(() => {
@@ -128,6 +131,7 @@ async function loadAvailability() {
       pickupTime: window.value.pickupTime,
       quantity: 1,
       ...(hourly.value ? { hours: hourlyHours.value } : {}),
+      ...(props.host ? { host: props.host } : {}),
     },
   })
 }
@@ -289,6 +293,7 @@ async function goRent() {
             :product-uuid="productUuid"
             :product-slug="productSlug"
             :quantity="1"
+            :host="host"
             :disabled="pending"
             login-availability
           >
@@ -297,6 +302,7 @@ async function goRent() {
                 v-model="pickupTime"
                 :product-uuid="productUuid"
                 :product-slug="productSlug"
+                :host="host"
                 :starts-on="startsOn"
                 :ends-on="endsOn"
                 :disabled="pending"
@@ -392,7 +398,7 @@ async function goRent() {
         {{ isAuthenticated ? 'Rent now' : 'Sign in to rent' }}
       </UButton>
       <UButton
-        to="/products"
+        :to="catalogTo || '/products'"
         color="neutral"
         variant="ghost"
         class="w-full justify-center rounded-full tracking-normal sm:w-auto"

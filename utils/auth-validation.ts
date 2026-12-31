@@ -47,10 +47,16 @@ export const registerAccountSchema = z.object({
     errorMap: () => ({ message: 'Acknowledge the Privacy Policy to create an account.' }),
   }),
   marketingOptIn: z.boolean().optional().default(false),
+  next: z.string().trim().max(500).optional(),
 }).strict()
 
 export const forgotPasswordSchema = z.object({
   email: emailSchema,
+}).strict()
+
+export const resendConfirmationSchema = z.object({
+  email: emailSchema,
+  next: z.string().trim().max(500).optional(),
 }).strict()
 
 export const resetPasswordSchema = z.object({

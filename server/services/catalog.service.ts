@@ -234,7 +234,13 @@ export async function getAdminProduct(client: Client, uuid: string) {
   if (!product) {
     throw new AppError('Product not found.', 404, ERROR_CODES.NOT_FOUND)
   }
-  return { ...product, addonUuids, addons }
+  const { commissionerDailyPriceForProduct } = await import('./commissioner-hosting.service')
+  return {
+    ...product,
+    commissionerDailyPrice: (await commissionerDailyPriceForProduct(productId)) ?? 0,
+    addonUuids,
+    addons,
+  }
 }
 
 function toProductWrite(input: ProductInput, categoryId: number, slug: string, sku: string) {
@@ -329,7 +335,11 @@ export async function saveProduct(
   }
   const saved = identity ? await findProductByUuid(client, row.uuid) : row
   const images = identity ? await listProductImages(client, identity.id) : []
+  const { saveCommissionerDailyPrice, commissionerDailyPriceForProduct } = await import('./commissioner-hosting.service')
+  await saveCommissionerDailyPrice(row.uuid, input.commissionerDailyPrice ?? 0)
   const product = toPublicProduct(saved ?? row, images, supabaseUrl())
+  const floor = identity ? await commissionerDailyPriceForProduct(identity.id) : 0
+  product.commissionerDailyPrice = floor ?? 0
 
   if (identity) {
     await recordProductPriceHistory({
@@ -537,12 +547,17 @@ export async function getInventory(client: Client, query: {
     productId = product.id
   }
 
-  const [holds, assignedHolds] = await Promise.all([
+  const { hostedShopAssetUuids } = await import('./commissioner-hosting.service')
+  const [holds, assignedHolds, hostedUuids] = await Promise.all([
     listCurrentRentalHolds(client),
     listActiveAssetAssignmentHolds(client),
+    hostedShopAssetUuids().catch(() => new Set<string>()),
   ])
   const rentedProductIds = query.status === 'rented'
-    ? [...new Set(holds.map(hold => hold.productId))]
+    ? [...new Set([
+        ...holds.map(hold => hold.productId),
+        ...assignedHolds.map(hold => hold.productId).filter(id => id > 0),
+      ])]
     : undefined
   if (query.status === 'rented' && !rentedProductIds?.length && !assignedHolds.length) {
     return {
@@ -562,7 +577,9 @@ export async function getInventory(client: Client, query: {
     from,
     to: from + query.pageSize - 1,
   })
-  const items = labelRentedAssets(rows.map(toPublicAsset), holds, assignedHolds)
+  const items = labelRentedAssets(rows.map(toPublicAsset), holds, assignedHolds, {
+    skipFallbackUuids: hostedUuids,
+  })
     .filter(asset => query.status !== 'rented' || asset.rental || asset.status === 'rented')
 
   return {

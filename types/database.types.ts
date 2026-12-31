@@ -185,6 +185,7 @@ export interface Database {
           deposit_amount: number
           late_fee: number
           commission_per_day: number
+          commissioner_daily_price: number
           replacement_value: number | null
           hidden_price_fields: string[]
           quantity: number
@@ -235,6 +236,7 @@ export interface Database {
           deposit_amount?: number
           late_fee?: number
           commission_per_day?: number
+          commissioner_daily_price?: number
           replacement_value?: number | null
           hidden_price_fields?: string[]
           quantity?: number
@@ -276,6 +278,7 @@ export interface Database {
           deposit_amount?: number
           late_fee?: number
           commission_per_day?: number
+          commissioner_daily_price?: number
           replacement_value?: number | null
           hidden_price_fields?: string[]
           quantity?: number
@@ -563,6 +566,103 @@ export interface Database {
           },
         ]
       }
+      commissioner_device_borrows: {
+        Row: {
+          id: number
+          uuid: string
+          equipment_asset_id: number
+          rental_id: number
+          requester_id: number
+          lender_id: number
+          status: 'pending' | 'approved' | 'declined' | 'cancelled'
+          created_at: string
+          responded_at: string | null
+        }
+        Insert: {
+          equipment_asset_id: number
+          rental_id: number
+          requester_id: number
+          lender_id: number
+          uuid?: string
+          status?: 'pending' | 'approved' | 'declined' | 'cancelled'
+          created_at?: string
+          responded_at?: string | null
+        }
+        Update: {
+          status?: 'pending' | 'approved' | 'declined' | 'cancelled'
+          responded_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'commissioner_device_borrows_equipment_asset_id_fkey'
+            columns: ['equipment_asset_id']
+            isOneToOne: false
+            referencedRelation: 'equipment_assets'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'commissioner_device_borrows_rental_id_fkey'
+            columns: ['rental_id']
+            isOneToOne: false
+            referencedRelation: 'rental_requests'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'commissioner_device_borrows_requester_id_fkey'
+            columns: ['requester_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'commissioner_device_borrows_lender_id_fkey'
+            columns: ['lender_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
+      commissioner_hosted_devices: {
+        Row: {
+          id: number
+          uuid: string
+          equipment_asset_id: number
+          commissioner_id: number
+          listed_daily_price: number
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          equipment_asset_id: number
+          commissioner_id: number
+          listed_daily_price: number
+          uuid?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          listed_daily_price?: number
+          updated_at?: string
+          commissioner_id?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: 'commissioner_hosted_devices_equipment_asset_id_fkey'
+            columns: ['equipment_asset_id']
+            isOneToOne: true
+            referencedRelation: 'equipment_assets'
+            referencedColumns: ['id']
+          },
+          {
+            foreignKeyName: 'commissioner_hosted_devices_commissioner_id_fkey'
+            columns: ['commissioner_id']
+            isOneToOne: false
+            referencedRelation: 'profiles'
+            referencedColumns: ['id']
+          },
+        ]
+      }
       equipment_assets: {
         Row: {
           id: number
@@ -639,6 +739,9 @@ export interface Database {
           commissioner_id: number | null
           commission_per_day: number
           commission_amount: number
+          hosted_listing: boolean
+          hosted_floor_daily: number | null
+          hosted_listed_daily: number | null
           status: RentalStatus
           starts_on: string
           ends_on: string
@@ -672,6 +775,9 @@ export interface Database {
           commissioner_id?: number | null
           commission_per_day?: number
           commission_amount?: number
+          hosted_listing?: boolean
+          hosted_floor_daily?: number | null
+          hosted_listed_daily?: number | null
           uuid?: string
           code?: string
           status?: RentalStatus
@@ -705,6 +811,9 @@ export interface Database {
           commissioner_id?: number | null
           commission_per_day?: number
           commission_amount?: number
+          hosted_listing?: boolean
+          hosted_floor_daily?: number | null
+          hosted_listed_daily?: number | null
         }
         Relationships: [
           {

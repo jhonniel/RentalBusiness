@@ -8,7 +8,6 @@ const cameraStops = new Set<() => void>()
 import { identityGovernmentIdError, rememberCapturedIdAspect, scanGovernmentIdVideo } from '~/utils/browser-id-card'
 import { identityFileBlurError } from '~/utils/browser-image-blur'
 import { ID_CARD_MISSING_MESSAGE, ID_PREVIEW_ASPECT, governmentIdLiveHint, lerpQuad, type NormalizedPoint, type NormalizedRect } from '~/utils/id-card-detect'
-import { modalContentFit, MODAL_FOOTER_SAFE } from '~/utils/modal-ui'
 /* eslint-enable import/first */
 
 const props = defineProps<{
@@ -23,11 +22,9 @@ const emit = defineEmits<{
 
 const videoRef = ref<HTMLVideoElement | null>(null)
 const live = ref(false)
-const cameraOpen = ref(false)
 const checking = ref(false)
 const errorMessage = ref('')
 const previewUrl = ref('')
-const previewOpen = ref(false)
 const previewRejected = ref(false)
 const idStatus = ref<'idle' | 'missing' | 'blurry' | 'ready'>('idle')
 const idHint = ref('Place the whole ID inside the frame')
@@ -44,26 +41,8 @@ let lastScanAt = 0
 
 const guideKind = computed(() => props.facing === 'user' ? 'selfie' : 'id')
 const photoLabel = computed(() => props.facing === 'user' ? 'selfie holding the ID' : 'government ID')
-const photoTitle = computed(() => props.facing === 'user' ? 'Selfie with your ID' : 'Government ID')
 const photoAlt = computed(() => props.facing === 'user' ? 'Captured selfie with your ID' : 'Captured government ID')
-const photoViewLabel = computed(() => props.facing === 'user' ? 'View selfie with your ID larger' : 'View government ID photo larger')
 const isIdCamera = computed(() => props.facing !== 'user')
-const cameraFullscreen = useMediaQuery('(max-width: 639px)')
-const cameraModalUi = computed(() => ({
-  overlay: 'z-[60]',
-  content: cameraFullscreen.value
-    ? 'z-[70] flex h-dvh max-h-none w-full max-w-none flex-col rounded-none'
-    : `${modalContentFit('max-w-4xl')} z-[70]`,
-  body: cameraFullscreen.value ? 'flex min-h-0 flex-1 flex-col overflow-hidden p-0' : undefined,
-  footer: MODAL_FOOTER_SAFE,
-}))
-const previewModalUi = computed(() => ({
-  overlay: 'z-[60]',
-  content: cameraFullscreen.value
-    ? 'z-[70] flex h-dvh max-h-none w-full max-w-none flex-col rounded-none'
-    : `${modalContentFit('max-w-3xl')} z-[70]`,
-  body: cameraFullscreen.value ? 'flex min-h-0 flex-1 flex-col overflow-hidden' : undefined,
-}))
 
 function livePreviewAspect() {
   const video = videoRef.value
@@ -88,7 +67,6 @@ watch(() => props.modelValue, (file) => {
   }
   if (!previewRejected.value) {
     setPreview(null)
-    previewOpen.value = false
   }
 }, { immediate: true })
 
@@ -136,15 +114,8 @@ function stopCamera() {
     videoRef.value.srcObject = null
   }
   live.value = false
-  cameraOpen.value = false
   cameraStops.delete(stopCamera)
 }
-
-watch(cameraOpen, (open) => {
-  if (!open && (live.value || stream)) {
-    stopCamera()
-  }
-})
 
 function scanLiveId() {
   const video = videoRef.value
@@ -220,10 +191,8 @@ async function openCamera() {
   stopCamera()
   const current = ++session
   claimCamera()
-  previewOpen.value = false
-  cameraOpen.value = true
-  await nextTick()
-  await nextTick()
+  previewRejected.value = false
+  setPreview(null)
 
   try {
     const next = await navigator.mediaDevices.getUserMedia({
@@ -242,11 +211,7 @@ async function openCamera() {
     stream = next
     live.value = true
     await nextTick()
-    let video = videoRef.value
-    if (!video) {
-      await nextTick()
-      video = videoRef.value
-    }
+    const video = videoRef.value
     if (!video) {
       stopCamera()
       return
@@ -302,7 +267,6 @@ async function capture() {
   errorMessage.value = ''
   setPreview(file)
   checking.value = true
-  previewOpen.value = true
 
   let photoError: string | null = null
   try {
@@ -342,24 +306,16 @@ function retake() {
   captureSession += 1
   checking.value = false
   previewRejected.value = false
-  previewOpen.value = false
   setPreview(null)
   emit('update:modelValue', null)
   openCamera()
-}
-
-function useCapturedPhoto() {
-  if (previewRejected.value) {
-    return
-  }
-  previewOpen.value = false
 }
 </script>
 
 <template>
   <div class="mt-4">
     <div
-      v-if="!previewUrl && !cameraOpen"
+      v-if="!previewUrl && !live"
       class="w-full"
     >
       <div class="relative aspect-[4/3] w-full overflow-hidden rounded-xl border border-dashed border-stone-300 bg-stone-50">
@@ -380,21 +336,14 @@ function useCapturedPhoto() {
       </p>
     </div>
     <div
-      v-if="previewUrl && !cameraOpen"
+      v-if="previewUrl && !live"
       class="relative"
     >
-      <button
-        type="button"
-        class="block w-full overflow-hidden rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#12201a]/30"
-        :aria-label="photoViewLabel"
-        @click="previewOpen = true"
+      <img
+        :src="previewUrl"
+        :alt="photoAlt"
+        class="aspect-[4/3] w-full rounded-xl bg-stone-100 object-cover"
       >
-        <img
-          :src="previewUrl"
-          :alt="photoAlt"
-          class="aspect-[4/3] w-full bg-stone-100 object-cover"
-        >
-      </button>
       <span
         v-if="modelValue"
         class="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white shadow-sm"
@@ -412,125 +361,36 @@ function useCapturedPhoto() {
         Retake needed
       </span>
     </div>
-
-    <UModal
-      v-model:open="cameraOpen"
-      :title="photoTitle"
-      :fullscreen="cameraFullscreen"
-      :transition="false"
-      :ui="cameraModalUi"
+    <div
+      v-show="live"
+      class="relative overflow-hidden rounded-xl bg-stone-900"
     >
-      <template #body>
-        <div
-          class="relative overflow-hidden bg-stone-900"
-          :class="cameraFullscreen ? 'h-[calc(100dvh-12.5rem)] min-h-0 flex-1' : 'rounded-xl'"
-        >
-          <video
-            ref="videoRef"
-            autoplay
-            muted
-            playsinline
-            class="w-full object-cover"
-            :class="[
-              cameraFullscreen ? 'absolute inset-0 h-full' : 'mx-auto aspect-[4/3] max-h-[70vh]',
-              facing === 'user' ? '-scale-x-100' : '',
-            ]"
-          />
-          <IdentityCaptureGuide
-            :kind="guideKind"
-            live
-            :status="isIdCamera ? idStatus : 'idle'"
-            :hint="isIdCamera ? idHint : ''"
-            :box="isIdCamera ? idBox : null"
-            :quad="isIdCamera ? idQuad : null"
-          />
-        </div>
-        <p
-          v-if="errorMessage"
-          class="mt-3 text-sm text-red-700"
-        >
-          {{ errorMessage }}
-        </p>
-      </template>
-      <template #footer>
-        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <UButton
-            type="button"
-            color="neutral"
-            variant="outline"
-            class="w-full justify-center rounded-full sm:w-auto"
-            @click="stopCamera"
-          >
-            Close camera
-          </UButton>
-          <UButton
-            type="button"
-            class="w-full justify-center rounded-full sm:w-auto"
-            :disabled="disabled || checking || !live"
-            :loading="checking"
-            icon="i-lucide-aperture"
-            @click="capture"
-          >
-            Capture photo
-          </UButton>
-        </div>
-      </template>
-    </UModal>
+      <video
+        ref="videoRef"
+        autoplay
+        muted
+        playsinline
+        class="aspect-[4/3] w-full object-cover"
+        :class="facing === 'user' ? '-scale-x-100' : ''"
+      />
+      <IdentityCaptureGuide
+        :kind="guideKind"
+        live
+        :status="isIdCamera ? idStatus : 'idle'"
+        :hint="isIdCamera ? idHint : ''"
+        :box="isIdCamera ? idBox : null"
+        :quad="isIdCamera ? idQuad : null"
+      />
+    </div>
 
-    <UModal
-      v-model:open="previewOpen"
-      :title="photoTitle"
-      :fullscreen="cameraFullscreen"
-      :transition="false"
-      :ui="previewModalUi"
-    >
-      <template #body>
-        <img
-          v-if="previewUrl"
-          :src="previewUrl"
-          :alt="photoAlt"
-          class="mx-auto w-full object-contain"
-          :class="cameraFullscreen ? 'min-h-0 flex-1 rounded-none' : 'max-h-[75vh] rounded-lg'"
-        >
-        <p
-          v-if="checking"
-          class="mt-3 text-sm text-stone-600"
-        >
-          Checking this photo…
-        </p>
-        <p
-          v-else-if="previewRejected && errorMessage"
-          class="mt-3 text-sm text-red-700"
-        >
-          {{ errorMessage }}
-        </p>
-      </template>
-      <template #footer>
-        <div class="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <UButton
-            type="button"
-            color="neutral"
-            variant="outline"
-            class="w-full justify-center rounded-full sm:w-auto"
-            :disabled="disabled"
-            icon="i-lucide-rotate-ccw"
-            @click="retake"
-          >
-            Retake
-          </UButton>
-          <UButton
-            v-if="!previewRejected && !checking"
-            type="button"
-            class="w-full justify-center rounded-full sm:w-auto"
-            @click="useCapturedPhoto"
-          >
-            Use this photo
-          </UButton>
-        </div>
-      </template>
-    </UModal>
     <p
-      v-if="errorMessage && !previewOpen && !cameraOpen"
+      v-if="checking"
+      class="mt-3 text-sm text-stone-600"
+    >
+      Checking this photo…
+    </p>
+    <p
+      v-else-if="errorMessage"
       class="mt-3 text-sm text-red-700"
     >
       {{ errorMessage }}
@@ -538,26 +398,47 @@ function useCapturedPhoto() {
 
     <div class="mt-3 flex flex-col gap-2 sm:flex-row">
       <UButton
-        v-if="previewUrl && !cameraOpen"
+        v-if="live"
+        type="button"
+        class="w-full justify-center rounded-full sm:w-auto"
+        :disabled="disabled || checking"
+        :loading="checking"
+        icon="i-lucide-aperture"
+        @click="capture"
+      >
+        Capture photo
+      </UButton>
+      <UButton
+        v-else-if="modelValue || previewRejected || previewUrl"
         type="button"
         color="neutral"
         variant="outline"
         class="w-full justify-center rounded-full sm:w-auto"
-        :disabled="disabled"
+        :disabled="disabled || checking"
         icon="i-lucide-rotate-ccw"
         @click="retake"
       >
         Retake
       </UButton>
       <UButton
-        v-else-if="!cameraOpen"
+        v-else
         type="button"
         class="w-full justify-center rounded-full sm:w-auto"
-        :disabled="disabled"
+        :disabled="disabled || checking"
         icon="i-lucide-camera"
         @click="openCamera"
       >
         Open camera
+      </UButton>
+      <UButton
+        v-if="live"
+        type="button"
+        color="neutral"
+        variant="outline"
+        class="w-full justify-center rounded-full sm:w-auto"
+        @click="stopCamera"
+      >
+        Close camera
       </UButton>
     </div>
   </div>

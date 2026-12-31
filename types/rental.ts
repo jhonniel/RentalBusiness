@@ -85,6 +85,10 @@ export interface PublicRental {
   } | null
   commissionAmount?: number
   commissionPerDay?: number
+  /** Admin: this booking was made on a commissioner storefront. */
+  hostedListing?: boolean
+  hostedFloorDaily?: number | null
+  hostedListedDaily?: number | null
   commissionStatus?: 'not_recorded' | 'unclaimed' | 'collected'
   pendingExtensionAmount?: number
   extensionLines?: RentalExtensionLine[]

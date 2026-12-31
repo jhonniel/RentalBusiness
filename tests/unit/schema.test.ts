@@ -519,6 +519,29 @@ describe('commissioner role', () => {
     expect(commissionerRole).toContain('only a customer can become a commissioner')
   })
 
+  it('lets an admin assign a device to a commissioner storefront', () => {
+    const hosted = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261230040000_commissioner_hosted_devices.sql'),
+      'utf8',
+    )
+    expect(hosted).toContain('commissioner_daily_price')
+    expect(hosted).toContain('commissioner_hosted_devices')
+    expect(hosted).toContain('hosted_listing')
+    expect(hosted).toContain('listed_daily_price')
+    expect(hosted).toContain('revoke all on public.commissioner_hosted_devices from anon, authenticated')
+  })
+
+  it('lets a commissioner request to borrow another commissioner’s device', () => {
+    const borrows = readFileSync(
+      resolve(process.cwd(), 'supabase/migrations/20261230140000_commissioner_device_borrows.sql'),
+      'utf8',
+    )
+    expect(borrows).toContain('commissioner_device_borrows')
+    expect(borrows).toContain('requester_id')
+    expect(borrows).toContain('lender_id')
+    expect(borrows).toContain('revoke all on public.commissioner_device_borrows from anon, authenticated')
+  })
+
   it('adds short referral codes for commissioner booking links', () => {
     expect(commissionerReferralCode).toContain('add column if not exists referral_code text')
     expect(commissionerReferralCode).toContain('generate_commissioner_referral_code')

@@ -53,7 +53,10 @@ export const ADMIN_COMMISSIONER_ASSIGNABLE_STATUSES = [
   'completed',
 ] as const
 
-export function canAssignAdminCommissioner(rental: Pick<PublicRental, 'status'>) {
+export function canAssignAdminCommissioner(rental: Pick<PublicRental, 'status' | 'hostedListing'>) {
+  if (rental.hostedListing) {
+    return false
+  }
   return (ADMIN_COMMISSIONER_ASSIGNABLE_STATUSES as readonly string[]).includes(rental.status)
 }
 

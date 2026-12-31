@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { emailSchema, loginSchema, fieldErrors } from '~/utils/auth-validation'
+import { authPageLocation, queryRedirectPath, rememberAuthNext } from '~/utils/auth'
 import {
   LOGIN_LOCK_MESSAGE,
   LOGIN_LOCK_MS,
@@ -23,6 +24,7 @@ const LOGIN_LOCK_STORAGE_KEY = 'jry-login-lock'
 const route = useRoute()
 const supabase = useSupabaseClient()
 const { isConfigured, authErrorMessage, refreshProfile, redirectAfterLogin, signInWithGoogle } = useAuth()
+const requestedRedirect = computed(() => queryRedirectPath(route.query.redirect))
 
 const form = reactive({
   email: '',
@@ -199,7 +201,7 @@ async function onSubmit() {
 
     clearLoginLock()
     const nextProfile = await refreshProfile()
-    await navigateTo(redirectAfterLogin(route.query.redirect, nextProfile?.role))
+    await navigateTo(redirectAfterLogin(requestedRedirect.value, nextProfile?.role))
   }
   catch (error) {
     const message = authErrorMessage(error)
@@ -232,7 +234,7 @@ async function onGoogle() {
 
   try {
     await signInWithGoogle({
-      redirect: route.query.redirect,
+      redirect: requestedRedirect.value,
     })
   }
   catch (error) {
@@ -256,6 +258,7 @@ watch(() => form.email, () => {
 onMounted(() => {
   restoreLoginLock()
   void refreshLoginLock()
+  rememberAuthNext(requestedRedirect.value)
   lockTimer = setInterval(syncLoginLockClock, 1000)
 })
 
@@ -348,7 +351,7 @@ onBeforeUnmount(() => {
     <p class="mt-8 text-center text-sm text-[#5b6b64]">
       New to JRY Rentals?
       <NuxtLink
-        to="/register"
+        :to="authPageLocation('/register', requestedRedirect)"
         class="font-medium text-[#12201a] underline-offset-4 hover:underline"
       >
         Create an account

@@ -1,5 +1,5 @@
 import type { RegisterAccountInput } from '../../utils/auth-validation'
-import { authCallbackOtpType, buildAuthConfirmUrl } from '../../utils/auth'
+import { authCallbackOtpType, buildAuthConfirmUrl, queryRedirectPath } from '../../utils/auth'
 import { EMAIL_TEMPLATES } from '../../utils/email'
 import { passwordResetEmail, signupConfirmationEmail } from '../../utils/email-templates'
 import { CURRENT_PRIVACY_POLICY_VERSION } from '../../utils/privacy-policy'
@@ -13,6 +13,13 @@ import { sendTemplatedEmail } from './email.service'
 function siteUrl() {
   const config = useRuntimeConfig()
   return String(config.public.siteUrl || process.env.NUXT_PUBLIC_SITE_URL || 'http://localhost:3000').replace(/\/$/, '')
+}
+
+function confirmPageUrl(next?: string) {
+  const safeNext = queryRedirectPath(next)
+  return safeNext
+    ? `${siteUrl()}/confirm?next=${encodeURIComponent(safeNext)}`
+    : `${siteUrl()}/confirm`
 }
 
 function assertSmtpReady() {
@@ -70,10 +77,16 @@ async function sendSignupConfirmation(input: {
   firstName: string
   tokenHash: string
   type: string
+  next?: string
 }) {
   const mail = signupConfirmationEmail({
     firstName: input.firstName,
-    confirmUrl: buildAuthConfirmUrl(siteUrl(), input.tokenHash, authCallbackOtpType(input.type)),
+    confirmUrl: buildAuthConfirmUrl(
+      siteUrl(),
+      input.tokenHash,
+      authCallbackOtpType(input.type),
+      queryRedirectPath(input.next),
+    ),
   })
 
   return sendTemplatedEmail(getSupabaseAdminClient(), {
@@ -99,7 +112,7 @@ async function createSignupLink(input: RegisterAccountInput) {
         terms_version: CURRENT_TERMS_VERSION,
         marketing_opt_in: input.marketingOptIn ? 'true' : 'false',
       },
-      redirectTo: `${siteUrl()}/confirm`,
+      redirectTo: confirmPageUrl(input.next),
     },
   })
 
@@ -116,7 +129,7 @@ async function createSignupLink(input: RegisterAccountInput) {
       type: 'magiclink',
       email: input.email,
       options: {
-        redirectTo: `${siteUrl()}/confirm`,
+        redirectTo: confirmPageUrl(input.next),
       },
     })
     const resentToken = confirmationToken(resent.data)
@@ -148,6 +161,7 @@ export async function registerWithConfirmationEmail(input: RegisterAccountInput)
     firstName: link.firstName,
     tokenHash: link.tokenHash,
     type: link.type,
+    next: queryRedirectPath(input.next),
   })
 
   if (sent?.status === 'failed') {
@@ -209,7 +223,7 @@ export async function sendPasswordResetEmail(email: string) {
   return { sent: true }
 }
 
-export async function resendSignupConfirmationEmail(email: string) {
+export async function resendSignupConfirmationEmail(email: string, next?: string) {
   assertSmtpReady()
 
   const admin = getSupabaseAdminClient()
@@ -217,7 +231,7 @@ export async function resendSignupConfirmationEmail(email: string) {
     type: 'magiclink',
     email,
     options: {
-      redirectTo: `${siteUrl()}/confirm`,
+      redirectTo: confirmPageUrl(next),
     },
   })
 
@@ -240,6 +254,7 @@ export async function resendSignupConfirmationEmail(email: string) {
     firstName,
     tokenHash: token.tokenHash,
     type: token.type || 'magiclink',
+    next: queryRedirectPath(next),
   })
 
   return { sent: true }

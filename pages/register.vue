@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { fieldErrors, registerSchema } from '~/utils/auth-validation'
-import { rememberPendingPolicies } from '~/utils/auth'
+import { authPageLocation, queryRedirectPath, rememberAuthNext, rememberPendingPolicies } from '~/utils/auth'
 import { isInviteCode, normalizeInviteCode, readRememberedInviteCode, rememberInviteCode } from '~/utils/referral'
 
 definePageMeta({
@@ -15,6 +15,7 @@ useSiteMeta({
 
 const route = useRoute()
 const { isConfigured, authErrorMessage, signInWithGoogle } = useAuth()
+const requestedRedirect = computed(() => queryRedirectPath(route.query.redirect))
 
 const form = reactive({
   firstName: '',
@@ -39,6 +40,7 @@ onMounted(() => {
     form.referralCode = code
     rememberInviteCode(code)
   }
+  rememberAuthNext(requestedRedirect.value)
 })
 
 async function onSubmit() {
@@ -77,12 +79,17 @@ async function onSubmit() {
         termsAccepted: true,
         privacyAcknowledged: true,
         marketingOptIn: parsed.data.marketingOptIn,
+        ...(requestedRedirect.value ? { next: requestedRedirect.value } : {}),
       },
     })
 
+    rememberAuthNext(requestedRedirect.value)
     await navigateTo({
       path: '/verify-email',
-      query: { email: parsed.data.email },
+      query: {
+        email: parsed.data.email,
+        ...(requestedRedirect.value ? { redirect: requestedRedirect.value } : {}),
+      },
     })
   }
   catch (error) {
@@ -128,6 +135,7 @@ async function onGoogle() {
 
   try {
     await signInWithGoogle({
+      redirect: requestedRedirect.value,
       policies: {
         termsAccepted: form.termsAccepted,
         privacyAcknowledged: form.privacyAcknowledged,
@@ -265,7 +273,7 @@ async function onGoogle() {
     <p class="mt-8 text-center text-sm text-[#5b6b64]">
       Already have an account?
       <NuxtLink
-        to="/login"
+        :to="authPageLocation('/login', requestedRedirect)"
         class="font-medium text-[#12201a] underline-offset-4 hover:underline"
       >
         Sign in

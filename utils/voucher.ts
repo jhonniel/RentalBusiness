@@ -86,6 +86,21 @@ export function voucherDisplayStatus(row: Pick<VoucherRow, 'status' | 'starts_on
   return 'active'
 }
 
+/** Shop codes are open. A personal code can be used by the owning customer, or by the commissioner on that customer's booking. */
+export function voucherOwnerAllowsRedeem(
+  ownerProfileId: number | null | undefined,
+  customerId: number,
+  commissionerProfileId?: number,
+) {
+  if (ownerProfileId == null) {
+    return true
+  }
+  if (ownerProfileId === customerId) {
+    return true
+  }
+  return commissionerProfileId != null && ownerProfileId === commissionerProfileId
+}
+
 export function voucherIsRedeemable(row: VoucherRow, subtotal: number, today = calendarDateInZone()) {
   if (row.status !== 'active') {
     return 'That voucher is not active.'

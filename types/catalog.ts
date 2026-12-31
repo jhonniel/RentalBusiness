@@ -63,6 +63,8 @@ export interface PublicProduct {
   depositAmount: number
   lateFee: number
   commissionPerDay: number
+  /** Admin floor a commissioner may list this equipment at. Not shown on the public catalog. */
+  commissionerDailyPrice?: number
   replacementValue: number | null
   hiddenPriceFields: PriceFieldKey[]
   quantity: number

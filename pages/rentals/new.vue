@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CatalogProduct } from '~/types/catalog'
+import type { CommissionerStorefront } from '~/types/commissioner-storefront'
 import type { RentalQuote, PublicRental } from '~/types/rental'
 import { fieldErrorSummary, fieldErrors } from '~/utils/auth-validation'
 import { calendarDateInZone, formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
@@ -12,6 +13,7 @@ import {
   rememberCommissionerReferral,
   resolveCommissionerReferral,
 } from '~/utils/commissioner-referral'
+import { commissionerStorefrontItemPath, commissionerStorefrontPath } from '~/utils/commissioner-storefront'
 import { addonGroupName, groupAddonOffers, groupAddonQuoteLines } from '~/utils/addon'
 
 definePageMeta({
@@ -63,6 +65,7 @@ const form = reactive({
   phone: '',
   notes: '',
   commissionerUuid: undefined as string | undefined,
+  host: '',
 })
 const billing = ref<'day' | 'hour'>('day')
 
@@ -83,6 +86,7 @@ function applyBookingQuery() {
   form.quantity = queryQuantity(route.query.quantity)
   form.hours = queryHours(route.query.hours) ?? 1
   form.commissionerUuid = referralCommissionerUuid || form.commissionerUuid
+  form.host = queryText(route.query.host)
   const chosenBilling = queryBilling(route.query.billing)
   billing.value = chosenBilling === 'hour' || (chosenBilling !== 'day' && queryHours(route.query.hours) !== null)
     ? 'hour'
@@ -130,6 +134,39 @@ watch(() => form.productSlug, (slug) => {
   }
 })
 
+watch([product, () => form.host], async ([current, host]) => {
+  if (!host || !current) {
+    return
+  }
+  try {
+    const storefront = await $fetch<CommissionerStorefront>(`/api/commissioners/storefront/${host}`)
+    const listed = storefront.items.find(item => item.uuid === current.uuid || item.slug === current.slug)
+    if (!listed || !product.value) {
+      return
+    }
+    product.value = {
+      ...product.value,
+      dailyPrice: listed.dailyPrice,
+      weeklyPrice: listed.weeklyPrice,
+      monthlyPrice: listed.monthlyPrice,
+      originalDailyPrice: null,
+      originalWeeklyPrice: null,
+      onSale: false,
+      hourlyEnabled: false,
+      hourlyPrice: null,
+      longStayLess: listed.longStayLess,
+      longStayMinDays: listed.longStayMinDays,
+    }
+  }
+  catch {
+    // The quote still sends host, and the server keeps the listed storefront price.
+  }
+}, { immediate: true })
+
+const storefrontHome = computed(() => form.host ? commissionerStorefrontPath(form.host) : '/products')
+const productDetailsPath = computed(() => form.host
+  ? commissionerStorefrontItemPath(form.host, form.productSlug)
+  : `/products/${form.productSlug}`)
 const addonOffers = computed(() => product.value?.addons ?? [])
 const addonGroups = computed(() => groupAddonOffers(addonOffers.value))
 const addonSelections = computed(() => Object.entries(selectedAddons.value)
@@ -173,7 +210,7 @@ function useImageFallback() {
     productImage.value = productVisual(product.value.slug, product.value.category.slug)
   }
 }
-const hourlyBooking = computed(() => billing.value === 'hour' && Boolean(product.value?.hourlyEnabled))
+const hourlyBooking = computed(() => !form.host && billing.value === 'hour' && Boolean(product.value?.hourlyEnabled))
 const discountNote = computed(() => hourlyBooking.value && product.value
   ? hourlyDiscountNote(product.value, formatMoney)
   : '')
@@ -226,6 +263,7 @@ async function refreshQuote() {
         pickupTime: form.pickupTime,
         quantity: form.quantity,
         addons: addonSelections.value,
+        ...(form.host ? { host: form.host } : {}),
         ...(hourlyBooking.value ? { hours: form.hours } : {}),
       },
     })
@@ -243,7 +281,7 @@ async function refreshQuote() {
 }
 
 watchDebounced(
-  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.productSlug, product.value?.comingSoon, hourlyBooking.value, addonSelections.value],
+  () => [form.startsOn, form.endsOn, form.pickupTime, form.quantity, form.hours, form.productSlug, form.host, product.value?.comingSoon, hourlyBooking.value, addonSelections.value],
   () => {
     if (product.value?.comingSoon) {
       quote.value = null
@@ -265,6 +303,7 @@ async function onSubmit() {
     hours: hourlyBooking.value ? form.hours : undefined,
     addons: addonSelections.value,
     commissionerUuid,
+    host: form.host || undefined,
     status: 'draft',
   })
 
@@ -309,6 +348,18 @@ async function onSubmit() {
         <p class="mt-2 max-w-xl text-sm leading-6 text-[#5b6b64]">
           Choose your pickup and return, then confirm your details. You will sign the waiver and photograph a government ID before the request is sent to the shop.
         </p>
+        <p
+          v-if="form.host"
+          class="mt-2 text-sm text-[#5b6b64]"
+        >
+          This booking is from this storefront.
+          <NuxtLink
+            :to="storefrontHome"
+            class="underline underline-offset-2 hover:text-[#12201a]"
+          >
+            Back to the storefront
+          </NuxtLink>
+        </p>
       </div>
       <BookingSteps
         :current="0"
@@ -329,7 +380,7 @@ async function onSubmit() {
       title="Choose equipment first"
       description="Open a product and continue from the date check."
     >
-      <UButton to="/products">
+      <UButton :to="storefrontHome">
         Browse equipment
       </UButton>
     </CatalogNotice>
@@ -341,7 +392,7 @@ async function onSubmit() {
       description="This kit is not open for booking yet. Check back when it is listed as available."
     >
       <UButton
-        :to="`/products/${form.productSlug}`"
+        :to="productDetailsPath"
         color="neutral"
         variant="outline"
       >
@@ -377,7 +428,7 @@ async function onSubmit() {
             </div>
           </div>
           <p
-            v-if="product?.hourlyEnabled"
+            v-if="product?.hourlyEnabled && !form.host"
             class="mt-5 min-h-6 text-sm font-medium text-[#12201a]"
           >
             <Transition
@@ -460,6 +511,7 @@ async function onSubmit() {
                   v-model:ends-on="form.endsOn"
                   :product-slug="form.productSlug || undefined"
                   :quantity="form.quantity"
+                  :host="form.host || undefined"
                   :disabled="pending"
                   login-availability
                 >
@@ -467,6 +519,7 @@ async function onSubmit() {
                     <BookingPickupTime
                       v-model="form.pickupTime"
                       :product-slug="form.productSlug || undefined"
+                      :host="form.host || undefined"
                       :starts-on="form.startsOn"
                       :ends-on="form.endsOn"
                       :disabled="pending"
@@ -668,7 +721,7 @@ async function onSubmit() {
               {{ product?.name || form.productSlug }}
             </p>
             <NuxtLink
-              :to="`/products/${form.productSlug}`"
+              :to="productDetailsPath"
               class="mt-1 inline-block text-xs text-[#5b6b64] underline-offset-2 hover:text-[#12201a] hover:underline"
             >
               View details

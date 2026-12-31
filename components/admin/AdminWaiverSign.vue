@@ -365,6 +365,7 @@ watch(canGuestLink, (value) => {
           <UInput
             v-model="email"
             type="email"
+            class="w-full"
             placeholder="Fill this only if you also want the link emailed"
             :disabled="disabled || sending"
           />

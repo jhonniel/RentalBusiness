@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import {
-  AUTH_NEXT_STORAGE_KEY,
   authCallbackOtpType,
+  authPageLocation,
   clearPendingPolicies,
+  clearRememberedAuthNext,
   namesFromUserMetadata,
   needsPolicyAcceptance,
   policiesFromUserMetadata,
+  queryRedirectPath,
   readPendingPolicies,
+  readRememberedAuthNext,
 } from '~/utils/auth'
 
 definePageMeta({
@@ -107,8 +110,10 @@ async function establishSession() {
 }
 
 async function finishSignedIn() {
-  const next = sessionStorage.getItem(AUTH_NEXT_STORAGE_KEY)
-  sessionStorage.removeItem(AUTH_NEXT_STORAGE_KEY)
+  const next = queryRedirectPath(route.query.next)
+    || queryRedirectPath(route.query.redirect)
+    || readRememberedAuthNext()
+  clearRememberedAuthNext()
 
   let profile = await refreshProfile()
   if (!profile) {
@@ -200,7 +205,7 @@ const showLoginLink = computed(() =>
       class="mt-8 space-y-3"
     >
       <UButton
-        to="/verify-email"
+        :to="authPageLocation('/verify-email', route.query.next || route.query.redirect)"
         color="neutral"
         size="lg"
         block
@@ -209,7 +214,7 @@ const showLoginLink = computed(() =>
         Resend confirmation email
       </UButton>
       <UButton
-        to="/login"
+        :to="authPageLocation('/login', route.query.next || route.query.redirect)"
         color="neutral"
         variant="ghost"
         size="lg"

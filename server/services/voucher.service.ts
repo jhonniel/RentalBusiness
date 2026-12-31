@@ -15,6 +15,7 @@ import {
   toOwnedVoucher,
   toPublicVoucher,
   voucherIsRedeemable,
+  voucherOwnerAllowsRedeem,
 } from '../../utils/voucher'
 import { AppError, ERROR_CODES } from '../utils/errors'
 import { recordAudit } from '../utils/audit'
@@ -223,6 +224,10 @@ async function attributePromoQrCommissioner(
   if (!current) {
     return
   }
+  const { hostedContextForRental } = await import('./commissioner-hosting.service')
+  if (await hostedContextForRental(identity.uuid)) {
+    return
+  }
   const mapped = toPublicRental(current)
   const item = mapped.items[0]
   if (!item?.product?.uuid) {
@@ -261,7 +266,8 @@ async function applyVoucherToRental(
   rental: VoucherEligibleRental,
   identity: RentalIdentity,
   rawCode: string,
-  auditAction: 'rental.voucher.apply' | 'rental.voucher.admin_apply',
+  auditAction: 'rental.voucher.apply' | 'rental.voucher.admin_apply' | 'rental.voucher.commissioner_apply',
+  commissionerProfileId?: number,
 ) {
   assertVoucherEditable(rental.status, false)
 
@@ -272,9 +278,11 @@ async function applyVoucherToRental(
     throw new AppError('That voucher code is not valid.', 404, ERROR_CODES.NOT_FOUND)
   }
 
-  if (voucher.owner_profile_id != null && voucher.owner_profile_id !== identity.customer_id) {
+  if (!voucherOwnerAllowsRedeem(voucher.owner_profile_id, identity.customer_id, commissionerProfileId)) {
     throw new AppError(
-      'That voucher can only be used on the account that won it.',
+      commissionerProfileId
+        ? 'That voucher can only be used if it belongs to you or this customer.'
+        : 'That voucher can only be used on the account that won it.',
       403,
       ERROR_CODES.FORBIDDEN,
     )
@@ -355,7 +363,7 @@ async function removeVoucherFromRental(
   event: H3Event,
   rental: VoucherEligibleRental,
   identity: RentalIdentity,
-  auditAction: 'rental.voucher.remove' | 'rental.voucher.admin_remove',
+  auditAction: 'rental.voucher.remove' | 'rental.voucher.admin_remove' | 'rental.voucher.commissioner_remove',
 ) {
   assertVoucherEditable(rental.status, true)
 
@@ -449,4 +457,41 @@ export async function removeAdminRentalVoucher(
   }
   await removeVoucherFromRental(event, rental, identity, 'rental.voucher.admin_remove')
   return getAdminRental(client, rental.uuid)
+}
+
+export async function applyCommissionerRentalVoucher(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  rawCode: string,
+) {
+  const { assertOwnCommissionerRental, getOwnCommissionerRental } = await import('./commissioner.service')
+  await assertOwnCommissionerRental(client, profileId, identifier)
+  const { getAdminRental } = await import('./admin-rental.service')
+  const rental = await getAdminRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  await applyVoucherToRental(event, rental, identity, rawCode, 'rental.voucher.commissioner_apply', profileId)
+  return getOwnCommissionerRental(client, profileId, rental.uuid)
+}
+
+export async function removeCommissionerRentalVoucher(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+) {
+  const { assertOwnCommissionerRental, getOwnCommissionerRental } = await import('./commissioner.service')
+  await assertOwnCommissionerRental(client, profileId, identifier)
+  const { getAdminRental } = await import('./admin-rental.service')
+  const rental = await getAdminRental(client, identifier)
+  const identity = await findRentalIdentity(client, rental.uuid)
+  if (!identity) {
+    throw new AppError('Rental not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+  await removeVoucherFromRental(event, rental, identity, 'rental.voucher.commissioner_remove')
+  return getOwnCommissionerRental(client, profileId, rental.uuid)
 }

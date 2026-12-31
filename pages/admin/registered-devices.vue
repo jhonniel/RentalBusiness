@@ -9,6 +9,7 @@ import type {
 import { EQUIPMENT_STATUSES, equipmentStatusLabel } from '~/utils/constants'
 import { formatBookingDateRange, formatBusinessDateTime } from '~/utils/datetime'
 import { qrSvg } from '~/utils/qr'
+import { registeredDeviceDisplayStatus } from '~/utils/registered-device'
 import { registeredDeviceInputSchema } from '~/utils/registered-device-validation'
 
 definePageMeta({
@@ -703,9 +704,15 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
                   </td>
                   <td class="px-4 py-3 text-stone-600">
                     {{ device.product.name }}
+                    <span
+                      v-if="device.hosted"
+                      class="block text-xs text-stone-500"
+                    >
+                      Hosted by {{ device.hosted.commissionerName }}
+                    </span>
                   </td>
                   <td class="px-4 py-3">
-                    <StatusBadge :status="device.assignment ? 'rented' : device.status" />
+                    <StatusBadge :status="registeredDeviceDisplayStatus(device)" />
                   </td>
                   <td class="px-4 py-3 tabular-nums text-stone-600">
                     {{ device.usageCount }}
@@ -715,6 +722,7 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
                       {{ device.assignment.customerName }}
                       <span class="block text-xs text-stone-500">{{ device.assignment.rentalCode }}</span>
                     </template>
+                    <span v-else-if="device.hosted">Hosted</span>
                     <span v-else>Available</span>
                   </td>
                   <td class="px-4 py-3 text-right">
@@ -769,6 +777,15 @@ watch([items, focusDeviceUuid], ([list, focus]) => {
               </h3>
               <p class="mt-1 text-xs text-stone-500 print:hidden">
                 {{ selected.product.name }} · permanent QR for field use
+              </p>
+              <p
+                v-if="selected.hosted"
+                class="mt-1 text-xs text-stone-500 print:hidden"
+              >
+                Hosted by {{ selected.hosted.commissionerName }}
+              </p>
+              <p class="mt-2 print:hidden">
+                <StatusBadge :status="registeredDeviceDisplayStatus(selected)" />
               </p>
             </div>
             <UButton

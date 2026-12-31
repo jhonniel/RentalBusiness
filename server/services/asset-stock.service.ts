@@ -6,6 +6,7 @@ import {
   listCurrentRentalHolds,
 } from '../repositories/equipment.repository'
 import { getSupabaseAdminClient } from '../utils/supabase'
+import { hostedShopAssetUuids } from './commissioner-hosting.service'
 
 /**
  * Equipment-asset stock for catalog and booking.
@@ -14,12 +15,17 @@ import { getSupabaseAdminClient } from '../utils/supabase'
  */
 export async function loadProductAssetStock(): Promise<Map<string, ProductAssetStock>> {
   const client = getSupabaseAdminClient()
-  const [assets, holds, assignedHolds] = await Promise.all([
+  const [assets, holds, assignedHolds, hostedUuids] = await Promise.all([
     listAssetStockRows(client),
     listCurrentRentalHolds(client),
     listActiveAssetAssignmentHolds(client),
+    hostedShopAssetUuids().catch(() => new Set<string>()),
   ])
-  return productAssetStockByUuid(assets, holds, assignedHolds)
+  return productAssetStockByUuid(
+    assets.filter(asset => !hostedUuids.has(asset.uuid)),
+    holds,
+    assignedHolds.filter(hold => !hostedUuids.has(hold.assetUuid)),
+  )
 }
 
 export async function loadProductAssetStockOrNull() {

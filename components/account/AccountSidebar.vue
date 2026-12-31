@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { customerNavItems } from '~/utils/navigation'
+import { accountNavItems } from '~/utils/navigation'
 
 defineProps<{
   hideBrand?: boolean
@@ -7,6 +7,7 @@ defineProps<{
 
 const route = useRoute()
 const { profile } = useAuth()
+const navItems = computed(() => accountNavItems(profile.value?.role))
 
 function isActive(to?: string) {
   if (!to) {
@@ -60,7 +61,7 @@ function isActive(to?: string) {
       </p>
       <ul class="space-y-1">
         <li
-          v-for="item in customerNavItems"
+          v-for="item in navItems"
           :key="item.label"
         >
           <NuxtLink

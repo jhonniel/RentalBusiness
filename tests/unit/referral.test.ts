@@ -7,6 +7,7 @@ import {
   isInviteCode,
   normalizeInviteCode,
   readReferralProgramSettings,
+  referralAccountIsNew,
   referralClaimSchema,
   referralProgramSettingsSchema,
 } from '../../utils/referral'
@@ -50,5 +51,38 @@ describe('customer referrals', () => {
       refereeAmount: 15,
     }).success).toBe(true)
     expect(referralClaimSchema.safeParse({ code: 'ABCD2345' }).success).toBe(true)
+  })
+
+  it('asks for a referral code only for a new account that has not booked yet', () => {
+    expect(referralAccountIsNew({
+      role: 'customer',
+      invitePromptedAt: null,
+      claimed: false,
+      hasRentals: false,
+    })).toBe(true)
+    expect(referralAccountIsNew({
+      role: 'customer',
+      invitePromptedAt: '2026-12-31T00:00:00.000Z',
+      claimed: false,
+      hasRentals: false,
+    })).toBe(false)
+    expect(referralAccountIsNew({
+      role: 'customer',
+      invitePromptedAt: null,
+      claimed: true,
+      hasRentals: false,
+    })).toBe(false)
+    expect(referralAccountIsNew({
+      role: 'customer',
+      invitePromptedAt: null,
+      claimed: false,
+      hasRentals: true,
+    })).toBe(false)
+    expect(referralAccountIsNew({
+      role: 'admin',
+      invitePromptedAt: null,
+      claimed: false,
+      hasRentals: false,
+    })).toBe(false)
   })
 })

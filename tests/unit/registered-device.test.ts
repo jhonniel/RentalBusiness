@@ -14,6 +14,7 @@ import {
   normalizeDevicePublicCode,
   parseBagContents,
   rankMostRentedDevices,
+  registeredDeviceDisplayStatus,
   rentalCodeMatchesAssignment,
   resolveBagContents,
   toPublicDeviceLockedPreview,
@@ -115,6 +116,9 @@ describe('registered devices', () => {
         rentalCode: 'JRY-20261120-00001',
       },
     })
+    expect(admin.hosted).toBeNull()
+    expect(registeredDeviceDisplayStatus(admin)).toBe('rented')
+    expect(registeredDeviceDisplayStatus({ status: 'reserved', assignment: null })).toBe('reserved')
     expect(JSON.stringify(admin)).not.toMatch(/"id":/)
 
     const page = toPublicDevicePage(row, {
@@ -184,6 +188,62 @@ describe('registered devices', () => {
       ends_on: '2026-11-20',
       return_at: '2026-11-20T05:00:00.000Z',
     }, now)).toBe(false)
+    expect(isDeviceAssignmentHolding({
+      status: 'pending',
+      ends_on: '2026-11-26',
+      return_at: '2026-11-26T05:00:00.000Z',
+    }, now)).toBe(true)
+  })
+
+  it('keeps a hosted commissioner on the admin device and paints rented after assignment', () => {
+    const hosted = toPublicRegisteredDevice({
+      uuid: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      public_code: 'jry-dev-abcdefghij',
+      label: 'Starlink Mini Bag H',
+      asset_code: 'SKL-0008',
+      serial_number: null,
+      condition: 'good',
+      status: 'available',
+      bag_pin: null,
+      wifi_name: null,
+      wifi_password: null,
+      bag_contents: null,
+      notes: null,
+      updated_at: null,
+      products: {
+        uuid: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+        name: 'Starlink Mini',
+        sku: 'STAR-MINI',
+        included_accessories: [],
+      },
+    }, {
+      siteUrl: 'https://jryrentals.com',
+      hosted: {
+        commissionerUuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+        commissionerName: 'Host',
+      },
+      assignment: {
+        uuid: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd',
+        assigned_at: '2026-12-30T02:00:00.000Z',
+        released_at: null,
+        rental_requests: {
+          uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+          code: 'JRY-20261230-00001',
+          starts_on: '2026-12-30',
+          ends_on: '2026-12-31',
+          status: 'pending',
+          profiles: { first_name: 'Ana', last_name: 'Cruz' },
+        },
+      },
+    })
+
+    expect(hosted.hosted).toEqual({
+      commissionerUuid: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      commissionerName: 'Host',
+    })
+    expect(registeredDeviceDisplayStatus(hosted)).toBe('rented')
+    expect(hosted.assignment?.rentalCode).toBe('JRY-20261230-00001')
+    expect(JSON.stringify(hosted)).not.toMatch(/"id":/)
   })
 
   it('keeps released devices on the booking as a record, newest first', () => {

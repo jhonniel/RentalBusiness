@@ -631,11 +631,16 @@ export async function listRentals(client: Client, filters: {
   from: number
   to: number
   hideArchived?: boolean
+  customerId?: number
 }) {
   await ensureRentalSelect(client)
   let query = client
     .from('rental_requests')
     .select(rentalSelectClause(client), { count: 'exact' })
+
+  if (filters.customerId != null) {
+    query = query.eq('customer_id', filters.customerId)
+  }
 
   if (filters.sort === 'admin') {
     query = query
@@ -745,6 +750,7 @@ export async function listRentalsOverlapping(client: Client, filters: {
   startsOn: string
   endsOn: string
   status?: CalendarRentalStatus
+  commissionerId?: number
 }) {
   const startInstant = businessDateTimeToUtc(filters.startsOn, '00:00')
   const endExclusive = businessDateTimeToUtc(addCalendarDays(filters.endsOn, 1), '00:00')
@@ -758,6 +764,10 @@ export async function listRentalsOverlapping(client: Client, filters: {
   query = filters.status
     ? query.eq('status', filters.status)
     : query.in('status', [...CALENDAR_RENTAL_STATUSES])
+
+  if (filters.commissionerId != null) {
+    query = query.eq('commissioner_id', filters.commissionerId)
+  }
 
   const { data, error } = await query
 

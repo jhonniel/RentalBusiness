@@ -73,8 +73,8 @@ async function copyCommissionerBookingLink(person: AdminSystemUser) {
   try {
     await navigator.clipboard.writeText(url)
     toast.add({
-      title: `Booking link copied for ${displayName(person)}`,
-      description: 'Customers who book through this link assign commission automatically.',
+      title: `Storefront link copied for ${displayName(person)}`,
+      description: 'Customers book from this commissioner storefront.',
       color: 'success',
     })
   }
@@ -355,7 +355,7 @@ async function promote(customer: AdminCustomer) {
                 icon="i-lucide-link"
                 @click="copyCommissionerBookingLink(user)"
               >
-                Copy booking link
+                Copy storefront link
               </UButton>
               <AdminDeleteAccount
                 :open="deleteUuid === user.uuid"

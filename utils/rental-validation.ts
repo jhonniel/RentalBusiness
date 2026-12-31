@@ -51,6 +51,7 @@ export const rentalQuoteQuerySchema = addWindowChecks(z.object({
   productSlug: z.string().trim().max(80).regex(/^[a-z0-9-]+$/, 'Choose a valid product.').optional(),
   ...rentalWindow,
   addons: rentalAddonsField,
+  host: z.string().trim().max(40).optional().or(z.literal('')),
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',
   path: ['productUuid'],
@@ -67,6 +68,7 @@ export const createRentalSchema = addWindowChecks(z.object({
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   /** Optional referral from a commissioner share link (`/c/{uuid}` or `?commissioner=`). */
   commissionerUuid: z.string().uuid().optional(),
+  host: z.string().trim().max(40).optional().or(z.literal('')),
   status: z.enum(['draft', 'pending']).default('draft'),
 }).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
   message: 'Choose a product.',
@@ -128,11 +130,37 @@ export const createCommissionerRentalSchema = addWindowChecks(z.object({
   ...rentalWindow,
   addons: rentalAddonsField,
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  customerUuid: z.string().uuid().optional(),
   firstName: z.string().trim().max(80).optional().or(z.literal('')),
   lastName: z.string().trim().max(80).optional().or(z.literal('')),
   phone: z.string().trim().max(30).optional().or(z.literal('')),
   email: z.string().trim().email('Enter a valid email.').max(160).optional().or(z.literal('')),
 }).strict())
+
+export const continueCommissionerRentalSchema = addEditWindowChecks(z.object({
+  ...rentalWindow,
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  firstName: z.string().trim().min(1, 'First name is required.').max(80),
+  lastName: z.string().trim().min(1, 'Last name is required.').max(80),
+  phone: z.string().trim().max(30).optional().or(z.literal('')),
+}).strict())
+
+export const commissionerRentalQuoteSchema = addEditWindowChecks(z.object({
+  productUuid: z.string().uuid().optional(),
+  productSlug: z.string().trim().max(80).regex(/^[a-z0-9-]+$/, 'Choose a valid product.').optional(),
+  exceptRentalUuid: z.string().uuid().optional(),
+  ...rentalWindow,
+  addons: rentalAddonsField,
+}).strict().refine(data => Boolean(data.productUuid || data.productSlug), {
+  message: 'Choose a product.',
+  path: ['productUuid'],
+}).refine(data => Boolean(data.exceptRentalUuid) || !isPastBusinessDate(data.startsOn, calendarDateInZone()), {
+  message: 'Choose today or a future date.',
+  path: ['startsOn'],
+}).refine(data => Boolean(data.exceptRentalUuid) || !isPastBusinessDateTime(data.startsOn, data.pickupTime), {
+  message: 'Choose a later pickup time.',
+  path: ['pickupTime'],
+}))
 
 export const continueAdminRentalSchema = addEditWindowChecks(z.object({
   ...rentalWindow,
@@ -242,6 +270,8 @@ export type CreateAdminRentalInput = z.infer<typeof createAdminRentalSchema>
 export type CreateChatGuestRentalInput = z.infer<typeof createChatGuestRentalSchema>
 export type CreateCommissionerRentalInput = z.infer<typeof createCommissionerRentalSchema>
 export type ContinueAdminRentalInput = z.infer<typeof continueAdminRentalSchema>
+export type ContinueCommissionerRentalInput = z.infer<typeof continueCommissionerRentalSchema>
+export type CommissionerRentalQuoteQuery = z.infer<typeof commissionerRentalQuoteSchema>
 export type AssignAdminCommissionerInput = z.infer<typeof assignAdminCommissionerSchema>
 export type ExtendAdminRentalInput = z.infer<typeof extendAdminRentalSchema>
 export type CancelAdminRentalInput = z.infer<typeof cancelAdminRentalSchema>

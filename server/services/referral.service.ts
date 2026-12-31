@@ -14,6 +14,7 @@ import {
   isInviteCode,
   normalizeInviteCode,
   readReferralProgramSettings,
+  referralAccountIsNew,
   type ReferralProgramSettingsInput,
 } from '../../utils/referral'
 import { WALLET_SETUP_MESSAGE } from '../../utils/wallet'
@@ -28,6 +29,7 @@ import {
   countReferralsByReferrer,
   countProfilesWithInviteCode,
   countReferralsByReferrerIds,
+  customerHasRental,
   findInviteProfile,
   findProfileByInviteCode,
   findReferralByReferee,
@@ -200,6 +202,16 @@ export async function getOwnReferral(
   const program = await programState(admin)
   const existing = await findReferralByReferee(admin, profileId)
   const claimed = existing !== 'missing' && Boolean(existing)
+  const hasRentals = canInvite(role) ? await customerHasRental(admin, profileId) : false
+  const isNewAccount = referralAccountIsNew({
+    role,
+    invitePromptedAt: profile.invite_prompted_at,
+    claimed,
+    hasRentals,
+  })
+  if (canInvite(role) && !profile.invite_prompted_at && (claimed || hasRentals)) {
+    await markInvitePrompted(admin, profileId)
+  }
   const inviteCode = canInvite(role) ? await allocateInviteCode(admin, profileId, profile.invite_code) : null
   const referredCount = canInvite(role) ? await countReferralsByReferrer(admin, profileId) : 0
 
@@ -208,7 +220,7 @@ export async function getOwnReferral(
     setupReady: true,
     inviteCode,
     invitePath: inviteCode ? invitePath(inviteCode) : null,
-    needsPrompt: canInvite(role) && program.publicView.ready && !profile.invite_prompted_at,
+    needsPrompt: isNewAccount && program.publicView.ready,
     referredCount: referredCount === 'missing' ? 0 : referredCount,
     claimed,
   }
@@ -297,6 +309,10 @@ export async function claimReferral(
   }
   if (existing) {
     throw new AppError('This account already used a referral.', 409, ERROR_CODES.CONFLICT)
+  }
+  if (await customerHasRental(admin, input.profileId)) {
+    await markInvitePrompted(admin, input.profileId)
+    throw new AppError('This account can no longer add a referral code.', 409, ERROR_CODES.CONFLICT)
   }
 
   const code = normalizeInviteCode(input.code)

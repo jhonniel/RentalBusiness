@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { OwnReferralResponse } from '~/types/referral'
 import { invitePath, isInviteCode, normalizeInviteCode, rememberInviteCode } from '~/utils/referral'
 
 definePageMeta({
@@ -16,7 +17,7 @@ useSiteMeta({
   path: invitePath(code.value || 'invite'),
 })
 
-const { isAuthenticated, profile } = useAuth()
+const { isAuthenticated, profile, authHeaders } = useAuth()
 const checking = computed(() => pending.value)
 const valid = computed(() => Boolean(data.value?.valid))
 
@@ -27,9 +28,21 @@ watchEffect(() => {
 })
 
 watch([isAuthenticated, valid], async ([signedIn, inviteOk]) => {
-  if (signedIn && inviteOk && profile.value?.role !== 'admin') {
-    rememberInviteCode(code.value)
-    await navigateTo('/join-referral')
+  if (!signedIn || !inviteOk || profile.value?.role === 'admin') {
+    return
+  }
+
+  rememberInviteCode(code.value)
+  try {
+    const referral = await $fetch<OwnReferralResponse>('/api/auth/referral', {
+      headers: authHeaders(),
+    })
+    if (referral.needsPrompt) {
+      await navigateTo('/join-referral')
+    }
+  }
+  catch {
+    // Stay on the invite page when the referral check is unavailable.
   }
 }, { immediate: true })
 

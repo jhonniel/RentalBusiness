@@ -2,13 +2,16 @@
 import type { PublicAddonOffer } from '~/types/addon'
 import { addonGroupName, groupAddonOffers } from '~/utils/addon'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   offers: PublicAddonOffer[]
   selected: Record<string, number>
   complimentary: Record<string, boolean>
   disabled?: boolean
+  allowComplimentary?: boolean
   availableOf?: (offer: PublicAddonOffer) => number
-}>()
+}>(), {
+  allowComplimentary: true,
+})
 
 const emit = defineEmits<{
   'update:selected': [value: Record<string, number>]
@@ -101,7 +104,7 @@ function groupPrice(members: PublicAddonOffer[]) {
               </template>
             </span>
             <label
-              v-if="isChecked(group.members) && groupPrice(group.members) > 0"
+              v-if="allowComplimentary && isChecked(group.members) && groupPrice(group.members) > 0"
               class="mt-2 flex cursor-pointer items-center gap-2 text-xs text-stone-700"
             >
               <input

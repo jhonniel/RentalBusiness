@@ -22,6 +22,7 @@ import {
   isDevicePublicCode,
   normalizeDevicePublicCode,
   rankMostRentedDevices,
+  registeredDeviceDisplayStatus,
   rentalCodeMatchesAssignment,
   toDeviceUsage,
   toPublicDeviceLockedPreview,
@@ -99,9 +100,10 @@ async function mapDevices(
   const assetIds = rows
     .map(row => Number((row as { id?: number }).id || 0))
     .filter(Boolean)
-  const [usageCounts, assignments] = await Promise.all([
+  const [usageCounts, assignments, hostedByUuid] = await Promise.all([
     countAssignmentsByAssetIds(client, assetIds),
     listActiveAssignmentsForAssets(client, assetIds),
+    import('./commissioner-hosting.service').then(mod => mod.hostedDevicesByAssetUuid()).catch(() => new Map<string, { commissionerUuid: string, commissionerName: string }>()),
   ])
   const now = new Date()
   const assignmentByAsset = new Map(
@@ -119,6 +121,7 @@ async function mapDevices(
       siteUrl: siteOrigin(),
       usageCount: usageCounts.get(id) || 0,
       assignment: assignmentByAsset.get(id) || null,
+      hosted: hostedByUuid.get(row.uuid) || null,
     })
   })
 }
@@ -153,13 +156,15 @@ export async function getAdminRegisteredDevices(
   }
 
   const from = (query.page - 1) * query.pageSize
+  const rentedFilter = query.status === 'rented'
   const { rows, total, ready } = await listRegisteredDevices(client, {
     search: sanitizeSearch(query.search),
-    status: query.status,
+    status: rentedFilter ? undefined : query.status,
     productId,
     uuid: query.uuid,
     from,
     to: from + query.pageSize - 1,
+    all: rentedFilter,
   })
 
   if (!ready) {
@@ -173,16 +178,19 @@ export async function getAdminRegisteredDevices(
     }
   }
 
-  const [items, rankRows] = await Promise.all([
+  const [mapped, rankRows] = await Promise.all([
     mapDevices(client, rows),
     listAssignmentDeviceRanks(client).catch(() => []),
   ])
+  const rentedItems = rentedFilter
+    ? mapped.filter(item => registeredDeviceDisplayStatus(item) === 'rented')
+    : mapped
 
   return {
-    items,
+    items: rentedFilter ? rentedItems.slice(from, from + query.pageSize) : rentedItems,
     page: query.page,
     pageSize: query.pageSize,
-    total,
+    total: rentedFilter ? rentedItems.length : total,
     ready: true,
     mostRented: rankMostRentedDevices(rankRows, 8),
   }
@@ -294,6 +302,9 @@ export async function assignRegisteredDevice(
   if (!line) {
     throw new AppError('This device’s product is not on that rental.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
+
+  const { assertDeviceMatchesRental } = await import('./commissioner-hosting.service')
+  await assertDeviceMatchesRental(device.id, rental.uuid)
 
   const nowIso = new Date().toISOString()
   const holdsDevice = isDeviceAssignmentHolding({

@@ -28,6 +28,7 @@ export const DATABASE_BACKUP_TABLES = [
   'site_maintenance',
   'maintenance_images',
   'rental_requests',
+  'commissioner_device_borrows',
   'referral_wallet_entries',
   'rental_items',
   'rental_addon_items',

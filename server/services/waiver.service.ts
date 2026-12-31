@@ -27,7 +27,7 @@ import {
 import { getProductAvailabilityCalendar } from './availability.service'
 import { expireUnconfirmedRentals } from './cron.service'
 import { sendTemplatedEmail } from './email.service'
-import { buildQuote } from './rental.service'
+import { buildQuote, getOwnRental } from './rental.service'
 import { getSupabaseAdminClient } from '../utils/supabase'
 import { createWaiverInviteToken, hashWaiverInviteToken, waiverInviteTokenMatches } from '../utils/waiver-invite-token'
 import {
@@ -43,9 +43,9 @@ import {
   unsetCurrentWaiverVersions,
 } from '../repositories/waiver.repository'
 import { amountDue } from '../../utils/rental'
-import { getOwnRental } from './rental.service'
 import { getAdminRental } from './admin-rental.service'
 import { buildWaiverPdf, signatureHasInk, waiverPdfFilename } from '../utils/waiver-pdf'
+
 type Client = SupabaseClient<Database>
 
 function requestIp(event: H3Event) {
@@ -314,6 +314,7 @@ async function mintWaiverInvite(
   identifier: string,
   input: SendWaiverInviteInput,
   createdBy: number | null,
+  source: 'admin' | 'commissioner' | 'chat' = createdBy == null ? 'chat' : 'admin',
 ) {
   const rental = await getAdminRental(client, identifier)
   if (!canSendGuestRentalLink(rental)) {
@@ -373,7 +374,7 @@ async function mintWaiverInvite(
     action: 'waiver.invite.send',
     entity: 'rental_waiver_invites',
     entityId: invite.uuid,
-    next: { rentalCode: rental.code, email, sent, source: createdBy == null ? 'chat' : 'admin' },
+    next: { rentalCode: rental.code, email, sent, source },
   })
 
   return {
@@ -392,6 +393,16 @@ export async function sendAdminWaiverInvite(
   input: SendWaiverInviteInput,
 ) {
   return mintWaiverInvite(event, client, identifier, input, profileId)
+}
+
+export async function sendCommissionerWaiverInvite(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  input: SendWaiverInviteInput,
+) {
+  return mintWaiverInvite(event, client, identifier, input, profileId, 'commissioner')
 }
 
 /** Guest / public chat waiver invite — no admin profile on created_by. */

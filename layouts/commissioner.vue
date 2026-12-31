@@ -4,7 +4,13 @@ const mobileOpen = ref(false)
 const { logout, profile } = useAuth()
 
 const links = [
-  { label: 'Bookings', to: '/commissioner', icon: 'i-lucide-calendar-days' },
+  { label: 'Dashboard', to: '/commissioner', icon: 'i-lucide-layout-dashboard' },
+  { label: 'My rentals', to: '/my-rentals', icon: 'i-lucide-history' },
+  { label: 'Bookings', to: '/commissioner/bookings', icon: 'i-lucide-clipboard-list' },
+  { label: 'Rentals', to: '/commissioner/rentals', icon: 'i-lucide-receipt' },
+  { label: 'Calendar', to: '/commissioner/calendar', icon: 'i-lucide-calendar-days' },
+  { label: 'Storefront', to: '/commissioner/storefront', icon: 'i-lucide-store' },
+  { label: 'Equipment', to: '/commissioner/equipment', icon: 'i-lucide-package' },
   { label: 'Commissions', to: '/commissioner/commissions', icon: 'i-lucide-hand-coins' },
   { label: 'New booking', to: '/commissioner/bookings/new', icon: 'i-lucide-plus' },
 ]
@@ -15,16 +21,54 @@ watch(() => route.fullPath, () => {
 
 function isActive(to: string) {
   if (to === '/commissioner') {
-    return route.path === '/commissioner' || (route.path.startsWith('/commissioner/bookings/') && route.path !== '/commissioner/bookings/new')
+    return route.path === '/commissioner'
+  }
+  if (to === '/commissioner/bookings') {
+    return route.path === '/commissioner/bookings'
+  }
+  if (to === '/commissioner/rentals') {
+    return route.path.startsWith('/commissioner/rentals')
+      || (route.path.startsWith('/commissioner/bookings/') && route.path !== '/commissioner/bookings/new')
   }
   return route.path.startsWith(to)
 }
 
 const displayName = computed(() => [profile.value?.firstName, profile.value?.lastName].filter(Boolean).join(' ') || 'Commissioner')
+
+const pageTitle = computed(() => {
+  if (route.path === '/commissioner') {
+    return 'Dashboard'
+  }
+  if (route.path === '/my-rentals' || route.path.startsWith('/rentals/')) {
+    return 'My rentals'
+  }
+  if (route.path === '/commissioner/bookings') {
+    return 'Bookings'
+  }
+  if (route.path.startsWith('/commissioner/rentals') || (route.path.startsWith('/commissioner/bookings/') && route.path !== '/commissioner/bookings/new')) {
+    return 'Rentals'
+  }
+  if (route.path.startsWith('/commissioner/calendar')) {
+    return 'Calendar'
+  }
+  if (route.path.startsWith('/commissioner/storefront')) {
+    return 'Storefront'
+  }
+  if (route.path.startsWith('/commissioner/equipment')) {
+    return 'Equipment'
+  }
+  if (route.path.startsWith('/commissioner/commissions')) {
+    return 'Commissions'
+  }
+  if (route.path === '/commissioner/bookings/new') {
+    return 'New booking'
+  }
+  return 'Commissioner'
+})
 </script>
 
 <template>
-  <div class="min-h-dvh overflow-x-clip bg-slate-50 text-stone-900">
+  <div class="commissioner-app min-h-dvh overflow-x-clip bg-slate-50 text-stone-900">
     <SkipToContent />
     <div class="flex min-h-dvh">
       <aside class="hidden w-64 shrink-0 border-r border-stone-200 bg-white lg:block">
@@ -33,7 +77,7 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
             <AppLogo />
           </div>
           <nav
-            class="flex-1 space-y-1 px-3 py-4"
+            class="flex-1 space-y-1 overflow-y-auto px-3 py-4"
             aria-label="Commissioner"
           >
             <p class="px-3 pb-2 text-[11px] font-medium uppercase tracking-[0.18em] text-stone-500">
@@ -78,7 +122,7 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header class="sticky top-0 z-30 border-b border-stone-200 bg-white">
-          <div class="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+          <div class="flex h-14 items-center justify-between gap-3 px-3 sm:h-16 sm:px-6 lg:px-8">
             <div class="flex min-w-0 items-center gap-2">
               <UButton
                 class="lg:hidden"
@@ -97,17 +141,18 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
                 compact
                 class="lg:hidden"
               />
-              <p class="hidden text-sm font-medium text-stone-700 lg:block">
-                Commissioner portal
+              <p class="truncate text-sm font-medium text-stone-800">
+                {{ pageTitle }}
               </p>
             </div>
             <div class="flex min-w-0 items-center gap-2">
-              <span class="hidden max-w-40 truncate text-sm text-stone-600 sm:inline">
+              <span class="hidden max-w-40 truncate text-sm text-stone-600 md:inline">
                 {{ displayName }}
               </span>
               <UButton
                 color="neutral"
                 variant="ghost"
+                class="shrink-0"
                 @click="logout"
               >
                 Sign out
@@ -118,7 +163,7 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
 
         <main
           id="main-content"
-          class="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8"
+          class="commissioner-main min-w-0 w-full max-w-full flex-1 overflow-x-clip px-3 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
         >
           <slot />
         </main>
@@ -154,3 +199,13 @@ const displayName = computed(() => [profile.value?.firstName, profile.value?.las
     </USlideover>
   </div>
 </template>
+
+<style>
+.commissioner-main :where(.grid > *) {
+  min-width: 0;
+}
+
+.commissioner-main :where(input, select, textarea) {
+  max-width: 100%;
+}
+</style>

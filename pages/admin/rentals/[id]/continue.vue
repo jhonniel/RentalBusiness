@@ -524,6 +524,7 @@ async function onSubmit() {
           v-if="quote"
           :quote="quote"
           :show-commission="Boolean(form.commissionerUuid)"
+          :commission-label="rental?.hostedListing ? 'Commissioner storefront share' : 'Commissioner commission'"
         />
 
         <AdminRentalBalance
@@ -601,7 +602,7 @@ async function onSubmit() {
               <select
                 v-model="form.commissionerUuid"
                 class="h-10 w-full rounded-md border border-stone-200 bg-white px-2 text-sm text-stone-800"
-                :disabled="pending || !canModify"
+                :disabled="pending || !canModify || Boolean(rental?.hostedListing)"
               >
                 <option value="">
                   No commissioner
@@ -625,7 +626,9 @@ async function onSubmit() {
                 class="mt-1 block text-xs text-red-700"
               >{{ errors.commissionerUuid }}</span>
               <span class="mt-1 block text-xs text-stone-500">
-                Assigning a commissioner records their commission for this booking.
+                {{ rental?.hostedListing
+                  ? 'This storefront booking stays with that commissioner. The customer pays the listed price, the shop keeps the commissioner price, and the commissioner keeps the rest.'
+                  : 'Assigning a commissioner on a shop booking records commission per day.' }}
               </span>
             </label>
             <label class="block text-sm sm:col-span-2">

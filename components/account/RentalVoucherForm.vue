@@ -11,6 +11,8 @@ const props = defineProps<{
   centered?: boolean
   /** Use admin voucher endpoints when applying on behalf of a customer. */
   admin?: boolean
+  /** Commissioner booking endpoints, such as `/api/commissioner/rentals`. */
+  apiBase?: string
 }>()
 
 const emit = defineEmits<{
@@ -26,9 +28,14 @@ const code = ref('')
 const pending = ref(false)
 const formError = ref('')
 
-const voucherEndpoint = computed(() => props.admin
-  ? `/api/admin/rentals/${props.rentalUuid}/voucher`
-  : `/api/rentals/${props.rentalUuid}/voucher`)
+const voucherEndpoint = computed(() => {
+  if (props.apiBase) {
+    return `${props.apiBase}/${props.rentalUuid}/voucher`
+  }
+  return props.admin
+    ? `/api/admin/rentals/${props.rentalUuid}/voucher`
+    : `/api/rentals/${props.rentalUuid}/voucher`
+})
 
 async function applyCode() {
   formError.value = ''
@@ -103,9 +110,11 @@ async function removeCode() {
           Voucher
         </h2>
         <p class="text-xs text-[#5b6b64]">
-          {{ admin
-            ? 'Enter a voucher code, or keep the wallet credit. Use only one.'
-            : 'Use a voucher or wallet credit, not both.' }}
+          {{ apiBase
+            ? 'Enter a shop code, your voucher, or the customer voucher. Use only one with wallet credit.'
+            : admin
+              ? 'Enter a voucher code, or keep the wallet credit. Use only one.'
+              : 'Use a voucher or wallet credit, not both.' }}
         </p>
       </div>
     </div>

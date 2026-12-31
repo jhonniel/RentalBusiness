@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { addCalendarDays } from '../../utils/expense'
 import { calendarDateInZone } from '../../utils/datetime'
-import { continueAdminRentalSchema, assignAdminCommissionerSchema, extendAdminRentalSchema, updateWaiverInviteScheduleSchema } from '../../utils/rental-validation'
+import { continueAdminRentalSchema, continueCommissionerRentalSchema, commissionerRentalQuoteSchema, assignAdminCommissionerSchema, extendAdminRentalSchema, updateWaiverInviteScheduleSchema } from '../../utils/rental-validation'
 import { acceptWaiverInviteSchema, sendWaiverInviteSchema } from '../../utils/waiver-validation'
 import {
   canAssignAdminCommissioner,
@@ -46,6 +46,7 @@ describe('admin continue and waiver invite rules', () => {
     expect(canAssignAdminCommissioner({ status: 'returned' })).toBe(true)
     expect(canAssignAdminCommissioner({ status: 'completed' })).toBe(true)
     expect(canAssignAdminCommissioner({ status: 'cancelled' })).toBe(false)
+    expect(canAssignAdminCommissioner({ status: 'approved', hostedListing: true })).toBe(false)
     expect(canSendWaiverInvite({ status: 'draft', waiver: null })).toBe(true)
     expect(canSendWaiverInvite({ status: 'pending', waiver: null })).toBe(true)
     expect(canSendWaiverInvite({ status: 'awaiting_payment', waiver: null })).toBe(true)
@@ -246,6 +247,42 @@ describe('waiver invite validation', () => {
       token: 'a'.repeat(32),
       startsOn: addCalendarDays(calendarDateInZone(), -1),
       endsOn: calendarDateInZone(),
+    }).success).toBe(false)
+  })
+
+  it('lets a commissioner edit their own booking without changing billing or the commissioner', () => {
+    const startsOn = addCalendarDays(calendarDateInZone(), 1)
+    const endsOn = addCalendarDays(startsOn, 2)
+    expect(continueCommissionerRentalSchema.parse({
+      startsOn,
+      endsOn,
+      quantity: 1,
+      firstName: 'Ana',
+      lastName: 'Reyes',
+    })).toMatchObject({
+      firstName: 'Ana',
+      lastName: 'Reyes',
+    })
+    expect(continueCommissionerRentalSchema.safeParse({
+      startsOn,
+      endsOn,
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      billingUnit: 'day',
+    }).success).toBe(false)
+    expect(commissionerRentalQuoteSchema.parse({
+      productUuid: '11111111-1111-4111-8111-111111111111',
+      startsOn,
+      endsOn,
+      quantity: 1,
+      exceptRentalUuid: '22222222-2222-4222-8222-222222222222',
+    }).exceptRentalUuid).toBe('22222222-2222-4222-8222-222222222222')
+    expect(commissionerRentalQuoteSchema.safeParse({
+      productUuid: '11111111-1111-4111-8111-111111111111',
+      startsOn: calendarDateInZone(),
+      endsOn: addCalendarDays(calendarDateInZone(), 1),
+      pickupTime: '00:00',
+      quantity: 1,
     }).success).toBe(false)
   })
 })

@@ -23,6 +23,11 @@ function windowsOverlap(startA: string, endA: string, startB: string, endB: stri
   return aStart < bEnd && aEnd > bStart
 }
 
+export type OccupyingScope = {
+  hosted?: boolean
+  commissionerId?: number
+}
+
 export async function listOccupyingRanges(
   _client: Client,
   productId: number,
@@ -30,22 +35,43 @@ export async function listOccupyingRanges(
   endsOn: string,
   exceptRentalUuid?: string,
   confirmedOnly = false,
+  scope?: OccupyingScope,
 ) {
   const rangeStart = businessDateTimeToUtc(startsOn, '00:00')
   const rangeEnd = businessDateTimeToUtc(addCalendarDays(endsOn, 1), '00:00')
-  const { data, error } = await getSupabaseAdminClient()
+  const request = getSupabaseAdminClient()
     .from('rental_requests')
-    .select('uuid, starts_on, ends_on, pickup_at, return_at, rental_items!inner(quantity, product_id)')
+  const ranged = (scope
+    ? request.select('uuid, starts_on, ends_on, pickup_at, return_at, hosted_listing, commissioner_id, rental_items!inner(quantity, product_id)')
+    : request.select('uuid, starts_on, ends_on, pickup_at, return_at, rental_items!inner(quantity, product_id)'))
     .in('status', confirmedOnly ? [...CONFIRMED_HOLD_STATUSES] : [...HOLD_STATUSES])
     .lt('pickup_at', rangeEnd)
     .gt('return_at', rangeStart)
     .eq('rental_items.product_id', productId)
 
+  const { data, error } = await ranged
+
+  if (error && scope && /hosted_listing/i.test(error.message || '')) {
+    return listOccupyingRanges(_client, productId, startsOn, endsOn, exceptRentalUuid, confirmedOnly)
+  }
+
   if (error) {
     throw new AppError('We could not check availability.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return (data ?? []).filter(row => row.uuid !== exceptRentalUuid).flatMap((row) => {
+  const ranges = (data ?? []).filter((row) => {
+    if (row.uuid === exceptRentalUuid) {
+      return false
+    }
+    if (!scope) {
+      return true
+    }
+    const hosted = Boolean((row as { hosted_listing?: boolean }).hosted_listing)
+    if (scope.hosted) {
+      return hosted && (row as { commissioner_id?: number | null }).commissioner_id === scope.commissionerId
+    }
+    return !hosted
+  }).flatMap((row) => {
     const items = Array.isArray(row.rental_items) ? row.rental_items : [row.rental_items]
     return items
       .filter(item => item.product_id === productId)
@@ -57,6 +83,19 @@ export async function listOccupyingRanges(
         quantity: item.quantity,
       }))
   })
+
+  if (scope?.hosted && scope.commissionerId) {
+    const { listApprovedBorrowRanges } = await import('../services/commissioner-borrow.service')
+    const borrowed = await listApprovedBorrowRanges(productId, scope.commissionerId)
+    for (const range of borrowed) {
+      if (range.uuid === exceptRentalUuid) {
+        continue
+      }
+      ranges.push(range)
+    }
+  }
+
+  return ranges
 }
 
 export async function getBookedQuantity(
@@ -64,9 +103,9 @@ export async function getBookedQuantity(
   productId: number,
   startsOn: string,
   endsOn: string,
-  window?: { pickupAt: string, returnAt: string, exceptRentalUuid?: string, confirmedOnly?: boolean },
+  window?: { pickupAt: string, returnAt: string, exceptRentalUuid?: string, confirmedOnly?: boolean, scope?: OccupyingScope },
 ) {
-  const ranges = await listOccupyingRanges(client, productId, startsOn, endsOn, window?.exceptRentalUuid, window?.confirmedOnly)
+  const ranges = await listOccupyingRanges(client, productId, startsOn, endsOn, window?.exceptRentalUuid, window?.confirmedOnly, window?.scope)
   const pickupAt = window?.pickupAt || businessDateTimeToUtc(startsOn, '00:00')
   const returnAt = window?.returnAt || businessDateTimeToUtc(addCalendarDays(endsOn, 1), '00:00')
 

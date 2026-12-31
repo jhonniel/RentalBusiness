@@ -1,4 +1,4 @@
-import { forgotPasswordSchema } from '../../../utils/auth-validation'
+import { resendConfirmationSchema } from '../../../utils/auth-validation'
 import { parseWithSchema } from '../../../utils/validation'
 import { defineApiHandler } from '../../utils/api'
 import { assertRateLimit } from '../../utils/rate-limit'
@@ -10,11 +10,11 @@ export default defineApiHandler(async (event) => {
   assertRateLimit(`auth-resend:${ip}`, 8, 15 * 60_000)
   await assertSharedRateLimit(`auth-resend:${ip}`, 8, 15 * 60_000)
   const body = await readBody(event)
-  const input = parseWithSchema(forgotPasswordSchema, body)
+  const input = parseWithSchema(resendConfirmationSchema, body)
 
   assertRateLimit(`auth-resend-email:${input.email.trim().toLowerCase()}`, 5, 15 * 60_000)
 
   await assertSharedRateLimit(`auth-resend-email:${input.email.trim().toLowerCase()}`, 5, 15 * 60_000)
 
-  return resendSignupConfirmationEmail(input.email)
+  return resendSignupConfirmationEmail(input.email, input.next)
 })

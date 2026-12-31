@@ -3,14 +3,17 @@ import type { PublicWaiverAcceptance } from '~/types/waiver'
 import type { WaiverInviteSendResult } from '~/types/waiver-invite'
 import { formatBusinessDateTime } from '~/utils/datetime'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   rentalUuid: string
   canInvite: boolean
   waiver?: PublicWaiverAcceptance | null
   disabled?: boolean
   plain?: boolean
   prepare?: () => Promise<boolean>
-}>()
+  apiBase?: string
+}>(), {
+  apiBase: '/api/admin/rentals',
+})
 
 const toast = useToast()
 const email = ref('')
@@ -38,7 +41,7 @@ async function createLink(options: { copy?: boolean, notify?: boolean } = {}) {
   sending.value = true
   try {
     const result = await $fetch<WaiverInviteSendResult>(
-      `/api/admin/rentals/${props.rentalUuid}/waiver-invite`,
+      `${props.apiBase}/${props.rentalUuid}/waiver-invite`,
       {
         method: 'POST',
         body: { email: email.value || undefined },
@@ -98,7 +101,10 @@ onMounted(() => {
 </script>
 
 <template>
-  <section :class="plain ? '' : 'rounded-xl border border-stone-200 bg-white p-5'">
+  <section
+    class="min-w-0 w-full"
+    :class="plain ? '' : 'rounded-xl border border-stone-200 bg-white p-5'"
+  >
     <h3
       v-if="!plain"
       class="text-sm font-medium text-stone-900"
@@ -131,13 +137,13 @@ onMounted(() => {
       v-else-if="canInvite"
       class="mt-4 space-y-3"
     >
-      <div class="flex flex-col gap-2 sm:flex-row">
+      <div class="flex min-w-0 flex-col gap-2 sm:flex-row">
         <input
           ref="linkInput"
           :value="waiverUrl"
           readonly
           :placeholder="sending ? 'Creating link…' : 'No sign link yet. Create one below.'"
-          class="h-11 w-full rounded-md border border-stone-200 bg-stone-50 px-3 text-xs text-stone-800"
+          class="h-11 w-full min-w-0 rounded-md border border-stone-200 bg-stone-50 px-3 text-xs text-stone-800"
           @focus="($event.target as HTMLInputElement).select()"
         >
         <UButton
@@ -163,11 +169,12 @@ onMounted(() => {
 
       <SentLinkPreview v-if="waiverUrl" />
 
-      <label class="block text-sm">
+      <label class="block min-w-0 text-sm">
         <span class="mb-1.5 block text-stone-700">Email (optional)</span>
         <UInput
           v-model="email"
           type="email"
+          class="w-full"
           placeholder="Fill this only if you also want the link emailed"
           :disabled="disabled || sending"
         />

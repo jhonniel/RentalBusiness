@@ -352,11 +352,12 @@ function dailySaleInsertRows(
 }
 
 async function listProductDailySaleRows(client: Client, productId: number) {
-  let { data, error } = await client
+  const first = await client
     .from('product_daily_sales')
     .select('uuid, sale_daily_price, starts_at, ends_at, sale_badge')
     .eq('product_id', productId)
-  let rows = (data ?? []) as Array<Pick<DailySaleRecord, 'uuid' | 'sale_daily_price' | 'starts_at' | 'ends_at'> & { sale_badge?: string | null }>
+  let error = first.error
+  let rows = (first.data ?? []) as Array<Pick<DailySaleRecord, 'uuid' | 'sale_daily_price' | 'starts_at' | 'ends_at'> & { sale_badge?: string | null }>
 
   if (error && isMissingDailySaleBadgeColumn(error)) {
     const fallback = await client
@@ -564,12 +565,40 @@ export async function listPublicProductNames(client: Client) {
   return data ?? []
 }
 
+const BOOKABLE_PRODUCT_SELECT = `
+  uuid,
+  slug,
+  name,
+  sku,
+  commission_per_day,
+  daily_price,
+  hourly_enabled,
+  hourly_price,
+  hourly_discount,
+  hourly_less,
+  hourly_less_hours,
+  hourly_less_min_hours,
+  sale_daily_price,
+  sale_starts_at,
+  sale_ends_at,
+  sale_hourly_price,
+  sale_hourly_ends_at
+`
+
 export async function listBookableProducts(client: Client) {
-  const { data, error } = await client
+  const load = (select: string) => client
     .from('products')
-    .select('uuid, name, sku, commission_per_day')
+    .select(select)
     .eq('status', 'active')
     .order('name', { ascending: true })
+
+  let { data, error } = await load(BOOKABLE_PRODUCT_SELECT)
+  if (error) {
+    ;({ data, error } = await load('uuid, slug, name, sku, commission_per_day, daily_price, hourly_enabled, hourly_price, hourly_discount, hourly_less, hourly_less_hours, hourly_less_min_hours'))
+  }
+  if (error) {
+    ;({ data, error } = await load('uuid, name, sku, commission_per_day'))
+  }
 
   if (error) {
     throw new AppError('We could not load equipment.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })

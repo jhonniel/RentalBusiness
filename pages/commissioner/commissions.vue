@@ -41,8 +41,8 @@ function waitingMeta(item: CommissionerWaitingCommission) {
       <h1 class="mt-2 text-2xl font-semibold tracking-tight text-stone-900">
         Commissions
       </h1>
-      <p class="mt-1 max-w-2xl text-sm leading-6 text-stone-600">
-        A commission is recorded after the shop approves the booking. Unclaimed means it is earned and not paid out yet. Collected means the shop has paid you.
+      <p class="mt-1 text-sm leading-6 text-stone-600">
+        Shop bookings assigned to you earn commission per day. Bookings from your link or storefront use your listed price: you keep the amount above the shop commissioner price. Amounts are recorded after the shop approves a booking. Unclaimed amounts are earned and awaiting payout. Collected amounts have been paid to you.
       </p>
     </div>
 
@@ -67,7 +67,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Unclaimed
           </p>
           <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight">
-            {{ formatMoney(data.unclaimedAmount) }}
+            <AdminCount :value="formatMoney(data.unclaimedAmount)" />
           </p>
           <p class="mt-1 text-xs text-white/60">
             {{ data.unclaimedCount }} booking{{ data.unclaimedCount === 1 ? '' : 's' }} earned, not paid out
@@ -78,7 +78,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Collected
           </p>
           <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-            {{ formatMoney(data.collectedAmount) }}
+            <AdminCount :value="formatMoney(data.collectedAmount)" />
           </p>
           <p class="mt-1 text-xs text-stone-500">
             {{ data.collectedCount }} paid out
@@ -89,7 +89,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Waiting
           </p>
           <p class="mt-2 text-3xl font-semibold tabular-nums tracking-tight text-stone-900">
-            {{ formatMoney(data.waitingAmount) }}
+            <AdminCount :value="formatMoney(data.waitingAmount)" />
           </p>
           <p class="mt-1 text-xs text-stone-500">
             {{ data.waitingCount }} booking{{ data.waitingCount === 1 ? '' : 's' }} before approval
@@ -103,7 +103,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Unclaimed
           </h2>
           <p class="text-sm font-semibold tabular-nums text-stone-900">
-            {{ formatMoney(data.unclaimedAmount) }}
+            <AdminCount :value="formatMoney(data.unclaimedAmount)" />
           </p>
         </div>
         <ul
@@ -127,7 +127,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
                 </p>
               </div>
               <p class="shrink-0 text-sm font-semibold tabular-nums text-stone-900">
-                {{ formatMoney(item.amount) }}
+                <AdminCount :value="formatMoney(item.amount)" />
               </p>
             </NuxtLink>
           </li>
@@ -146,7 +146,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Collected
           </h2>
           <p class="text-sm font-semibold tabular-nums text-stone-900">
-            {{ formatMoney(data.collectedAmount) }}
+            <AdminCount :value="formatMoney(data.collectedAmount)" />
           </p>
         </div>
         <ul
@@ -173,7 +173,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
                 </p>
               </div>
               <p class="shrink-0 text-sm font-semibold tabular-nums text-stone-900">
-                {{ formatMoney(item.amount) }}
+                <AdminCount :value="formatMoney(item.amount)" />
               </p>
             </NuxtLink>
           </li>
@@ -192,7 +192,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
             Waiting for approval
           </h2>
           <p class="text-sm font-semibold tabular-nums text-stone-900">
-            {{ formatMoney(data.waitingAmount) }}
+            <AdminCount :value="formatMoney(data.waitingAmount)" />
           </p>
         </div>
         <ul
@@ -217,7 +217,7 @@ function waitingMeta(item: CommissionerWaitingCommission) {
               </div>
               <div class="flex items-center gap-3">
                 <p class="text-sm font-semibold tabular-nums text-stone-900">
-                  {{ formatMoney(item.amount) }}
+                  <AdminCount :value="formatMoney(item.amount)" />
                 </p>
                 <StatusBadge :status="item.status" />
               </div>

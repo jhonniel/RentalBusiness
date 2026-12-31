@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { emailPayloadHash } from '../../server/utils/email-hash'
 import { escapeHtml } from '../../utils/email'
 import { feedbackRequestEmail, passwordResetEmail, receiptCopyEmail, receiptIssuedEmail, rentalConfirmedEmail, rentalReceivedCustomerEmail, rentalSubmittedStaffEmail, rentalThankYouEmail, signupConfirmationEmail, waiverInviteEmail } from '../../utils/email-templates'
-import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptItemSaleOriginal, receiptKitDays, receiptKitItems, receiptSaleOriginalPrice, snapshotHasInternalId, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
+import { buildReceiptStatement, isReceiptNumber, paymentPurpose, RECEIPT_58MM_PRINT_CSS, RECEIPT_A4_PRINT_CSS, receiptAddonItems, receiptBookingBaseRent, receiptBookingWindow, receiptDiscounts, receiptItemSaleOriginal, receiptKitDays, receiptKitItems, receiptReceivedByName, receiptSaleOriginalPrice, snapshotHasInternalId, toPublicReceipt, withReceiptSaleOriginals } from '../../utils/receipt'
 import { receiptEmailSchema, receiptIdentifierSchema, rentalReminderSchema } from '../../utils/receipt-validation'
 
 const snapshot = {
@@ -464,5 +464,12 @@ describe('receipt print CSS', () => {
     expect(RECEIPT_58MM_PRINT_CSS).toContain('.receipt-paper .receipt-signature { display: none !important; }')
     expect(RECEIPT_A4_PRINT_CSS).toContain('.receipt-paper .receipt-signature')
     expect(RECEIPT_A4_PRINT_CSS).toContain('display: block !important')
+  })
+
+  it('prints the commissioner name as Received by when that commissioner recorded the payment', () => {
+    expect(receiptReceivedByName({ recordedBy: 'commissioner', commissionerName: 'Ana Cruz' })).toBe('Ana Cruz')
+    expect(receiptReceivedByName({ recordedBy: 'commissioner', commissionerName: '  ' })).toBe('Commissioner')
+    expect(receiptReceivedByName({ recordedBy: 'admin', commissionerName: 'Ana Cruz' })).toBe('Jhonniel Ygay')
+    expect(receiptReceivedByName({})).toBe('Jhonniel Ygay')
   })
 })

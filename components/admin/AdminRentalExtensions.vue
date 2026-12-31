@@ -5,9 +5,14 @@ import { addCalendarDays } from '~/utils/expense'
 import { SHOP_PAYMENT_METHODS } from '~/utils/rental'
 import { canModifyAdminRental } from '~/utils/waiver-invite'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   rental: PublicRental
-}>()
+  apiBase?: string
+  canManage?: boolean
+}>(), {
+  apiBase: '/api/admin/rentals',
+  canManage: true,
+})
 
 const emit = defineEmits<{
   extended: []
@@ -42,7 +47,7 @@ watch(hourlyEnabled, (enabled) => {
 }, { immediate: true })
 
 const { data: extensions, error: extensionsError, refresh: refreshExtensions } = await useFetch<PublicRentalExtension[]>(
-  () => `/api/admin/rentals/${props.rental.uuid}/extensions`,
+  () => `${props.apiBase}/${props.rental.uuid}/extensions`,
 )
 
 function errorMessage(error: unknown, fallback: string) {
@@ -76,7 +81,7 @@ async function loadPreview() {
 
   previewing.value = true
   try {
-    preview.value = await $fetch<RentalExtensionPreview>(`/api/admin/rentals/${props.rental.uuid}/extend`, {
+    preview.value = await $fetch<RentalExtensionPreview>(`${props.apiBase}/${props.rental.uuid}/extend`, {
       method: 'POST',
       body: extendBody(true),
     })
@@ -103,7 +108,7 @@ const payingUuid = ref<string | null>(null)
 async function markExtensionPaid(uuid: string) {
   payingUuid.value = uuid
   try {
-    await $fetch(`/api/admin/rentals/${props.rental.uuid}/extensions/${uuid}/paid`, {
+    await $fetch(`${props.apiBase}/${props.rental.uuid}/extensions/${uuid}/paid`, {
       method: 'POST',
       body: { paymentMethod: payMethod.value },
     })
@@ -174,7 +179,7 @@ async function loadEditPreview() {
 
   editPreviewing.value = true
   try {
-    editPreview.value = await $fetch<RentalExtensionPreview>(`/api/admin/rentals/${props.rental.uuid}/extensions/${current.uuid}`, {
+    editPreview.value = await $fetch<RentalExtensionPreview>(`${props.apiBase}/${props.rental.uuid}/extensions/${current.uuid}`, {
       method: 'PATCH',
       body: editScheduleBody(true),
     })
@@ -204,7 +209,7 @@ async function saveEdit() {
   editSaving.value = true
   editError.value = ''
   try {
-    await $fetch(`/api/admin/rentals/${props.rental.uuid}/extensions/${current.uuid}`, {
+    await $fetch(`${props.apiBase}/${props.rental.uuid}/extensions/${current.uuid}`, {
       method: 'PATCH',
       body: editScheduleBody(false),
     })
@@ -233,7 +238,7 @@ function startCancel(uuid: string) {
 async function cancelExtension(uuid: string) {
   cancelling.value = true
   try {
-    await $fetch(`/api/admin/rentals/${props.rental.uuid}/extensions/${uuid}/cancel`, {
+    await $fetch(`${props.apiBase}/${props.rental.uuid}/extensions/${uuid}/cancel`, {
       method: 'POST',
       body: { reason: cancelReason.value },
     })
@@ -266,7 +271,7 @@ async function extend() {
 
   saving.value = true
   try {
-    await $fetch(`/api/admin/rentals/${props.rental.uuid}/extend`, {
+    await $fetch(`${props.apiBase}/${props.rental.uuid}/extend`, {
       method: 'POST',
       body: extendBody(false),
     })
@@ -717,7 +722,7 @@ async function extend() {
           </div>
 
           <div
-            v-else-if="extension.canEdit || extension.canCancel"
+            v-else-if="canManage && (extension.canEdit || extension.canCancel)"
             class="flex flex-wrap gap-2 pt-2"
           >
             <UButton

@@ -317,12 +317,20 @@ export function toRentalDeviceRecords(
     .sort((a, b) => b.assignedAt.localeCompare(a.assignedAt))
 }
 
+export function registeredDeviceDisplayStatus(device: {
+  status: string
+  assignment?: unknown
+}) {
+  return device.assignment ? 'rented' : device.status
+}
+
 export function toPublicRegisteredDevice(
   row: RegisteredDeviceRow,
   options: {
     siteUrl: string
     usageCount?: number
     assignment?: DeviceAssignmentRow | null
+    hosted?: PublicRegisteredDevice['hosted']
   },
 ): PublicRegisteredDevice {
   const product = productFromRow(row)
@@ -369,6 +377,7 @@ export function toPublicRegisteredDevice(
           assignedAt: assignmentRaw.assigned_at,
         }
       : null,
+    hosted: options.hosted ?? null,
     updatedAt: row.updated_at,
   }
 }

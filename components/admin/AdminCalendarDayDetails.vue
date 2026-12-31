@@ -7,12 +7,17 @@ import { formatBookingDate, formatBusinessDate, formatBusinessDateTime } from '~
 
 const open = defineModel<boolean>('open', { required: true })
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   date: string
   items: AdminCalendarEvent[]
   blocks: PublicBlockedDate[]
   canBlock: boolean
-}>()
+  rentalBase?: string
+  showBlocks?: boolean
+}>(), {
+  rentalBase: '/admin/rentals',
+  showBlocks: true,
+})
 
 const emit = defineEmits<{
   block: [date: string]
@@ -70,13 +75,13 @@ async function removeBlock(uuid: string) {
   <USlideover
     v-model:open="open"
     :title="title"
-    description="Rentals and blocked kits on this day."
+    :description="showBlocks ? 'Rentals and blocked kits on this day.' : 'Your bookings on this day.'"
   >
     <template #body>
       <div class="space-y-6">
         <section>
           <h3 class="text-sm font-medium text-stone-900">
-            Rentals
+            {{ showBlocks ? 'Rentals' : 'Bookings' }}
           </h3>
           <ul
             v-if="items.length"
@@ -88,7 +93,7 @@ async function removeBlock(uuid: string) {
               class="rounded-lg border border-stone-200 px-3 py-3"
             >
               <NuxtLink
-                :to="`/admin/rentals/${item.code}`"
+                :to="`${rentalBase}/${item.code}`"
                 class="block"
               >
                 <div class="flex flex-wrap items-start justify-between gap-2">
@@ -113,7 +118,7 @@ async function removeBlock(uuid: string) {
                   Extension day · first booking ended {{ formatBookingDate(item.originalEndsOn!) }}
                 </p>
                 <p class="mt-2 text-xs font-medium text-lumen-800">
-                  View rental
+                  {{ rentalBase.startsWith('/commissioner') ? 'View booking' : 'View rental' }}
                 </p>
               </NuxtLink>
             </li>
@@ -126,7 +131,7 @@ async function removeBlock(uuid: string) {
           </p>
         </section>
 
-        <section>
+        <section v-if="showBlocks">
           <h3 class="text-sm font-medium text-stone-900">
             Blocked kits
           </h3>

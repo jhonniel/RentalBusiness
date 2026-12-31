@@ -23,6 +23,7 @@ import { getBookedQuantity, listBlockedRanges, listOccupyingRanges } from '../re
 import { findProductBySlug, findProductByUuid } from '../repositories/product.repository'
 import { listOwnDraftPendingRanges } from '../repositories/rental.repository'
 import { loadProductAssetStockOrNull, rentableStockForProduct } from './asset-stock.service'
+import { hostedRentableStock, occupyingScopeFor } from './commissioner-hosting.service'
 
 type Client = SupabaseClient<Database>
 
@@ -55,6 +56,8 @@ export async function getProductAvailability(client: Client, query: {
   pickupTime?: string
   quantity: number
   hours?: number
+  host?: string
+  exceptRentalUuid?: string
 }): Promise<AvailabilityResponse> {
   const row = await loadActiveProduct(client, query.productUuid, query.productSlug)
   const hourly = typeof query.hours === 'number'
@@ -76,12 +79,21 @@ export async function getProductAvailability(client: Client, query: {
     throw new AppError('Those dates are in the past.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
 
+  const scope = await occupyingScopeFor({
+    host: query.host,
+    exceptRentalUuid: query.exceptRentalUuid,
+    productUuid: row.uuid,
+  })
   const booked = await getBookedQuantity(client, row.id, window.startsOn, window.endsOn, {
     pickupAt: window.pickupAt,
     returnAt: window.returnAt,
+    exceptRentalUuid: query.exceptRentalUuid,
+    scope: { hosted: scope.hosted, commissionerId: scope.commissionerId },
   })
   const blockedRanges = await listBlockedRanges(client, row.id, window.startsOn, window.endsOn)
-  const stock = rentableStockForProduct(row, await loadProductAssetStockOrNull())
+  const stock = scope.hosted && scope.commissionerId
+    ? await hostedRentableStock(scope.commissionerId, row.uuid)
+    : rentableStockForProduct(row, await loadProductAssetStockOrNull())
   const result = evaluateAvailability({
     ...stock,
     bookedQuantity: booked,
@@ -113,6 +125,8 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
   to?: string
   exceptRentalUuid?: string
   confirmedOnly?: boolean
+  host?: string
+  commissionerId?: number
 }): Promise<AvailabilityCalendar> {
   const row = await loadActiveProduct(client, query.productUuid, query.productSlug)
   const from = query.from || calendarDateInZone()
@@ -122,7 +136,16 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
     throw new AppError('Choose a date window of 366 days or less.', 422, ERROR_CODES.VALIDATION_ERROR)
   }
 
-  const ranges = await listOccupyingRanges(client, row.id, from, to, query.exceptRentalUuid, query.confirmedOnly)
+  const scope = await occupyingScopeFor({
+    host: query.host,
+    exceptRentalUuid: query.exceptRentalUuid,
+    commissionerId: query.commissionerId,
+    productUuid: row.uuid,
+  })
+  const ranges = await listOccupyingRanges(client, row.id, from, to, query.exceptRentalUuid, query.confirmedOnly, {
+    hosted: scope.hosted,
+    commissionerId: scope.commissionerId,
+  })
   const blockedRanges = await listBlockedRanges(client, row.id, from, to)
   const occupyingWindows = ranges.map((range) => {
     const startsOn = toCalendarDate(range.starts_on)
@@ -142,7 +165,9 @@ export async function getProductAvailabilityCalendar(client: Client, query: {
     returnAt: occupyingWindows[index]?.returnAt,
     status: 'approved' as const,
   }))
-  const stock = rentableStockForProduct(row, await loadProductAssetStockOrNull())
+  const stock = scope.hosted && scope.commissionerId
+    ? await hostedRentableStock(scope.commissionerId, row.uuid)
+    : rentableStockForProduct(row, await loadProductAssetStockOrNull())
   const closedDates = unavailableDates({
     stock,
     bookings,

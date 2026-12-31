@@ -11,6 +11,7 @@ import {
   toPublicRentalVoucher,
   voucherDisplayStatus,
   voucherIsRedeemable,
+  voucherOwnerAllowsRedeem,
   voucherUsageMonthKeys,
 } from '../../utils/voucher'
 
@@ -103,6 +104,17 @@ describe('rental voucher mapper', () => {
       discountAmount: 350,
     })
     expect(toPublicRentalVoucher([])).toBeNull()
+  })
+})
+
+describe('personal voucher owners', () => {
+  it('lets a shop code through, and a personal code only for the customer or that commissioner', () => {
+    expect(voucherOwnerAllowsRedeem(null, 10)).toBe(true)
+    expect(voucherOwnerAllowsRedeem(10, 10)).toBe(true)
+    expect(voucherOwnerAllowsRedeem(10, 11)).toBe(false)
+    expect(voucherOwnerAllowsRedeem(22, 11, 22)).toBe(true)
+    expect(voucherOwnerAllowsRedeem(10, 11, 22)).toBe(false)
+    expect(voucherOwnerAllowsRedeem(33, 11, 22)).toBe(false)
   })
 })
 

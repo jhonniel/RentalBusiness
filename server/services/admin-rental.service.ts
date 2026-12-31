@@ -170,6 +170,11 @@ async function enrichAdminRental(
   if (rental.customer) {
     rental.customer = { ...rental.customer, email }
   }
+  const { hostedContextForRental } = await import('./commissioner-hosting.service')
+  const hosted = await hostedContextForRental(rental.uuid)
+  rental.hostedListing = Boolean(hosted)
+  rental.hostedFloorDaily = hosted?.floorDailyPrice ?? null
+  rental.hostedListedDaily = hosted?.listedDailyPrice ?? null
   return rental
 }
 
@@ -789,16 +794,21 @@ async function quoteAdminExtension(
       throw new AppError('Choose more hours so the return moves later.', 422, ERROR_CODES.VALIDATION_ERROR)
     }
 
+    const { occupyingScopeFor, hostedRentableStock } = await import('./commissioner-hosting.service')
+    const scope = await occupyingScopeFor({ exceptRentalUuid: rental.uuid, productUuid: product.uuid })
     const booked = await getBookedQuantity(client, product.id, rental.startsOn, advanced.endsOn, {
       pickupAt: rental.pickupAt,
       returnAt: advanced.returnAt,
       exceptRentalUuid: rental.uuid,
       confirmedOnly: true,
+      scope: { hosted: scope.hosted, commissionerId: scope.commissionerId },
     })
     const blockedRanges = await listBlockedRanges(client, product.id, rental.startsOn, advanced.endsOn)
     const hasBlockedDates = blockedRanges.length > 0
     const availability = evaluateAvailability({
-      ...rentableStockForProduct(product, await loadProductAssetStockOrNull()),
+      ...(scope.hosted && scope.commissionerId
+        ? await hostedRentableStock(scope.commissionerId, product.uuid)
+        : rentableStockForProduct(product, await loadProductAssetStockOrNull())),
       bookedQuantity: booked,
       requestedQuantity: item.quantity,
       hasBlockedDates,
@@ -853,11 +863,13 @@ async function quoteAdminExtension(
     confirmedOnly: true,
   })
 
+  const { hostedContextForRental } = await import('./commissioner-hosting.service')
+  const hosted = await hostedContextForRental(rental.uuid)
   const extension = quoteExtensionLine({
-    dailyPrice: chargedDailyPriceFromRow(product),
+    dailyPrice: hosted ? hosted.listedDailyPrice : chargedDailyPriceFromRow(product),
     weeklyPrice: product.weekly_price === null ? null : Number(product.weekly_price),
     monthlyPrice: product.monthly_price === null ? null : Number(product.monthly_price),
-    longStayLess: chargedLongStayLessFromRow(product),
+    longStayLess: hosted ? Number(product.long_stay_less ?? 0) : chargedLongStayLessFromRow(product),
     longStayMinDays: Number(product.long_stay_min_days ?? 3),
     quantity: item.quantity,
     extensionDays: rentalPeriodDays(base.endsOn, endsOn),
@@ -914,6 +926,7 @@ export async function extendAdminRental(
   profileId: number,
   identifier: string,
   input: ExtendAdminRentalInput,
+  actor: 'admin' | 'commissioner' = 'admin',
 ): Promise<RentalExtensionPreview | ReturnType<typeof toShopRental>> {
   const rental = await loadAdminRental(client, identifier)
   const quoted = await quoteAdminExtension(client, rental, {
@@ -999,9 +1012,10 @@ export async function extendAdminRental(
     depositAmount: Number(updated.deposit_amount),
   })
 
+  const actorName = actor === 'commissioner' ? 'Commissioner' : 'Admin'
   const historyNote = billingUnit === 'hour'
-    ? `Admin extended the return by ${extension.hours} hour${extension.hours === 1 ? '' : 's'} (${rental.returnAt} → ${quote.returnAt}). Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
-    : `Admin extended the return date from ${rental.endsOn} to ${quote.endsOn}. Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
+    ? `${actorName} extended the return by ${extension.hours} hour${extension.hours === 1 ? '' : 's'} (${rental.returnAt} → ${quote.returnAt}). Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
+    : `${actorName} extended the return date from ${rental.endsOn} to ${quote.endsOn}. Added ${addedAmount.toFixed(2)} ${BUSINESS_CURRENCY}.`
 
   await insertRentalStatusHistory(client, {
     rentalId: identity.id,
@@ -1087,6 +1101,7 @@ export async function markAdminRentalExtensionPaid(
   identifier: string,
   extensionUuid: string,
   input: MarkAdminPaidInput,
+  actor: 'admin' | 'commissioner' = 'admin',
 ) {
   const rental = await loadAdminRental(client, identifier)
   const identity = await findRentalIdentity(client, rental.uuid)
@@ -1127,7 +1142,7 @@ export async function markAdminRentalExtensionPaid(
     metadata: {
       kind: 'extension',
       extensionUuid: extension.uuid,
-      recordedBy: 'admin',
+      recordedBy: actor,
       rentAmount: amount,
       includesDeposit: false,
     },
@@ -1142,7 +1157,7 @@ export async function markAdminRentalExtensionPaid(
     fromStatus: rental.status,
     toStatus: rental.status,
     changedBy: null,
-    note: `Admin recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the extension to ${extension.ends_on}.${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
+    note: `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the extension to ${extension.ends_on}.${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
   })
 
   try {
@@ -1204,6 +1219,7 @@ export async function markAdminRentalBalancePaid(
   profileId: number,
   identifier: string,
   input: MarkAdminPaidInput,
+  actor: 'admin' | 'commissioner' = 'admin',
 ) {
   const { rental, identity, balance, sequence } = await loadOpenBalance(client, identifier)
   const rentDue = balance?.balanceDue ?? 0
@@ -1228,7 +1244,7 @@ export async function markAdminRentalBalancePaid(
       paid_at: new Date().toISOString(),
       metadata: {
         kind: 'balance',
-        recordedBy: 'admin',
+        recordedBy: actor,
         ...collected,
       },
     })
@@ -1249,7 +1265,7 @@ export async function markAdminRentalBalancePaid(
     payment = await updatePaymentByUuid(client, payment.uuid, {
       metadata: {
         kind: 'balance',
-        recordedBy: 'admin',
+        recordedBy: actor,
         ...collected,
         commissionAmount: commissionAdded,
       },
@@ -1261,7 +1277,7 @@ export async function markAdminRentalBalancePaid(
     fromStatus: rental.status,
     toStatus: rental.status,
     changedBy: profileId,
-    note: `Admin recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the unpaid balance.${collected.includesDeposit ? ` ${collected.depositAmount.toFixed(2)} ${BUSINESS_CURRENCY} of that is the deposit and is not a sale.` : ''}${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
+    note: `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} recorded a ${input.paymentMethod} payment of ${amount.toFixed(2)} ${BUSINESS_CURRENCY} for the unpaid balance.${collected.includesDeposit ? ` ${collected.depositAmount.toFixed(2)} ${BUSINESS_CURRENCY} of that is the deposit and is not a sale.` : ''}${commission ? ` Commission is now ${commission.commissionAmount.toFixed(2)} ${BUSINESS_CURRENCY}.` : ''}`,
   })
 
   try {
@@ -1714,6 +1730,10 @@ export async function continueAdminRental(
   if (!canModifyAdminRental(rental)) {
     throw new AppError('That booking can no longer be changed.', 409, ERROR_CODES.CONFLICT)
   }
+  if (rental.hostedListing) {
+    const { assertHostedCommissionerLocked } = await import('./commissioner-hosting.service')
+    await assertHostedCommissionerLocked(rental.uuid, input.commissionerUuid || rental.commissioner?.uuid)
+  }
 
   const item = rental.items[0]
   if (!item) {
@@ -1943,7 +1963,13 @@ export async function assignAdminRentalCommissioner(
 ) {
   const rental = await loadAdminRental(client, identifier)
   if (!canAssignAdminCommissioner(rental)) {
-    throw new AppError('That booking can no longer be assigned to a commissioner.', 409, ERROR_CODES.CONFLICT)
+    throw new AppError(
+      rental.hostedListing
+        ? 'A commissioner storefront booking stays with that commissioner.'
+        : 'That booking can no longer be assigned to a commissioner.',
+      409,
+      ERROR_CODES.CONFLICT,
+    )
   }
 
   const item = rental.items[0]
@@ -1974,7 +2000,13 @@ export async function assignAdminRentalCommissioner(
   return loadAdminRental(client, rental.uuid)
 }
 
-export async function confirmAdminRental(event: H3Event, client: Client, profileId: number, identifier: string) {
+export async function confirmAdminRental(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  actor: 'admin' | 'commissioner' = 'admin',
+) {
   await expireUnconfirmedRentals(event).catch(() => undefined)
   const rental = await loadAdminRental(client, identifier)
   if (rental.status !== 'pending') {
@@ -1999,8 +2031,8 @@ export async function confirmAdminRental(event: H3Event, client: Client, profile
     toStatus: nextStatus,
     changedBy: profileId,
     note: fullyCovered
-      ? 'Admin confirmed a fully covered booking.'
-      : 'Admin confirmed the booking. Customer can pay.',
+      ? `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} confirmed a fully covered booking.`
+      : `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} confirmed the booking. Customer can pay.`,
   })
   if (nextStatus === 'approved') {
     await recordEarnedCommission(client, rental, identity.id, 'approved')
@@ -2012,7 +2044,9 @@ export async function confirmAdminRental(event: H3Event, client: Client, profile
     title: fullyCovered ? 'Rental approved' : 'Booking confirmed',
     body: fullyCovered
       ? `Your rental ${rental.code} is confirmed and will be prepared for pickup.`
-      : `The shop confirmed rental ${rental.code}. You can pay the down payment now.`,
+      : actor === 'commissioner'
+        ? `Your rental ${rental.code} is confirmed. You can pay now.`
+        : `The shop confirmed rental ${rental.code}. You can pay the down payment now.`,
     metadata: { rentalUuid: rental.uuid, rentalCode: rental.code },
   })
 
@@ -2037,7 +2071,13 @@ export async function confirmAdminRental(event: H3Event, client: Client, profile
   return next
 }
 
-export async function approveAdminRental(event: H3Event, client: Client, profileId: number, identifier: string) {
+export async function approveAdminRental(
+  event: H3Event,
+  client: Client,
+  profileId: number,
+  identifier: string,
+  actor: 'admin' | 'commissioner' = 'admin',
+) {
   const rental = await loadAdminRental(client, identifier)
   const fullyCovered = amountDue(rental) === 0 && Boolean(rental.voucher)
   if (!canTransitionRentalStatus(rental.status, 'approved') && !fullyCovered) {
@@ -2059,7 +2099,7 @@ export async function approveAdminRental(event: H3Event, client: Client, profile
     fromStatus: rental.status,
     toStatus: 'approved',
     changedBy: profileId,
-    note: 'Admin approved the rental.',
+    note: actor === 'commissioner' ? 'Commissioner confirmed the rental.' : 'Admin approved the rental.',
   })
   await recordEarnedCommission(client, rental, identity.id, 'approved')
 
@@ -2162,6 +2202,7 @@ export async function markAdminRentalPaid(
   profileId: number,
   identifier: string,
   input: MarkAdminPaidInput,
+  actor: 'admin' | 'commissioner' = 'admin',
 ) {
   const rental = await loadAdminRental(client, identifier)
   if (!canMarkAdminRentalPaid(rental)) {
@@ -2196,7 +2237,9 @@ export async function markAdminRentalPaid(
       profileId,
       rental,
       'pending',
-      'Admin submitted the rental to record a shop payment.',
+      actor === 'commissioner'
+        ? 'Commissioner submitted the rental to record a shop payment.'
+        : 'Admin submitted the rental to record a shop payment.',
     )
   }
   if (status === 'pending') {
@@ -2206,7 +2249,9 @@ export async function markAdminRentalPaid(
       profileId,
       { ...rental, status },
       'awaiting_payment',
-      'Admin confirmed the booking to record a shop payment.',
+      actor === 'commissioner'
+        ? 'Commissioner confirmed the booking to record a shop payment.'
+        : 'Admin confirmed the booking to record a shop payment.',
     )
   }
 
@@ -2229,7 +2274,7 @@ export async function markAdminRentalPaid(
   }
 
   const paymentMetadata = {
-    recordedBy: 'admin',
+    recordedBy: actor,
     ...shopCollectionFields(paidNow, rental.totalAmount, rental.depositAmount),
     ...(partial ? { partial: true, amountDue: due } : {}),
   }
@@ -2269,8 +2314,8 @@ export async function markAdminRentalPaid(
     { ...rental, status },
     'paid',
     partial
-      ? `Admin recorded a partial ${input.paymentMethod} payment of ${paidNow.toFixed(2)} ${BUSINESS_CURRENCY}. Balance of ${remaining.toFixed(2)} ${BUSINESS_CURRENCY} stays unpaid.`
-      : `Admin recorded a ${input.paymentMethod} payment.`,
+      ? `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} recorded a partial ${input.paymentMethod} payment of ${paidNow.toFixed(2)} ${BUSINESS_CURRENCY}. Balance of ${remaining.toFixed(2)} ${BUSINESS_CURRENCY} stays unpaid.`
+      : `${actor === 'commissioner' ? 'Commissioner' : 'Admin'} recorded a ${input.paymentMethod} payment.`,
   )
 
   await insertNotification(client, {

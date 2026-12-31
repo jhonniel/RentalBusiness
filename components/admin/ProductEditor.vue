@@ -112,6 +112,7 @@ const form = reactive({
   depositAmount: props.product?.depositAmount ?? 0,
   lateFee: props.product?.lateFee ?? 0,
   commissionPerDay: props.product?.commissionPerDay ?? 0,
+  commissionerDailyPrice: props.product?.commissionerDailyPrice ?? 0,
   replacementValue: props.product?.replacementValue ?? '',
   hideOnStorefront: Object.fromEntries(
     PRICE_FIELD_KEYS.map(key => [key, isPriceFieldHidden(props.product?.hiddenPriceFields ?? [], key)]),
@@ -848,7 +849,25 @@ async function onSubmit() {
           class="mt-1 block text-xs text-red-700"
         >{{ errors.commissionPerDay }}</span>
         <span class="mt-1 block text-xs text-stone-500">
-          What a commissioner earns per day for each unit of this equipment. That total is recorded as an expense when they book.
+          What a commissioner earns per day for each unit of this equipment. That total is recorded as an expense when they book. A device assigned to a commissioner storefront does not use this rate.
+        </span>
+      </label>
+      <label class="mt-4 block text-sm">
+        <span class="mb-1.5 block text-stone-700">Commissioner price (₱)</span>
+        <UInput
+          v-model="form.commissionerDailyPrice"
+          class="w-full sm:max-w-xs"
+          type="number"
+          min="0"
+          step="0.01"
+          :disabled="pending"
+        />
+        <span
+          v-if="errors.commissionerDailyPrice"
+          class="mt-1 block text-xs text-red-700"
+        >{{ errors.commissionerDailyPrice }}</span>
+        <span class="mt-1 block text-xs text-stone-500">
+          The lowest daily price a commissioner can post for a device you assign to them. The shop keeps this amount. The commissioner keeps anything they charge above it. Set 0 until a device is assigned.
         </span>
       </label>
     </section>

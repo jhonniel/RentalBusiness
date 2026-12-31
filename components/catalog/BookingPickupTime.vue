@@ -15,6 +15,7 @@ const props = defineProps<{
   productUuid?: string
   productSlug?: string
   quantity?: number
+  host?: string
   startsOn?: string
   endsOn?: string
   hours?: number
@@ -32,6 +33,7 @@ const { calendar: fetchedCalendar } = useAvailabilityCalendar(() => (
         productUuid: props.productUuid,
         productSlug: props.productSlug,
         quantity: props.quantity,
+        host: props.host,
       }
 ))
 const calendar = computed(() => props.availability ?? fetchedCalendar.value)

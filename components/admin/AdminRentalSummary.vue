@@ -5,6 +5,7 @@ import { rentalBalanceUnpaid } from '~/utils/rental-balance'
 
 const props = defineProps<{
   quote: RentalQuote & { commissionAmount?: number, paymentChange?: RentalPaymentChange | null }
+  commissionLabel?: string
   showCommission?: boolean
 }>()
 
@@ -72,7 +73,7 @@ const depositChange = computed(() => payment.value
         class="flex justify-between gap-4"
       >
         <dt class="text-stone-500">
-          Commissioner commission
+          {{ commissionLabel || 'Commissioner commission' }}
         </dt>
         <dd>{{ formatMoney(quote.commissionAmount || 0) }}</dd>
       </div>

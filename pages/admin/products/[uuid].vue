@@ -99,6 +99,64 @@ const assetForm = reactive({
 const assetPending = ref(false)
 const assetError = ref('')
 const editingAsset = ref<string | null>(null)
+const { data: commissioners } = await useFetch<Array<{ uuid: string, firstName: string, lastName: string }>>('/api/admin/commissioners')
+const { data: hosted, refresh: refreshHosted } = await useFetch<{
+  items: Array<{
+    uuid: string
+    listedDailyPrice: number
+    floorDailyPrice: number
+    asset: { uuid: string, assetCode: string } | null
+    commissioner: { uuid: string, firstName: string, lastName: string } | null
+  }>
+  setupRequired: boolean
+  message: string | null
+}>(() => `/api/admin/hosted-devices?productUuid=${uuid.value}`)
+const hostCommissioner = ref<Record<string, string>>({})
+const hostPending = ref('')
+const hostError = ref('')
+const { formatMoney } = useCurrency()
+
+function hostedFor(assetUuid: string) {
+  return hosted.value?.items.find(item => item.asset?.uuid === assetUuid) ?? null
+}
+
+async function assignHosted(assetUuid: string) {
+  const commissionerUuid = hostCommissioner.value[assetUuid]
+  if (!commissionerUuid) {
+    hostError.value = 'Choose a commissioner.'
+    return
+  }
+  hostPending.value = assetUuid
+  hostError.value = ''
+  try {
+    await $fetch('/api/admin/hosted-devices', {
+      method: 'POST',
+      body: { assetUuid, commissionerUuid },
+    })
+    await refreshHosted()
+  }
+  catch (error) {
+    hostError.value = apiErrorMessage(error, 'We could not assign that device.')
+  }
+  finally {
+    hostPending.value = ''
+  }
+}
+
+async function releaseHosted(hostedUuid: string, assetUuid: string) {
+  hostPending.value = assetUuid
+  hostError.value = ''
+  try {
+    await $fetch(`/api/admin/hosted-devices/${hostedUuid}`, { method: 'DELETE' })
+    await refreshHosted()
+  }
+  catch (error) {
+    hostError.value = apiErrorMessage(error, 'We could not return that device to the shop.')
+  }
+  finally {
+    hostPending.value = ''
+  }
+}
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement
@@ -555,8 +613,64 @@ async function onSaved() {
                 Edit
               </UButton>
             </div>
+            <div class="w-full text-sm">
+              <p
+                v-if="hostedFor(asset.uuid)"
+                class="text-stone-600"
+              >
+                Hosted by {{ hostedFor(asset.uuid)?.commissioner?.firstName }} {{ hostedFor(asset.uuid)?.commissioner?.lastName }}
+                · listed {{ formatMoney(hostedFor(asset.uuid)?.listedDailyPrice || 0) }}/day
+                · shop keeps {{ formatMoney(hostedFor(asset.uuid)?.floorDailyPrice || 0) }}/day
+              </p>
+              <div
+                v-else
+                class="flex flex-wrap items-center gap-2"
+              >
+                <select
+                  v-model="hostCommissioner[asset.uuid]"
+                  class="rounded-md border border-stone-300 bg-white px-2 py-1 text-sm"
+                >
+                  <option value="">
+                    Assign to commissioner
+                  </option>
+                  <option
+                    v-for="person in commissioners || []"
+                    :key="person.uuid"
+                    :value="person.uuid"
+                  >
+                    {{ person.firstName }} {{ person.lastName }}
+                  </option>
+                </select>
+                <UButton
+                  size="xs"
+                  :loading="hostPending === asset.uuid"
+                  @click="assignHosted(asset.uuid)"
+                >
+                  Assign
+                </UButton>
+              </div>
+              <UButton
+                v-if="hostedFor(asset.uuid)"
+                class="mt-2"
+                size="xs"
+                color="neutral"
+                variant="outline"
+                :loading="hostPending === asset.uuid"
+                @click="releaseHosted(hostedFor(asset.uuid)!.uuid, asset.uuid)"
+              >
+                Return to shop
+              </UButton>
+            </div>
           </li>
         </ul>
+        <AuthAlert
+          v-if="hostError || hosted?.setupRequired"
+          class="mt-4"
+          :description="hostError || hosted?.message || ''"
+        />
+        <p class="mt-3 text-xs text-stone-500">
+          Set the commissioner price above before assigning a device. A hosted device leaves the shop catalog and is booked from that commissioner’s storefront.
+        </p>
       </section>
 
       <section

@@ -6,6 +6,7 @@ import {
   loginSchema,
   registerAccountSchema,
   registerSchema,
+  resendConfirmationSchema,
   updateProfileSchema,
 } from '../../utils/auth-validation'
 import {
@@ -18,7 +19,9 @@ import {
   needsPolicyAcceptance,
   policiesFromUserMetadata,
   accountHomePath,
+  authPageLocation,
   canPromoteProfile,
+  queryRedirectPath,
   resolvePostLoginPath,
   safeRedirectPath,
   toPublicProfile,
@@ -54,6 +57,21 @@ describe('auth validation', () => {
       termsAccepted: true,
       privacyAcknowledged: true,
     })).toMatchObject({ email: 'ana@example.com', marketingOptIn: false })
+
+    expect(registerAccountSchema.parse({
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      email: 'ana@example.com',
+      password: 'securepass',
+      termsAccepted: true,
+      privacyAcknowledged: true,
+      next: '/rentals/new?product=starlink-mini&host=ab2cde',
+    }).next).toBe('/rentals/new?product=starlink-mini&host=ab2cde')
+
+    expect(resendConfirmationSchema.parse({
+      email: 'ana@example.com',
+      next: '/c/ab2cde',
+    })).toMatchObject({ email: 'ana@example.com', next: '/c/ab2cde' })
   })
 
   it('rejects a role field on profile updates', () => {
@@ -111,6 +129,7 @@ describe('auth helpers', () => {
     expect(resolvePostLoginPath('/products', 'admin')).toBe('/products')
     expect(resolvePostLoginPath('/dashboard', 'customer')).toBe('/dashboard')
     expect(resolvePostLoginPath('/dashboard', 'commissioner')).toBe('/commissioner')
+    expect(resolvePostLoginPath('/my-rentals', 'commissioner')).toBe('/my-rentals')
   })
 
   it('keeps non-admin accounts out of admin pages after sign-in', () => {
@@ -119,6 +138,9 @@ describe('auth helpers', () => {
     expect(resolvePostLoginPath('/admin/rentals', 'commissioner')).toBe('/commissioner')
     expect(resolvePostLoginPath('/admin/rentals', 'admin')).toBe('/admin/rentals')
     expect(resolvePostLoginPath('/products', 'customer')).toBe('/products')
+    expect(resolvePostLoginPath('/c/ab2cde', 'customer')).toBe('/c/ab2cde')
+    expect(resolvePostLoginPath('/rentals/new?product=starlink-mini&host=ab2cde', 'customer'))
+      .toBe('/rentals/new?product=starlink-mini&host=ab2cde')
   })
 
   it('lets an admin promote only another customer', () => {
@@ -154,6 +176,21 @@ describe('auth helpers', () => {
       .toBe('http://localhost:3000/confirm?token_hash=token-1&type=signup')
     expect(buildAuthConfirmUrl('http://localhost:3000', 'token-2', 'recovery', '/reset-password'))
       .toBe('http://localhost:3000/confirm?token_hash=token-2&type=recovery&next=%2Freset-password')
+    expect(buildAuthConfirmUrl(
+      'http://localhost:3000',
+      'token-3',
+      'signup',
+      '/rentals/new?product=starlink-mini&host=ab2cde',
+    )).toBe('http://localhost:3000/confirm?token_hash=token-3&type=signup&next=%2Frentals%2Fnew%3Fproduct%3Dstarlink-mini%26host%3Dab2cde')
+    expect(buildAuthConfirmUrl('http://localhost:3000', 'token-4', 'signup', 'https://evil.example'))
+      .toBe('http://localhost:3000/confirm?token_hash=token-4&type=signup')
+    expect(queryRedirectPath(['/c/ab2cde'])).toBe('/c/ab2cde')
+    expect(queryRedirectPath('//evil.example')).toBeUndefined()
+    expect(authPageLocation('/register', '/c/ab2cde')).toEqual({
+      path: '/register',
+      query: { redirect: '/c/ab2cde' },
+    })
+    expect(authPageLocation('/login', 'https://evil.example')).toEqual({ path: '/login' })
     expect(oauthConfirmUrl('https://jryrentals.vercel.app')).toMatch(/\/confirm$/)
     expect(extractAuthErrorMessage({
       data: { message: 'An account with this email already exists.' },

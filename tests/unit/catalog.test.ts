@@ -287,7 +287,9 @@ describe('catalog mappers', () => {
     expect(catalog.dailyPrice).toBe(2500)
     expect(catalog.depositAmount).toBe(10000)
     expect(catalog).not.toHaveProperty('commissionPerDay')
+    expect(catalog).not.toHaveProperty('commissionerDailyPrice')
     expect(admin.commissionPerDay).toBe(0)
+    expect(admin.commissionerDailyPrice).toBe(0)
     expect(visibleCatalogPrices(catalog).map(row => row.key)).toEqual(['daily', 'deposit'])
     expect(catalogCardRate({
       dailyPrice: null,
@@ -365,5 +367,31 @@ describe('catalog mappers', () => {
     expect(first.rental).toBeNull()
     expect(assigned.rental?.returnAt).toBe('2026-10-06T06:00:00.000Z')
     expect(spare.rental).toBeNull()
+  })
+
+  it('does not paint a shop hold onto a hosted commissioner unit', () => {
+    const [shop, hosted] = labelRentedAssets([
+      { uuid: 'shop', status: 'available', product: { uuid: 'starlink' } },
+      { uuid: 'hosted', status: 'available', product: { uuid: 'starlink' } },
+    ], [{
+      productUuid: 'starlink',
+      quantity: 1,
+      returnAt: '2026-10-06T06:00:00.000Z',
+    }], [], { skipFallbackUuids: new Set(['hosted']) })
+
+    expect(shop.rental?.returnAt).toBe('2026-10-06T06:00:00.000Z')
+    expect(hosted.rental).toBeNull()
+  })
+
+  it('paints a hosted unit rented when that commissioner assigned it', () => {
+    const [hosted] = labelRentedAssets([
+      { uuid: 'hosted', status: 'available', product: { uuid: 'starlink' } },
+    ], [], [{
+      assetUuid: 'hosted',
+      productUuid: 'starlink',
+      returnAt: '2026-12-31T06:00:00.000Z',
+    }], { skipFallbackUuids: new Set(['hosted']) })
+
+    expect(hosted.rental?.returnAt).toBe('2026-12-31T06:00:00.000Z')
   })
 })

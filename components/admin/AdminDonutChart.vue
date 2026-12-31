@@ -48,9 +48,16 @@ const segments = computed(() => {
   })
 })
 
-const focused = computed(() => segments.value.find(segment => segment.label === active.value) ?? null)
+const legend = computed(() => props.points.map((point, index) => ({
+  ...point,
+  name: point.label.replaceAll('_', ' '),
+  color: props.colors[point.label] ?? PALETTE[index % PALETTE.length]!,
+  percent: total.value ? Math.round((Math.max(0, point.value) / total.value) * 100) : 0,
+})))
 
-const summary = computed(() => segments.value.map(segment => `${segment.name}: ${segment.value}`).join(', '))
+const focused = computed(() => legend.value.find(segment => segment.label === active.value) ?? null)
+
+const summary = computed(() => legend.value.map(segment => `${segment.name}: ${segment.value}`).join(', '))
 
 watch(() => props.points.map(point => `${point.label}=${point.value}`).join(','), () => replay())
 
@@ -120,7 +127,7 @@ function select(label: string) {
 
     <ul class="w-full min-w-0 space-y-1">
       <li
-        v-for="segment in segments"
+        v-for="segment in legend"
         :key="segment.label"
       >
         <button

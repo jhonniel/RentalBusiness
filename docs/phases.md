@@ -365,6 +365,134 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 127 — Commissioners can view their own rental history (completed)
+
+A commissioner who rents equipment on the shop or a storefront can open **My rentals** and see those bookings, the same way a customer does. `/my-rentals` lists only bookings where that commissioner is the customer. Client bookings stay on `/commissioner/bookings` and `/commissioner/rentals`. The commissioner portal, account menu, header **My Bookings**, and footer **My Bookings** all open that history. `GET /api/rentals` returns only the signed-in account’s own customer bookings. Admins still use the shop rental list. No new SQL.
+
+## Phase 126 — Referral prompt only once after signup (completed)
+
+**Were you invited?** shows only for a new customer or commissioner after they create an account and sign in. It shows once. Saving a code or skipping finishes that step. A returning account, or an account that already has a booking, is not asked. Opening an invite link while already signed in does not send a returning account back to that page. No new SQL.
+
+## Phase 125 — Identity camera stays on the upload card (completed)
+
+Government ID and selfie capture stay on the Upload ID card. **Open camera** shows the live preview in that card, with **Capture photo** and **Close camera**. The captured photo also stays on the card. A missing ID or a blurry photo shows the retake reason there and is not kept for upload. The ID frame, live card tracking, and sharpness check stay the same. No new SQL.
+
+## Phase 124 — Storefront booking returns after sign-up or sign-in (completed)
+
+A visitor who starts on a commissioner storefront or booking link, then creates an account or signs in, returns to that same storefront or `/rentals/new` booking path with `host` so they can finish the booking. Sign in and Create account on the storefront keep that return path. Email confirmation, Google sign-up, the verify-email page, and a resent confirmation keep the same safe same-site path. A customer who already opened a commissioner link in that browser session and later signs in without another return path goes back to that storefront. Unsafe off-site paths are ignored. No new SQL.
+
+## Phase 123 — Commissioner equipment is assigned or requested (completed)
+
+On `/commissioner/equipment`, a commissioner sees the devices the shop assigned to them and the devices they requested from another commissioner. Other commissioners’ remaining devices stay off that page. A borrow is still requested from the booking page. `/commissioner/bookings/new` lists only those assigned or requested equipment types. `GET /api/commissioner/products`, product detail, quote, create, and the new-booking calendar reject any other kit. Editing an existing booking still uses that booking’s equipment. No new SQL.
+
+## Phase 122 — Commissioner New booking matches admin (completed)
+
+`/commissioner/bookings/new` uses the same stepped New booking layout as `/admin/rentals/new`: client, equipment search, add-ons, schedule, notes, and a summary with the amount due and **Create booking**. A commissioner can pick an existing client from their own bookings or linked customers, or enter a new client. Hourly kits can be booked by the hour. Add-ons use the catalog price. A voucher can be applied after the booking is created. The summary still shows that commissioner’s commission. ID photo upload, complimentary add-ons, and shop-wide customer search stay with the shop. Pickup times that have already passed stay closed. `GET /api/commissioner/products` now includes the booking prices and hourly fields. `GET /api/commissioner/products/{uuid}` returns that kit’s bookable add-ons. `GET /api/commissioner/customers` searches only that commissioner’s own clients. `POST /api/commissioner/rentals` accepts optional `customerUuid`, `hours`, and `addons`. No new SQL.
+
+## Phase 121 — Commissioner dashboard charts (completed)
+
+The commissioner Dashboard on `/commissioner` keeps the existing count cards fully visible, then shows line charts for bookings and commission over the last 14 days and bookings over the last 6 months, bar charts for bookings by status and most booked equipment, and ring charts for status mix and commission mix. `GET /api/commissioner/dashboard` computes those series on the server from that commissioner’s own bookings and commission amounts. The payload still does not return shop-wide sales, other commissioners, ID photos, ID readings, customer email, or database ids. No new SQL.
+
+## Phase 120 — Commissioner can apply a voucher (completed)
+
+On `/commissioner/bookings/{code}`, a `draft`, `pending`, or `awaiting_payment` booking shows the same Voucher box as the admin rental page. The commissioner can enter a shop code, their own personal voucher, or the customer’s personal voucher. A personal code that belongs to someone else is refused. Wallet credit still has to be removed first. `POST` and `DELETE` `/api/commissioner/rentals/{code}/voucher` check that the booking belongs to that commissioner. Discount math stays on the server. No new SQL.
+
+## Phase 119 — Commissioner Cancel booking matches admin (completed)
+
+On `/commissioner/bookings/{code}`, cancel uses the same amber Cancel booking box as `/admin/rentals/{code}`: the note that the dates are released and the booking stays on record, an outline Cancel booking button, then Confirm cancel with an optional reason. The commissioner can still cancel only while the booking is `draft`, `pending`, or `awaiting_payment`. Delete stays with the shop. `POST /api/commissioner/rentals/{code}/cancel` accepts optional `reason`. No new SQL.
+
+## Phase 118 — Commissioner Extend booking sits with Assigned devices (completed)
+
+On `/commissioner/bookings/{code}`, **Extend booking** sits in the left column under Assigned devices, the same place as `/admin/rentals/{code}`. Customer feedback stays under that box when the rental is returned or done. Extension price, dates, and payment rules are unchanged. No new SQL.
+
+## Phase 117 — Commissioner can send the waiver link (completed)
+
+On `/commissioner/bookings/{code}`, an unsigned booking shows the same Waiver sign link box as the admin rental page. The commissioner can copy the link, create a new one, or email it. Creating a booking still returns a waiver link. `POST /api/commissioner/rentals/{code}/waiver-invite` checks that the booking belongs to that commissioner. They cannot send a link for another commissioner’s booking, reset a signed waiver, or open the signed PDF. The shop can still send the same kind of link. No new SQL.
+
+## Phase 116 — Commissioner can send customer feedback when a booking is done (completed)
+
+When a commissioner’s booking is returned or done, they can send the customer a feedback link from `/commissioner/bookings/{code}`, the same Customer feedback box as the admin rental page. `/commissioner/bookings` and `/commissioner/rentals` show a Feedback link button, or the rating after the customer answers. `GET` and `POST /api/commissioner/rentals/{code}/feedback` check that the booking belongs to that commissioner. They cannot send a link for another commissioner’s booking, or before the rental is returned or done. The shop can still send the same link. No new SQL.
+
+## Phase 115 — Commissioner can edit their client booking (completed)
+
+A commissioner can open **Edit booking** on `/commissioner/bookings/{code}` and change the pickup, return, pickup time, quantity, client name, phone, and notes on their own booking, the same open statuses the shop can edit. `PATCH /api/commissioner/rentals/{code}/continue` saves those changes after ownership is checked. The quote leaves this booking out of the stock check. A storefront booking keeps that storefront’s listed price. Existing add-on lines stay on the booking. A paid booking shows a balance due or amount to refund when the total changes. The commissioner still cannot assign another commissioner, convert hourly billing, give complimentary add-ons, reset the waiver, upload ID photos, or delete the booking. They can send the waiver sign link. Hourly length stays with the shop. No new SQL.
+
+## Phase 114 — Commissioner booking shows the late fee (completed)
+
+On `/commissioner/bookings/{code}`, a commissioner sees the same Late fee box as the admin rental page: late time, amount, type, and status. `GET /api/commissioner/rentals/{code}` already returned that late fee with the booking. The commissioner can view it. Changing the type, voiding, restoring, or recording the late fee payment stays with the shop. No new SQL.
+
+## Phase 113 — Commissioner Assigned devices matches admin (completed)
+
+On `/commissioner/bookings/{code}`, Assigned devices uses the same box as the admin rental page: current units, Device record for released units, and Add devices with Select all free and Assign selected. A phone shows the same assign bar at the bottom while that box is on screen. The commissioner can still assign only their own storefront device on a hosted booking, or a borrowed device the owner approved. Other commissioners’ devices stay listed so a borrow can be requested. The shop still assigns shop devices. The commissioner cannot remove a device from the booking or open Admin → Registered Devices. No new SQL.
+
+## Phase 112 — Commissioner rental viewing matches admin (completed)
+
+On `/commissioner/bookings/{code}`, a commissioner sees the same rental layout as `/admin/rentals/{code}`: header with equipment, client, dates, sale or balance, and Waiver / ID / Payment progress; Customer and Assigned devices on the left; rental agreement, identity status, payment, and equipment sale on the right. `/commissioner/bookings` and `/commissioner/rentals` list bookings the same way as the admin rentals list: equipment, code, client, date range, amount, and status. Accept, confirm, record payment, assign, borrow, extend, edit, send feedback, apply a voucher, and cancel stay on the commissioner page. The commissioner still cannot delete a booking, assign another commissioner, reset the waiver, or open ID photos. They can send the waiver sign link on an unsigned open booking. ID photos and ID readings stay with the shop. No new SQL.
+
+## Phase 111 — Commissioner sees client contact on a booking (completed)
+
+On `/commissioner/bookings/{code}`, a commissioner can see that booking’s client name, email, and phone, plus the booking notes when there are notes. A walk-in booking with no real email shows that there is no account email. `GET /api/commissioner/rentals/{code}` returns those contact fields for that commissioner’s own booking. Booking lists and the dashboard still show the client name only. ID photos and ID readings stay with the shop. No new SQL.
+
+## Phase 110 — Commissioner booking details on one line (completed)
+
+On a commissioner booking page, Pickup, Return, Total, and Balance sit on the left. Assigned devices sit on the right. The two cards are the same width and height. Each device keeps its name, code, and Assign button on one line. A narrow screen stacks the dates above Assigned devices. Assign, borrow, and payment rules are unchanged. No new SQL.
+
+## Phase 109 — Commissioner dashboard number animation (completed)
+
+On the commissioner portal, summary numbers count up from zero to the real total, the same way admin dashboard tiles do. That covers `/commissioner`, `/commissioner/bookings`, `/commissioner/rentals`, `/commissioner/commissions`, `/commissioner/equipment`, `/commissioner/storefront`, and the sale amounts on a booking page. Each number finishes fully visible. If the device prefers reduced motion, the final amount appears at once. No new SQL.
+
+## Phase 108 — Admin calendar booking bars on a phone (completed)
+
+On `/admin/calendar`, a phone uses the same month board as the desktop view. Each booking is drawn as a colored bar with the booking code, equipment, and client, not as a day dot. The board scrolls sideways on a narrow screen so the week stays readable. Clicking a day still opens details, and clicking a bar still opens the rental. The day list under the board stays on a phone. No new SQL.
+
+## Phase 107 — Commissioner device borrow requests (completed)
+
+On `/commissioner/equipment` a commissioner can see other commissioners’ hosted devices and whether each unit is available, rented, reserved, or unavailable. They request to borrow a matching device for a rental a customer booked or a booking they created. The owning commissioner approves or declines. After approval, the requesting commissioner assigns that device on the rental’s Assigned devices section. The device stays on the owner’s storefront. Booking price and commission stay with the booking’s commissioner. An approved borrow holds that unit on the owner’s storefront for those dates. `GET /api/commissioner/peer-devices` lists the other devices without bag or Wi-Fi secrets, serial numbers, prices, emails, or phones. Paste `20261230140000_commissioner_device_borrows.sql` before sending a request. Until then, viewing and requesting return 409 naming that file, and shop booking stays available.
+
+## Phase 106 — Commissioner accept, payment, and receipt (completed)
+
+On `/commissioner/bookings` a commissioner can accept a pending booking, record payment, collect a remaining balance, and confirm the booking after payment. `POST /api/commissioner/rentals/[id]/confirm` accepts a pending booking the same way the shop confirms one. After the waiver and ID are on file, `POST /api/commissioner/rentals/[id]/paid` records payment. `POST /api/commissioner/rentals/[id]/balance/paid` collects a remaining balance. `POST /api/commissioner/rentals/[id]/approve` confirms the booking once it is paid, or when a voucher covers the full amount. The shop can still confirm, record payment, and approve. A receipt issued for a commissioner-recorded payment prints that commissioner’s name as Received by. A shop-recorded payment still prints the shop Received by name. Receipts already issued stay as printed. No new SQL.
+
+## Phase 105 — Commissioner equipment and storefront work UI (completed)
+
+**Equipment** on `/commissioner/equipment` and **Storefront** on `/commissioner/storefront` use the same commissioner work layout as the dashboard: page header, full-width summary cards, search, and a device table on desktop with stacked cards on a phone. Equipment still saves a daily price at or above the shop commissioner rate. Storefront still copies and opens the public link, and lists the equipment assigned to that commissioner. Price, assignment, and payout rules are unchanged. No new SQL.
+
+## Phase 104 — Admin sees rented commissioner devices (completed)
+
+Hosted devices stay on Admin → Registered Devices. Each hosted row shows the commissioner who holds that unit. When a storefront booking is out and the commissioner assigns that device, Registered Devices shows **Rented** with the booking, including the Rented status filter. Inventory and the product asset list paint that same assigned unit rented. A shop quantity hold stays on shop units. Admin can still see which physical device is out. Public device pages do not return the commissioner. No new SQL.
+
+## Phase 103 — Commissioner payout by booking source (completed)
+
+When an admin assigns a shop rental to a commissioner, that commissioner earns the equipment commission per day. A booking from the commissioner’s link or storefront uses that storefront’s listed price. The customer pays the listed price, the shop keeps only the admin commissioner price, and the commissioner keeps the rest. That storefront share replaces commission per day on those bookings. A storefront booking stays with that commissioner. Admin can still assign or clear a commissioner on a shop rental. No new SQL.
+
+## Phase 102 — Commissioner dashboard (completed)
+
+A commissioner opens **Dashboard** on `/commissioner` after sign-in. The page shows pending, upcoming, active, and overdue bookings, today’s pickups and returns, awaiting-payment count, unclaimed, collected, and waiting commissions, assigned devices, recent bookings, and line, bar, and ring charts for that commissioner’s own bookings and commissions. Totals are computed on the server in Asia/Manila, count up on load, and stay fully visible. Bookings stay on `/commissioner/bookings`. `GET /api/commissioner/dashboard` counts only the signed-in commissioner’s bookings, commissions, and hosted devices. It does not return other commissioners, shop-wide sales, ID photos, ID readings, customer email, or database ids. Admins still see the shop dashboard on `/admin`. No new SQL.
+
+## Phase 101 — Commissioner rentals for their clients (completed)
+
+A commissioner can open **Rentals** on `/commissioner/rentals` and see only clients who booked on their link or whom they booked for. The rental page shows the client name, email, and phone, plus waiver and ID status, sales, and payment status. The commissioner can record payment after the waiver and ID are on file, assign only a device assigned to them on a storefront booking, and extend the booking. ID photos and ID readings stay with the shop. Admins still see every rental. No new SQL.
+
+## Phase 100 — Commissioner booking calendar (completed)
+
+A commissioner can open **Calendar** on `/commissioner` and see only their own bookings for the month, in the same month grid as the shop calendar. Clicking a booking opens `/commissioner/bookings/{code}`. `GET /api/commissioner/calendar` filters by the signed-in commissioner and does not return other commissioners’ bookings, shop-wide rentals, blocked dates, or database ids. Admins still see every booking on `/admin/calendar`. No new SQL.
+
+## Phase 99 — Commissioner storefront matches the main website (completed)
+
+The commissioner storefront uses the same header, footer, equipment cards, kit page, date check, and booking form as the main website. `/c/{code}` lists only the equipment assigned to that commissioner, at that storefront’s listed price. Rent, search, and the kit page stay on that storefront. Booking still uses the same `/rentals/new` flow, with `host` so the booking stays with that commissioner. No new SQL.
+
+## Phase 98 — Commissioner storefront is their shop (completed)
+
+Each commissioner storefront at `/c/{code}` is that commissioner’s shop. The header shows the storefront name. Equipment, item pages, and a booking started with `host` stay on that storefront. An empty storefront stays on its own page and does not open the shop catalog. Sign-in from that booking returns to the same storefront. Checkout, payment, and pickup stay with the shop. No new SQL.
+
+## Phase 97 — Commissioner own storefront (completed)
+
+Each commissioner has a public storefront at `/c/{code}`. The page stays on that storefront even when no device is listed yet, and it does not send the visitor to the shop catalog. Listed equipment shows the commissioner’s price, photo, and a Book button. The commissioner portal has **My storefront** with the public link. Checkout, payment, and pickup stay with the shop. No new SQL.
+
+## Phase 96 — Commissioner storefront devices (completed)
+
+An admin can set a commissioner price on equipment and assign individual devices to a commissioner. Those devices leave the shop catalog. The commissioner can list them on `/c/{code}` at or above that commissioner price. A customer books from that storefront, and the booking stays with that commissioner. The customer pays the commissioner price. Less per day still applies when the stay reaches the admin day count. The shop keeps the commissioner price, reduced by that same less and never above what the customer paid. The commissioner keeps the rest. That markup replaces commission per day on the hosted booking. The admin booking shows the customer price, the shop amount, the commissioner share, and actual sales. Paste `20261230040000_commissioner_hosted_devices.sql` before assigning a device. Until then, shop booking stays available and assignment returns 409 naming that file.
+
 ## Phase 95 — Chat can change a booking and suggest from the web (completed)
 
 Signed-in customers can ask JRY Chat to change a draft booking’s pickup date, return date, or pickup time, and to cancel an unpaid draft, pending, or awaiting-payment booking. Chat shows the booking and the new dates, then waits for “Yes, update the booking” or “Yes, cancel the booking”. It uses the same `rescheduleOwnRental` and `cancelOwnRental` rules as the booking page. A booking code alone cannot change or cancel someone else’s booking. A submitted booking that is no longer a draft, and a paid booking, stay with the shop. Gear suggestions can use Groq browser search for general activity advice. Contact details and booking codes are removed before that search, and prices, deposits, and availability still come from the shop catalog. A range such as “Dec 30-1” ends on the 1st of the next month. While a booking review is open, a location question or an availability check is answered without repeating the review. No new SQL.
@@ -471,7 +599,7 @@ On a rental’s **Identity documents**, an administrator can click **Show detail
 
 ## Phase 69 — Identity photo guides and blur check (completed)
 
-Identity capture shows where to place the government ID and how to pose a selfie holding that ID. The camera overlay uses a card frame for the ID and a head-and-shoulders outline plus ID card for the selfie. On the Government ID camera, the browser watches the live preview and fills the presented ID with a light blue shape at 75% opacity that follows the card as it moves or tilts, including on a normal camera background, then checks that the card is sharp. On a computer, opening the Government ID camera or the selfie camera shows that live camera in a larger modal. On a phone, the camera opens full screen and the preview fills the space above the capture buttons. The ID check uses that same preview shape. As soon as the ID photo or the selfie photo is taken, a modal opens so the customer can see that photo larger. A clear photo can be kept or retaken. A missing ID or a blurry photo still opens that larger view with the retake reason, and it is not kept for upload. Tapping either saved photo opens the same larger view again. The same checks run again before the customer or guest uploads. A photo that is too blurry is also rejected when an administrator picks ID files, and the server rejects a blurry photo with 422 before it is stored. No new SQL.
+Identity capture shows where to place the government ID and how to pose a selfie holding that ID. The camera overlay uses a card frame for the ID and a head-and-shoulders outline plus ID card for the selfie. On the Government ID camera, the browser watches the live preview and fills the presented ID with a light blue shape at 75% opacity that follows the card as it moves or tilts, including on a normal camera background, then checks that the card is sharp. The ID check uses that same preview shape. The live camera and the captured photo stay on the upload card. A missing ID or a blurry photo shows the retake reason on that card and is not kept for upload. The same checks run again before the customer or guest uploads. A photo that is too blurry is also rejected when an administrator picks ID files, and the server rejects a blurry photo with 422 before it is stored. No new SQL.
 
 ## Phase 68 — Keep the booked kit price (completed)
 

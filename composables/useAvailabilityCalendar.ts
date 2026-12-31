@@ -3,14 +3,15 @@ import type { AvailabilityCalendar } from '~/types/availability'
 const calendarCache = new Map<string, AvailabilityCalendar>()
 const calendarInflight = new Map<string, Promise<AvailabilityCalendar>>()
 
-function calendarKey(input: { productUuid?: string, productSlug?: string, quantity?: number }) {
-  return `${input.productUuid || ''}:${input.productSlug || ''}:${input.quantity || 1}`
+function calendarKey(input: { productUuid?: string, productSlug?: string, quantity?: number, host?: string }) {
+  return `${input.productUuid || ''}:${input.productSlug || ''}:${input.quantity || 1}:${input.host || ''}`
 }
 
 async function fetchAvailabilityCalendar(input: {
   productUuid?: string
   productSlug?: string
   quantity?: number
+  host?: string
 }) {
   const key = calendarKey(input)
   const cached = calendarCache.get(key)
@@ -28,6 +29,7 @@ async function fetchAvailabilityCalendar(input: {
       quantity: input.quantity ?? 1,
       ...(input.productUuid ? { productUuid: input.productUuid } : {}),
       ...(input.productSlug ? { productSlug: input.productSlug } : {}),
+      ...(input.host ? { host: input.host } : {}),
     },
   }).then((data) => {
     calendarCache.set(key, data)
@@ -46,6 +48,7 @@ export function useAvailabilityCalendar(source: () => {
   productUuid?: string
   productSlug?: string
   quantity?: number
+  host?: string
 }) {
   const calendar = ref<AvailabilityCalendar | null>(null)
   const pending = ref(false)
