@@ -5,7 +5,7 @@ import { parseWithSchema } from '../../../utils/validation'
 import { toPublicProfile } from '../../../utils/auth'
 import { updateOwnProfile } from '../../repositories/profile.repository'
 import { defineApiHandler } from '../../utils/api'
-import { getCurrentProfile, requireUser } from '../../utils/auth'
+import { getCurrentProfile, requireUser, signInAccountDetails } from '../../utils/auth'
 import { assertRateLimit } from '../../utils/rate-limit'
 import { getSupabaseAdminClient } from '../../utils/supabase'
 import { avatarChoiceFromPath } from '../../services/avatar.service'
@@ -31,10 +31,11 @@ export default defineApiHandler(async (event) => {
   }
   const row = await updateOwnProfile(getSupabaseAdminClient(), user.sub, values)
 
+  const signIn = await signInAccountDetails(user)
   const profile = toPublicProfile(
     row,
-    typeof user.email === 'string' ? user.email : null,
-    user.email_verified === true || Reflect.get(user, 'email_confirmed') === true,
+    signIn.email,
+    signIn.emailVerified,
   )
   profile.avatarChoice = avatarChoiceFromPath(row.avatar_path)
   return profile

@@ -14,7 +14,7 @@ useSiteMeta({
   path: '/profile',
 })
 
-const { profile, refreshProfile } = useAuth()
+const { profile, profileError, refreshProfile, authHeaders } = useAuth()
 const toast = useToast()
 
 const form = reactive({
@@ -81,6 +81,7 @@ async function onSubmit() {
   try {
     await $fetch('/api/auth/profile', {
       method: 'PATCH',
+      headers: authHeaders(),
       body: {
         ...parsed.data,
         privacyAcknowledged: !profile.value?.privacyPolicyVersion && form.privacyAcknowledged,
@@ -119,6 +120,12 @@ async function onSubmit() {
           Your details are used on bookings, waivers, and receipts.
         </p>
       </header>
+
+      <AuthAlert
+        v-if="profileError"
+        class="mt-6"
+        :description="profileError"
+      />
 
       <section class="account-panel mt-6 flex flex-col gap-5 p-5 sm:p-6">
         <div class="flex flex-col gap-4 sm:flex-row sm:items-start">

@@ -4,17 +4,36 @@ import { AppError, ERROR_CODES } from '../utils/errors'
 
 type Client = SupabaseClient<Database>
 
+function firstRelation<T>(value: T | T[] | null | undefined): T | null {
+  if (!value) {
+    return null
+  }
+  return Array.isArray(value) ? value[0] ?? null : value
+}
+
 export async function listAnalyticsPayments(client: Client) {
   const { data, error } = await client
     .from('payment_transactions')
-    .select('amount, status, paid_at, metadata, rental_id')
+    .select('amount, status, paid_at, metadata, rental_id, rental_requests ( starts_on, ends_on, status )')
     .in('status', ['paid', 'refunded'])
 
   if (error) {
     throw new AppError('We could not load sales.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
   }
 
-  return data ?? []
+  return (data ?? []).map((row) => {
+    const rental = firstRelation(row.rental_requests)
+    return {
+      amount: row.amount,
+      status: row.status,
+      paid_at: row.paid_at,
+      metadata: row.metadata,
+      rental_id: row.rental_id,
+      rentalStartsOn: rental?.starts_on ?? null,
+      rentalEndsOn: rental?.ends_on ?? null,
+      rentalStatus: rental?.status ?? null,
+    }
+  })
 }
 
 export async function listAnalyticsRentals(client: Client) {
@@ -50,7 +69,7 @@ export async function listAnalyticsRentalStatuses(client: Client, rentalIds: num
 
   const { data, error } = await client
     .from('rental_requests')
-    .select('id, status, total_amount, deposit_amount, payment_transactions ( amount, status, paid_at, created_at, metadata )')
+    .select('id, status, starts_on, ends_on, total_amount, deposit_amount, payment_transactions ( amount, status, paid_at, created_at, metadata )')
     .in('id', rentalIds)
 
   if (error) {
@@ -206,6 +225,7 @@ export async function listPromoSaleRentals(client: Client, startsOn: string, end
       uuid,
       status,
       starts_on,
+      ends_on,
       total_amount,
       deposit_amount,
       commission_amount,
@@ -213,8 +233,8 @@ export async function listPromoSaleRentals(client: Client, startsOn: string, end
       payment_transactions ( amount, status, paid_at, created_at, metadata ),
       rental_items ( booked_on_sale )
     `)
-    .gte('starts_on', startsOn)
     .lte('starts_on', endsOn)
+    .gte('ends_on', startsOn)
     .not('status', 'in', '(draft,cancelled,rejected)')
 
   if (error && /booked_on_sale/i.test(`${error.code ?? ''} ${error.message ?? ''}`)) {
@@ -225,6 +245,7 @@ export async function listPromoSaleRentals(client: Client, startsOn: string, end
         uuid,
         status,
         starts_on,
+        ends_on,
         total_amount,
         deposit_amount,
         commission_amount,
@@ -232,8 +253,8 @@ export async function listPromoSaleRentals(client: Client, startsOn: string, end
         payment_transactions ( amount, status, paid_at, created_at, metadata ),
         rental_items ( uuid )
       `)
-      .gte('starts_on', startsOn)
       .lte('starts_on', endsOn)
+      .gte('ends_on', startsOn)
       .not('status', 'in', '(draft,cancelled,rejected)'))
   }
 

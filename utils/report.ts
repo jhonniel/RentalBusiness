@@ -25,6 +25,7 @@ import { rentalPeriodDays } from './rental-window'
 import { rentalDepositHeld } from './analytics'
 import { isRefundPayment, paymentKind } from './payment'
 import { salesPaymentEffect } from './commissioner-sales'
+import { allocateSaleAcrossDays, paymentSaleDays, saleAmountInRange } from './sale-dates'
 import { paymentDepositHeld } from './rental'
 import { buildLateFee, LATE_FEE_OUT_STATUSES, LATE_FEE_TYPE_LABELS, type LateFeeRecord, type LateFeeType } from './late-fee'
 import { bookingFullyPaid, type BalancePaymentRow } from './rental-balance'
@@ -49,6 +50,8 @@ export interface ReportPaymentRental {
   uuid: string
   code: string
   status?: string
+  starts_on?: string | null
+  ends_on?: string | null
   total_amount?: number | string | null
   deposit_amount?: number | string | null
   archived_at?: string | null
@@ -65,6 +68,7 @@ export interface ReportExpenseRow {
   amount: number
   status: ExpenseStatus
   incurred_on: string
+  rental_id?: number | null
 }
 
 export interface ReportRentalRow {
@@ -227,6 +231,76 @@ function rentalPayments(rental: ReportPaymentRental | null, payment: ReportPayme
   }]
 }
 
+function reportPaymentDays(payment: ReportPaymentRow, rental: ReportPaymentRental | null) {
+  return paymentSaleDays({
+    startsOn: rental?.starts_on,
+    endsOn: rental?.ends_on,
+    status: rental?.status,
+    kind: isRefundPayment(payment) ? 'refund' : paymentKind(payment.metadata),
+    paidAt: payment.paid_at,
+  })
+}
+
+function salesRowFromPayment(
+  payment: ReportPaymentRow,
+  rental: ReportPaymentRental | null,
+  paidOn: string,
+  amount: number,
+  paidAmount: number,
+  depositHeld: number,
+  refund: boolean,
+): SalesReportRow {
+  return {
+    uuid: payment.uuid,
+    paidOn,
+    amount,
+    paidAmount,
+    depositHeld,
+    ...(refund ? { refund: true } : {}),
+    currency: payment.currency,
+    method: payment.payment_method,
+    rentalUuid: rental?.uuid ?? null,
+    rentalCode: rental?.code ?? null,
+    kind: refund ? 'refund' : paymentKind(payment.metadata),
+  }
+}
+
+function bookingDepositHeld(
+  payment: ReportPaymentRow,
+  rental: ReportPaymentRental | null,
+  refund: boolean,
+  countedRentals: Set<string>,
+) {
+  let depositHeld = refund ? 0 : paymentDepositHeld(payment.metadata)
+  if (
+    !refund
+    && rental?.uuid
+    && rental.status
+    && paymentKind(payment.metadata) === 'booking'
+    && !countedRentals.has(rental.uuid)
+  ) {
+    const payments = rentalPayments(rental, payment)
+    const depositAmount = Number(rental.deposit_amount ?? 0) || 0
+    const fullyPaid = bookingFullyPaid({
+      status: rental.status,
+      totalAmount: Number(rental.total_amount ?? 0) || 0,
+      depositAmount,
+      payments,
+    })
+    depositHeld = fullyPaid
+      ? rentalDepositHeld({
+          status: rental.status,
+          totalAmount: Number(rental.total_amount ?? 0) || 0,
+          depositAmount,
+          payments,
+          archivedAt: rental.archived_at ?? null,
+        })
+      : 0
+    countedRentals.add(rental.uuid)
+  }
+  return depositHeld
+}
+
 export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, endsOn: string): SalesReportRow[] {
   const countedRentals = new Set<string>()
   return payments.flatMap((payment) => {
@@ -235,52 +309,52 @@ export function toSalesRows(payments: ReportPaymentRow[], startsOn: string, ends
       return []
     }
 
-    const paidOn = calendarDateInZone(payment.paid_at)
-    if (!inCalendarRange(paidOn, startsOn, endsOn)) {
+    const rental = first(payment.rental_requests)
+    const days = reportPaymentDays(payment, rental)
+    const daysInRange = days.filter(day => inCalendarRange(day, startsOn, endsOn))
+    if (!daysInRange.length) {
+      return []
+    }
+
+    const saleAmount = salesPaymentEffect(payment)
+    const collected = refund ? -Number(payment.amount) : Number(payment.amount)
+    return [salesRowFromPayment(
+      payment,
+      rental,
+      daysInRange[0]!,
+      saleAmountInRange(saleAmount, days, startsOn, endsOn),
+      saleAmountInRange(collected, days, startsOn, endsOn),
+      bookingDepositHeld(payment, rental, refund, countedRentals),
+      refund,
+    )]
+  })
+}
+
+/** One sales amount per billed rental day, for charts and profit by day. */
+export function toDailySalesRows(payments: ReportPaymentRow[], startsOn: string, endsOn: string): SalesReportRow[] {
+  return payments.flatMap((payment) => {
+    const refund = isRefundPayment(payment)
+    if ((payment.status !== 'paid' && !refund) || !payment.paid_at) {
       return []
     }
 
     const rental = first(payment.rental_requests)
-    let depositHeld = refund ? 0 : paymentDepositHeld(payment.metadata)
-    if (
-      !refund
-      && rental?.uuid
-      && rental.status
-      && paymentKind(payment.metadata) === 'booking'
-      && !countedRentals.has(rental.uuid)
-    ) {
-      const payments = rentalPayments(rental, payment)
-      const depositAmount = Number(rental.deposit_amount ?? 0) || 0
-      const fullyPaid = bookingFullyPaid({
-        status: rental.status,
-        totalAmount: Number(rental.total_amount ?? 0) || 0,
-        depositAmount,
-        payments,
-      })
-      depositHeld = fullyPaid
-        ? rentalDepositHeld({
-            status: rental.status,
-            totalAmount: Number(rental.total_amount ?? 0) || 0,
-            depositAmount,
-            payments,
-            archivedAt: rental.archived_at ?? null,
-          })
-        : 0
-      countedRentals.add(rental.uuid)
-    }
-    return [{
-      uuid: payment.uuid,
-      paidOn,
-      amount: salesPaymentEffect(payment),
-      paidAmount: refund ? -Number(payment.amount) : Number(payment.amount),
-      depositHeld,
-      ...(refund ? { refund: true } : {}),
-      currency: payment.currency,
-      method: payment.payment_method,
-      rentalUuid: rental?.uuid ?? null,
-      rentalCode: rental?.code ?? null,
-      kind: refund ? 'refund' : paymentKind(payment.metadata),
-    }]
+    const days = reportPaymentDays(payment, rental)
+    const saleParts = allocateSaleAcrossDays(salesPaymentEffect(payment), days)
+    const collected = refund ? -Number(payment.amount) : Number(payment.amount)
+    const paidParts = new Map(allocateSaleAcrossDays(collected, days).map(part => [part.date, part.amount]))
+
+    return saleParts
+      .filter(part => inCalendarRange(part.date, startsOn, endsOn))
+      .map(part => salesRowFromPayment(
+        payment,
+        rental,
+        part.date,
+        part.amount,
+        paidParts.get(part.date) ?? 0,
+        0,
+        refund,
+      ))
   })
 }
 
@@ -955,6 +1029,55 @@ export function toCommissionRows(expenses: ExpenseReportRow[]): CommissionReport
     }))
 }
 
+export function overviewCommissionRows(
+  expenses: ReportExpenseRow[],
+  bookings: Array<Pick<ReportBookingRow, 'id' | 'starts_on'>>,
+  startsOn: string,
+  endsOn: string,
+): CommissionReportRow[] {
+  const startsById = new Map(
+    bookings
+      .filter(row => row.id != null && inCalendarRange(row.starts_on, startsOn, endsOn))
+      .map(row => [row.id as number, row.starts_on]),
+  )
+
+  return toCommissionRows(expenses.flatMap((expense) => {
+    if (expense.category !== 'commission' || expense.rental_id == null) {
+      return []
+    }
+    const bookingStart = startsById.get(expense.rental_id)
+    if (!bookingStart) {
+      return []
+    }
+    return [{
+      uuid: expense.uuid,
+      incurredOn: bookingStart,
+      name: expense.name,
+      category: expense.category,
+      vendor: expense.vendor,
+      reference: expense.reference,
+      description: expense.description ?? null,
+      amount: Number(expense.amount),
+      status: expense.status,
+    }]
+  }))
+}
+
+export function unclaimedCommissionTrend(rows: CommissionReportRow[], startsOn: string, endsOn: string, bucket: ReportBucket = reportBucketFor(startsOn, endsOn)) {
+  return reportBuckets(startsOn, endsOn, bucket).map(range => roundMoney(
+    rows
+      .filter(row => row.status === 'unclaimed' && inCalendarRange(row.incurredOn, range.startsOn, range.endsOn))
+      .reduce((sum, row) => sum + row.amount, 0),
+  ))
+}
+
+export function bookingCountTrend(rows: ReportBookingRow[], startsOn: string, endsOn: string, bucket: ReportBucket = reportBucketFor(startsOn, endsOn)) {
+  const booked = rows.filter(row => REPORT_BOOKED_STATUSES.includes(row.status) && inCalendarRange(row.starts_on, startsOn, endsOn))
+  return reportBuckets(startsOn, endsOn, bucket).map(range => (
+    booked.filter(row => inCalendarRange(row.starts_on, range.startsOn, range.endsOn)).length
+  ))
+}
+
 export function commissionsByCommissioner(rows: CommissionReportRow[]): ReportCommissionerPoint[] {
   const groups = new Map<string, ReportCommissionerPoint>()
   for (const row of rows) {
@@ -967,6 +1090,7 @@ export function commissionsByCommissioner(rows: CommissionReportRow[]): ReportCo
 }
 
 export interface ReportBookingRow {
+  id?: number
   uuid?: string
   status: RentalStatus
   starts_on: string

@@ -4,7 +4,7 @@ import type { Database, Json } from '../../types/database.types'
 import type { AdminGoalResponse, GoalPipeline, GoalPushKit, GoalTip } from '../../types/goal'
 import type { RentalStatus } from '../../utils/constants'
 import { BUSINESS_TIMEZONE } from '../../utils/constants'
-import { actualSalesOn, rentalSaleDates, salesByDay, topRentedProducts } from '../../utils/analytics'
+import { actualSalesOn, salesByDay, topRentedProducts } from '../../utils/analytics'
 import { monthBounds, monthKey } from '../../utils/calendar'
 import { calendarDateInZone } from '../../utils/datetime'
 import { isUsableSecret } from '../../utils/env'
@@ -31,6 +31,8 @@ import {
 } from '../../utils/goal-settings'
 import { FREE_CHAT_AI } from '../../utils/maintenance-chat'
 import { salesPaymentEffect } from '../../utils/commissioner-sales'
+import { allocateSaleAcrossDays, paymentSaleDays } from '../../utils/sale-dates'
+import { paymentKind } from '../../utils/payment'
 import { rentalPaymentBalance } from '../../utils/rental-balance'
 import {
   listAnalyticsExpenses,
@@ -44,10 +46,6 @@ import { findSettingByKey, upsertSetting } from '../repositories/setting.reposit
 import { recordAudit } from '../utils/audit'
 import { getProductAvailabilityCalendar } from './availability.service'
 import { attachCommissionSaleContext } from './commission-sale.service'
-import {
-  expensesWithoutCommissionerPriceSales,
-  paymentsWithCommissionerSales,
-} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
@@ -70,11 +68,20 @@ function groqConfig() {
   }
 }
 
+function paymentRentalDays(payment: Awaited<ReturnType<typeof listAnalyticsPayments>>[number]) {
+  return paymentSaleDays({
+    startsOn: payment.rentalStartsOn,
+    endsOn: payment.rentalEndsOn,
+    status: payment.rentalStatus,
+    kind: paymentKind(payment.metadata),
+    paidAt: payment.paid_at,
+  })
+}
+
 function bookingStatsByMonth(
   payments: Awaited<ReturnType<typeof listAnalyticsPayments>>,
   months: string[],
 ) {
-  const saleDates = rentalSaleDates(payments)
   const bookingsByMonth = new Map<string, number>()
   const bookingRevenueByMonth = new Map<string, number>()
   for (const month of months) {
@@ -82,34 +89,35 @@ function bookingStatsByMonth(
     bookingRevenueByMonth.set(month, 0)
   }
 
-  const revenueByRental = new Map<number, number>()
+  const counted = new Set<string>()
   for (const payment of payments) {
     if (payment.rental_id == null || !payment.paid_at) {
       continue
     }
+    const days = paymentRentalDays(payment)
     const effect = salesPaymentEffect(payment)
-    if (!effect) {
-      continue
+    for (const part of allocateSaleAcrossDays(effect, days)) {
+      const month = monthKey(part.date)
+      if (!bookingRevenueByMonth.has(month)) {
+        continue
+      }
+      bookingRevenueByMonth.set(
+        month,
+        Math.round(((bookingRevenueByMonth.get(month) ?? 0) + part.amount) * 100) / 100,
+      )
     }
-    revenueByRental.set(
-      payment.rental_id,
-      Math.round(((revenueByRental.get(payment.rental_id) ?? 0) + effect) * 100) / 100,
-    )
+    for (const day of days) {
+      const month = monthKey(day)
+      const key = `${payment.rental_id}:${month}`
+      if (!bookingsByMonth.has(month) || counted.has(key)) {
+        continue
+      }
+      counted.add(key)
+      bookingsByMonth.set(month, (bookingsByMonth.get(month) ?? 0) + 1)
+    }
   }
 
-  for (const [rentalId, paidOn] of saleDates) {
-    const month = monthKey(paidOn)
-    if (!bookingsByMonth.has(month)) {
-      continue
-    }
-    bookingsByMonth.set(month, (bookingsByMonth.get(month) ?? 0) + 1)
-    bookingRevenueByMonth.set(
-      month,
-      Math.round(((bookingRevenueByMonth.get(month) ?? 0) + (revenueByRental.get(rentalId) ?? 0)) * 100) / 100,
-    )
-  }
-
-  return { bookingsByMonth, bookingRevenueByMonth, saleDates }
+  return { bookingsByMonth, bookingRevenueByMonth }
 }
 
 async function requestGoalTipsFromAi(prompt: string): Promise<GoalTip[] | null> {
@@ -345,7 +353,6 @@ function commissionerSalesForMonth(input: {
   startsOn: string
   endsOn: string
 }) {
-  const saleDates = rentalSaleDates(input.payments)
   const byCommissioner = new Map<string, {
     uuid: string
     firstName: string
@@ -359,6 +366,7 @@ function commissionerSalesForMonth(input: {
     firstName: string
     lastName: string
   }>()
+  const countedBookings = new Set<string>()
 
   for (const rental of input.rentals) {
     const commissioner = first(rental.commissioner)
@@ -380,14 +388,15 @@ function commissionerSalesForMonth(input: {
     if (!commissioner) {
       continue
     }
-    const paidOn = calendarDateInZone(payment.paid_at)
-    if (paidOn < input.startsOn || paidOn > input.endsOn) {
+    const days = paymentRentalDays(payment)
+    const inRange = days.filter(day => day >= input.startsOn && day <= input.endsOn)
+    if (!inRange.length) {
       continue
     }
     const effect = salesPaymentEffect(payment)
-    if (!effect) {
-      continue
-    }
+    const portion = allocateSaleAcrossDays(effect, days)
+      .filter(part => part.date >= input.startsOn && part.date <= input.endsOn)
+      .reduce((sum, part) => sum + part.amount, 0)
     const current = byCommissioner.get(commissioner.uuid) ?? {
       uuid: commissioner.uuid,
       firstName: commissioner.firstName,
@@ -395,23 +404,13 @@ function commissionerSalesForMonth(input: {
       mtdSales: 0,
       bookings: 0,
     }
-    current.mtdSales = Math.round((current.mtdSales + effect) * 100) / 100
+    current.mtdSales = Math.round((current.mtdSales + portion) * 100) / 100
+    const bookingKey = `${commissioner.uuid}:${payment.rental_id}`
+    if (!countedBookings.has(bookingKey)) {
+      countedBookings.add(bookingKey)
+      current.bookings += 1
+    }
     byCommissioner.set(commissioner.uuid, current)
-  }
-
-  for (const [rentalId, paidOn] of saleDates) {
-    if (paidOn < input.startsOn || paidOn > input.endsOn) {
-      continue
-    }
-    const commissioner = commissionerByRental.get(rentalId)
-    if (!commissioner) {
-      continue
-    }
-    const current = byCommissioner.get(commissioner.uuid)
-    if (!current) {
-      continue
-    }
-    current.bookings += 1
   }
 
   return [...byCommissioner.values()]
@@ -427,17 +426,15 @@ export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
     listGoalCommissionerRentals(client).catch(() => []),
     loadGoalSettings(client),
   ])
-  const [{ payments, context }, expensesWithCommission] = await Promise.all([
-    paymentsWithCommissionerSales(client, paymentRows),
+  const [payments, expenses] = await Promise.all([
+    Promise.resolve(paymentRows),
     attachCommissionSaleContext(client, expenseRows),
   ])
-  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
 
   const today = calendarDateInZone()
   const currentMonth = monthKey(today)
   const priorKeys = listRecentMonthKeys(today, 6)
   const historyKeys = [...priorKeys, currentMonth]
-  const saleDates = rentalSaleDates(payments)
   const { startsOn: monthStart, endsOn: monthEnd } = monthBounds(currentMonth)
 
   const salesByMonth = new Map<string, number>()
@@ -445,7 +442,7 @@ export async function getAdminGoal(client: Client): Promise<AdminGoalResponse> {
   for (const month of historyKeys) {
     const { startsOn, endsOn } = monthBounds(month)
     const end = month === currentMonth ? today : endsOn
-    salesByMonth.set(month, actualSalesOn(payments, expenses, startsOn, end, saleDates))
+    salesByMonth.set(month, actualSalesOn(payments, expenses, startsOn, end))
     expensesByMonth.set(month, nonCommissionExpensesOn(expenses, startsOn, end))
   }
 

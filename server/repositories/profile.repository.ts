@@ -178,6 +178,38 @@ export async function markProfileDeleted(client: TypedClient, uuid: string, dele
   }
 }
 
+export async function listDeletedProfiles(client: TypedClient) {
+  const { data, error } = await client
+    .from('profiles')
+    .select('uuid, user_id, role, first_name, last_name, phone, deleted_at')
+    .not('deleted_at', 'is', null)
+    .order('deleted_at', { ascending: false })
+
+  if (error) {
+    if (isMissingDeletedColumn(error)) {
+      return []
+    }
+    throw new AppError('We could not load deleted accounts.', 500, ERROR_CODES.INTERNAL_ERROR, { cause: error })
+  }
+
+  return data ?? []
+}
+
+export async function markProfileRestored(client: TypedClient, uuid: string) {
+  const { error } = await client
+    .from('profiles')
+    .update({ deleted_at: null, deleted_by: null })
+    .eq('uuid', uuid)
+    .not('deleted_at', 'is', null)
+
+  if (error) {
+    if (isMissingDeletedColumn(error)) {
+      throw new AppError('Paste the profile delete SQL in Supabase before restoring an account.', 409, ERROR_CODES.CONFLICT, { cause: error })
+    }
+    throw new AppError('We could not restore that account.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: error })
+  }
+}
+
 export async function listAdminProfiles(client: TypedClient) {
   const query = (activeOnly: boolean) => {
     let builder = client
@@ -363,6 +395,38 @@ export async function findProfileByUserId(
   }
 
   return data
+}
+
+/** Write Google or other sign-in names only into profile name fields that are still blank. */
+export async function fillEmptyProfileNames(
+  client: TypedClient,
+  userId: string,
+  names: { firstName: string, lastName: string },
+) {
+  const values: Database['public']['Tables']['profiles']['Update'] = {}
+  if (names.firstName) {
+    values.first_name = names.firstName
+  }
+  if (names.lastName) {
+    values.last_name = names.lastName
+  }
+  if (!values.first_name && !values.last_name) {
+    return
+  }
+
+  const { error } = await client
+    .from('profiles')
+    .update(values)
+    .eq('user_id', userId)
+
+  if (error) {
+    throw new AppError(
+      'We could not update your profile.',
+      500,
+      ERROR_CODES.INTERNAL_ERROR,
+      { cause: error },
+    )
+  }
 }
 
 export async function updateOwnProfile(

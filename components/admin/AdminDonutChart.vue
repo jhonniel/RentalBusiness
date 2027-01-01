@@ -2,6 +2,7 @@
 interface DonutPoint {
   label: string
   value: number
+  hint?: string
 }
 
 const props = withDefaults(defineProps<{
@@ -10,11 +11,13 @@ const props = withDefaults(defineProps<{
   colors?: Record<string, string>
   format?: (value: number) => string
   compact?: boolean
+  layout?: 'stack' | 'split'
 }>(), {
   totalLabel: 'Total',
   colors: () => ({}),
   format: (value: number) => String(value),
   compact: false,
+  layout: 'stack',
 })
 
 const PALETTE = ['#1e3a8a', '#0f766e', '#d97706', '#7c3aed', '#db2777', '#0284c7', '#65a30d', '#dc2626', '#57534e']
@@ -52,7 +55,7 @@ const legend = computed(() => props.points.map((point, index) => ({
   ...point,
   name: point.label.replaceAll('_', ' '),
   color: props.colors[point.label] ?? PALETTE[index % PALETTE.length]!,
-  percent: total.value ? Math.round((Math.max(0, point.value) / total.value) * 100) : 0,
+  percent: total.value ? Math.round((Math.max(0, point.value) / total.value) * 1000) / 10 : 0,
 })))
 
 const focused = computed(() => legend.value.find(segment => segment.label === active.value) ?? null)
@@ -75,8 +78,10 @@ function select(label: string) {
 <template>
   <div
     ref="root"
-    class="flex flex-col items-center"
-    :class="compact ? 'gap-3' : 'gap-4'"
+    class="flex"
+    :class="layout === 'split'
+      ? 'flex-col items-center gap-4 sm:flex-row sm:items-center'
+      : compact ? 'flex-col items-center gap-3' : 'flex-col items-center gap-4'"
   >
     <div
       class="relative shrink-0"
@@ -125,7 +130,10 @@ function select(label: string) {
       </div>
     </div>
 
-    <ul class="w-full min-w-0 space-y-1">
+    <ul
+      class="w-full min-w-0 space-y-1"
+      :class="layout === 'split' ? 'sm:flex-1' : ''"
+    >
       <li
         v-for="segment in legend"
         :key="segment.label"
@@ -143,9 +151,15 @@ function select(label: string) {
             class="size-2.5 shrink-0 rounded-full"
             :style="{ backgroundColor: segment.color }"
           />
-          <span class="min-w-0 flex-1 truncate capitalize text-stone-600">{{ segment.name }}</span>
-          <span class="tabular-nums text-stone-900">{{ format(segment.value) }}</span>
-          <span class="w-9 text-right tabular-nums text-stone-400">{{ segment.percent }}%</span>
+          <span class="min-w-0 flex-1">
+            <span class="block truncate capitalize text-stone-600">{{ segment.name }}</span>
+            <span
+              v-if="segment.hint"
+              class="block truncate text-[11px] text-stone-400"
+            >{{ segment.hint }}</span>
+          </span>
+          <span class="tabular-nums font-medium text-stone-900">{{ format(segment.value) }}</span>
+          <span class="w-12 text-right tabular-nums text-stone-400">{{ segment.percent }}%</span>
         </button>
       </li>
     </ul>

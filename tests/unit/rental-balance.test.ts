@@ -190,18 +190,19 @@ describe('balance and refund in sales', () => {
     expect(toPublicPayment({ uuid: 'p', currency: 'PHP', provider: 'shop', payment_method: 'cash', ...balancePaid, status: 'paid' }).kind).toBe('balance')
   })
 
-  it('counts a balance on the day it was paid and takes a refund off on the day it was given', () => {
-    const payments = [main, balancePaid, refundGiven].map(payment => ({ ...payment, status: payment.status as 'paid' | 'refunded', rental_id: 51 }))
-    const commission = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'completed', completedOn: '2026-11-25', fullyPaid: true, fullyPaidOn: '2026-11-20' }]
+  it('counts a balance and a refund on the rental day', () => {
+    const rental = { rentalStartsOn: '2026-11-12', rentalEndsOn: '2026-11-13', rentalStatus: 'completed' }
+    const payments = [main, balancePaid, refundGiven].map(payment => ({ ...payment, status: payment.status as 'paid' | 'refunded', rental_id: 51, ...rental }))
+    const commission = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'completed', completedOn: '2026-11-25', fullyPaid: true, fullyPaidOn: '2026-11-20', rentalStartsOn: '2026-11-12', rentalEndsOn: '2026-11-13' }]
 
     expect(paymentSaleEffect(main)).toBe(1000)
     expect(paymentSaleEffect(balancePaid)).toBe(1000)
     expect(paymentSaleEffect(refundGiven)).toBe(-1000)
     expect(paymentSaleEffect({ amount: 900, status: 'refunded', metadata: {} })).toBe(0)
     expect(rentalSaleDates(payments).get(51)).toBe('2026-11-12')
-    expect(actualSalesOn(payments, commission, '2026-11-12', '2026-11-12')).toBe(1000)
-    expect(actualSalesOn(payments, commission, '2026-11-20', '2026-11-20')).toBe(800)
-    expect(actualSalesOn(payments, commission, '2026-11-22', '2026-11-22')).toBe(-1000)
+    expect(actualSalesOn(payments, commission, '2026-11-12', '2026-11-12')).toBe(800)
+    expect(actualSalesOn(payments, commission, '2026-11-20', '2026-11-20')).toBe(0)
+    expect(actualSalesOn(payments, commission, '2026-11-22', '2026-11-22')).toBe(0)
     expect(actualSalesOn(payments, commission, '2026-11-25', '2026-11-25')).toBe(0)
     expect(actualSalesOn(payments, commission, '2026-11-01', '2026-11-30')).toBe(800)
   })
@@ -218,26 +219,27 @@ describe('balance and refund in sales', () => {
   })
 
   it('takes the commission off once the booking is fully paid and confirmed, even before it is done', () => {
-    const paid = { ...main, status: 'paid' as const, rental_id: 51 }
-    const unpaid = [{ rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active' }]
+    const rental = { rentalStartsOn: '2026-11-12', rentalEndsOn: '2026-11-13', rentalStatus: 'active' }
+    const paid = { ...main, status: 'paid' as const, rental_id: 51, ...rental }
+    const unpaid = [{ rental_id: 51, amount: 100, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active', ...{ rentalStartsOn: '2026-11-12', rentalEndsOn: '2026-11-13' } }]
     expect(actualSalesOn([paid], unpaid, '2026-11-12', '2026-11-12')).toBe(1000)
 
-    const settled = [paid, { ...balancePaid, status: 'paid' as const, rental_id: 51, metadata: { kind: 'balance', commissionAmount: 100 } }]
-    const full = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active', fullyPaid: true, fullyPaidOn: '2026-11-20' }]
-    expect(actualSalesOn(settled, full, '2026-11-12', '2026-11-12')).toBe(1000)
-    expect(actualSalesOn(settled, full, '2026-11-20', '2026-11-20')).toBe(800)
+    const settled = [paid, { ...balancePaid, status: 'paid' as const, rental_id: 51, metadata: { kind: 'balance', commissionAmount: 100 }, ...rental }]
+    const full = [{ rental_id: 51, amount: 200, status: 'pending', category: 'commission', incurred_on: '2026-11-17', rentalStatus: 'active', fullyPaid: true, fullyPaidOn: '2026-11-20', rentalStartsOn: '2026-11-12', rentalEndsOn: '2026-11-13' }]
+    expect(actualSalesOn(settled, full, '2026-11-12', '2026-11-12')).toBe(1800)
+    expect(actualSalesOn(settled, full, '2026-11-20', '2026-11-20')).toBe(0)
     expect(actualSalesOn(settled, full, '2026-11-01', '2026-11-30')).toBe(1800)
     const doneUnpaid = [{ ...full[0], rentalStatus: 'completed', completedOn: '2026-11-25', fullyPaid: false }]
-    expect(actualSalesOn(settled, doneUnpaid, '2026-11-25', '2026-11-25')).toBe(0)
+    expect(actualSalesOn(settled, doneUnpaid, '2026-11-12', '2026-11-12')).toBe(2000)
     expect(actualSalesOn(settled, full, '2026-11-25', '2026-11-25')).toBe(0)
-    expect(actualSalesOn(settled, [{ ...full[0], amount: 50 }], '2026-11-20', '2026-11-20')).toBe(950)
-    expect(actualSalesOn(settled, [{ ...full[0], status: 'void' }], '2026-11-20', '2026-11-20')).toBe(1000)
+    expect(actualSalesOn(settled, [{ ...full[0], amount: 50 }], '2026-11-12', '2026-11-12')).toBe(1950)
+    expect(actualSalesOn(settled, [{ ...full[0], status: 'void' }], '2026-11-12', '2026-11-12')).toBe(2000)
   })
 
   it('lists the refund as a negative sales row', () => {
     const rows = toSalesRows([
-      { uuid: 'a', currency: 'PHP', payment_method: 'cash', ...main, status: 'paid' },
-      { uuid: 'b', currency: 'PHP', payment_method: 'gcash', ...refundGiven, status: 'refunded' },
+      { uuid: 'a', currency: 'PHP', payment_method: 'cash', ...main, status: 'paid', rental_requests: { uuid: 'r', code: 'JRY-1', starts_on: '2026-11-12', ends_on: '2026-11-13', status: 'approved' } },
+      { uuid: 'b', currency: 'PHP', payment_method: 'gcash', ...refundGiven, status: 'refunded', rental_requests: { uuid: 'r', code: 'JRY-1', starts_on: '2026-11-12', ends_on: '2026-11-13', status: 'approved' } },
       { uuid: 'c', currency: 'PHP', payment_method: 'cash', amount: 700, status: 'refunded', paid_at: '2026-11-22T02:00:00.000Z', metadata: {} },
     ], '2026-11-01', '2026-11-30')
 

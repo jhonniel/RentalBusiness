@@ -19,7 +19,9 @@ import {
   findProfileForDeletion,
   findProfileKeyByUuid,
   listAdminProfiles,
+  listDeletedProfiles,
   markProfileDeleted,
+  markProfileRestored,
   listCommissionerProfiles,
   promoteProfileToAdmin,
   promoteProfileToCommissioner,
@@ -231,6 +233,60 @@ export async function deleteAdminProfile(
   })
 
   return { deleted: true, uuid: target.uuid }
+}
+
+export async function listAdminDeletedAccounts(client: Client) {
+  const rows = await listDeletedProfiles(client)
+  const emails = await accountEmails(rows.map(row => row.user_id))
+
+  return rows.map((row) => {
+    const email = emails.get(row.user_id) || null
+    const walkIn = isPlaceholderBookingEmail(email)
+    return {
+      uuid: row.uuid,
+      role: row.role,
+      firstName: row.first_name,
+      lastName: row.last_name,
+      email: walkIn ? null : email,
+      walkIn,
+      phone: row.phone,
+      deletedAt: row.deleted_at,
+    }
+  })
+}
+
+export async function restoreAdminProfile(
+  event: H3Event,
+  client: Client,
+  profileUuid: string,
+) {
+  const target = await findProfileForDeletion(client, profileUuid)
+  if (!target || !target.deleted_at) {
+    throw new AppError('Account not found.', 404, ERROR_CODES.NOT_FOUND)
+  }
+
+  if (target.user_id) {
+    const unban = await client.auth.admin.updateUserById(target.user_id, { ban_duration: 'none' })
+    if (unban.error) {
+      throw new AppError('We could not restore that sign-in.', 400, ERROR_CODES.VALIDATION_ERROR, { cause: unban.error })
+    }
+  }
+
+  await markProfileRestored(client, target.uuid)
+  await recordAudit(event, client, {
+    action: 'profile.restore',
+    entity: 'profiles',
+    entityId: target.uuid,
+    previous: {
+      deleted: true,
+      role: target.role,
+      firstName: target.first_name,
+      lastName: target.last_name,
+    },
+    next: { deleted: false, role: target.role },
+  })
+
+  return { restored: true, uuid: target.uuid, role: target.role }
 }
 
 export async function linkCustomerCommissioner(

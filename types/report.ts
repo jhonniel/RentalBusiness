@@ -178,6 +178,8 @@ export interface ReportCharts {
   commissionsByCommissioner?: ReportCommissionerPoint[]
   topEquipment?: ReportBreakdownPoint[]
   rentalsByStatus?: ReportBreakdownPoint[]
+  bookingsTrend?: number[]
+  unclaimedTrend?: number[]
 }
 
 export interface FinanceSummary {
@@ -206,10 +208,13 @@ export type AdminReport
     summary: FinanceSummary & {
       paidCount: number
       bookings: number
+      bookingsComparison: ReportComparison
       bookedDays: number
       bookedDaysComparison: ReportComparison
       bookedValue: number
+      bookedValueComparison: ReportComparison
       averageBooking: number
+      averageBookingComparison: ReportComparison
       unclaimedCommissions: number
       collectedCommissions: number
       expensesComparison: ReportComparison

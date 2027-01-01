@@ -50,6 +50,9 @@ async function onSubmit() {
   const parsed = registerSchema.safeParse(form)
   if (!parsed.success) {
     errors.value = fieldErrors(parsed.error)
+    if (!Object.keys(errors.value).length) {
+      formError.value = 'Please check the submitted information.'
+    }
     return
   }
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { AdminReport, ReportBarItem, ReportCharts, ReportComparison, ReportType } from '~/types/report'
+import type { CatalogListResponse, CatalogProduct } from '~/types/catalog'
+import type { AdminReport, CommissionReportRow, ExpenseReportRow, InventoryReportRow, LateFeeReportRow, RentalReportRow, ReportBarItem, ReportCharts, ReportComparison, ReportType, SalesReportRow, UtilizationReportRow } from '~/types/report'
 import AdminDeltaBadge from '~/components/admin/AdminDeltaBadge.vue'
 import { useSignInRedirect } from '~/composables/useSignInRedirect'
 import { REPORT_TYPE_LABELS, REPORT_TYPES } from '~/types/report'
@@ -23,6 +24,8 @@ const type = ref<ReportType>('overview')
 const startsOn = ref(monthStart(calendarDateInZone()))
 const endsOn = ref(monthBounds(monthKey(calendarDateInZone())).endsOn)
 const { formatMoney } = useCurrency()
+const compactMoney = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP', notation: 'compact', maximumFractionDigits: 1 })
+const formatAxisMoney = (value: number) => compactMoney.format(value)
 const salesVisible = useCookie('jry-admin-dashboard-sales-visible', {
   default: () => true,
   sameSite: 'lax',
@@ -47,6 +50,9 @@ const { data, error, pending } = await useFetch<AdminReport>(
     watch: [type, query],
   },
 )
+const { data: catalog } = await useFetch<CatalogListResponse>('/api/products', {
+  query: { pageSize: 24 },
+})
 
 const hasData = computed(() => Boolean(data.value))
 const remote = useRemoteState(error, pending, hasData)
@@ -65,6 +71,9 @@ interface SummaryCard {
   value: string
   fitValue?: string
   hint?: string
+  icon?: string
+  spark?: number[]
+  sparkColor?: string
   tone?: 'good' | 'bad'
   odometer?: number
   costComparison?: ReportComparison
@@ -82,6 +91,68 @@ function profitTone(value: number): SummaryCard['tone'] {
   return value < 0 ? 'bad' : value > 0 ? 'good' : undefined
 }
 
+interface OverviewKpi {
+  label: string
+  value: string
+  fitValue?: string
+  hint?: string
+  icon: string
+  iconClass: string
+  spark?: number[]
+  sparkColor?: string
+  comparison?: ReportComparison
+  inverted?: boolean
+  emptyLabel?: string
+  odometer?: number
+}
+
+const overviewKpis = computed<OverviewKpi[]>(() => {
+  const report = data.value
+  if (report?.type !== 'overview') {
+    return []
+  }
+
+  const summary = report.summary
+  const commissioners = (charts.value?.commissionsByCommissioner ?? []).filter(point => point.unclaimed > 0).length
+  return [
+    {
+      label: 'Expenses',
+      value: reportMoney('Expenses', summary.otherExpenses),
+      fitValue: formatMoney(summary.otherExpenses),
+      hint: 'Not counting commissions',
+      icon: 'i-lucide-receipt',
+      iconClass: 'bg-rose-500 text-white',
+      spark: trendValues('expenses'),
+      sparkColor: '#e11d48',
+      comparison: summary.expensesComparison,
+      inverted: true,
+      emptyLabel: 'expenses',
+    },
+    {
+      label: 'Bookings',
+      value: summary.bookings.toLocaleString('en-PH'),
+      hint: 'Confirmed bookings starting in this range',
+      icon: 'i-lucide-calendar-days',
+      iconClass: 'bg-emerald-500 text-white',
+      odometer: summary.bookings,
+      spark: charts.value?.bookingsTrend,
+      sparkColor: '#16a34a',
+      comparison: summary.bookingsComparison,
+      emptyLabel: 'bookings',
+    },
+    {
+      label: 'Unclaimed Commission',
+      value: formatMoney(summary.unclaimedCommissions),
+      fitValue: formatMoney(summary.unclaimedCommissions),
+      hint: commissioners === 1 ? '1 commissioner in this range' : `${commissioners} commissioners in this range`,
+      icon: 'i-lucide-star',
+      iconClass: 'bg-amber-400 text-white',
+      spark: charts.value?.unclaimedTrend,
+      sparkColor: '#eab308',
+    },
+  ]
+})
+
 const sharedFitValue = computed(() => {
   if (data.value?.type !== 'overview') {
     return undefined
@@ -93,6 +164,9 @@ const sharedFitValue = computed(() => {
     .sort((left, right) => right.length - left.length)[0]
 })
 
+const overviewLead = computed(() => data.value?.type === 'overview' ? summaryCards.value[0] : undefined)
+const bentoCards = computed(() => data.value?.type === 'overview' ? summaryCards.value.slice(1) : summaryCards.value)
+
 const summaryCards = computed<SummaryCard[]>(() => {
   const report = data.value
   if (!report) {
@@ -102,17 +176,15 @@ const summaryCards = computed<SummaryCard[]>(() => {
   if (report.type === 'overview') {
     const summary = report.summary
     return [
-      { label: 'Actual sales', value: reportMoney('Actual sales', summary.actualSales), fitValue: formatMoney(summary.actualSales), hint: `${summary.paidCount} paid payment${summary.paidCount === 1 ? '' : 's'}, after commissions on fully paid and confirmed bookings`, large: true },
-      { label: 'Expenses', value: reportMoney('Expenses', summary.otherExpenses), fitValue: formatMoney(summary.otherExpenses), hint: 'Not counting commissions', costComparison: summary.expensesComparison, costLabel: 'expenses', large: true },
+      { label: 'Actual sales', value: reportMoney('Actual sales', summary.actualSales), fitValue: formatMoney(summary.actualSales), hint: `${summary.paidCount} sale${summary.paidCount === 1 ? '' : 's'} on the rental dates, after commissions on fully paid and confirmed bookings`, large: true },
       { label: 'Commissions', value: formatMoney(summary.commissions), hint: `Already taken off actual sales · ${formatMoney(summary.unclaimedCommissions)} unclaimed`, costComparison: summary.commissionsComparison, costLabel: 'commissions', large: true },
-      { label: 'Net profit', value: reportMoney('Net profit', summary.profit), fitValue: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, tone: profitTone(summary.profit), large: true },
+      { label: 'Net profit', value: reportMoney('Net profit', summary.profit), fitValue: formatMoney(summary.profit), hint: `Actual sales minus expenses · ${percent(summary.margin)}`, spark: trendValues('profit'), sparkColor: '#16a34a', tone: profitTone(summary.profit), large: true },
       { label: 'Refunds', value: formatMoney(summary.refunds), hint: 'Money given back, already taken off sales', large: true },
       { label: 'Days booked', value: summary.bookedDays.toLocaleString('en-PH'), hint: 'Days rented across those bookings, counting an hourly booking as 1 day', comparison: summary.bookedDaysComparison, large: true, centered: true },
-      { label: 'Booking value', value: reportMoney('Booking value', summary.bookedValue), fitValue: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions', large: true },
-      { label: 'Average booking', value: formatMoney(summary.averageBooking), large: true },
+      { label: 'Booking value', value: reportMoney('Booking value', summary.bookedValue), fitValue: formatMoney(summary.bookedValue), hint: 'Rental totals, including unpaid extensions', comparison: summary.bookedValueComparison, large: true },
+      { label: 'Average booking', value: formatMoney(summary.averageBooking), comparison: summary.averageBookingComparison, large: true },
       { label: 'Canceled bookings', value: String(summary.canceledBookings), hint: `${formatMoney(summary.canceledValue)} rental total`, odometer: summary.canceledBookings, large: true },
       { label: 'Rejected bookings', value: String(summary.rejectedBookings), hint: 'Rejected bookings starting in this range', odometer: summary.rejectedBookings, large: true },
-      { label: 'Bookings', value: String(summary.bookings), hint: 'Confirmed bookings starting in this range', odometer: summary.bookings, large: true },
       { label: 'Discounts', value: formatMoney(summary.discounts), hint: 'Voucher and wallet credit on confirmed bookings', large: true },
       { label: 'Late fees paid', value: formatMoney(summary.lateFeesPaid), hint: 'Paid late fees in this range', large: true },
       { label: 'Late fees voided', value: formatMoney(summary.lateFeesVoided), hint: 'Voided late fees in this range', large: true },
@@ -121,8 +193,8 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'sales') {
     return [
-      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.total), fitValue: formatMoney(report.summary.total), hint: 'Payments minus deposits held and commissions on fully paid and confirmed bookings' },
-      { label: 'Paid payments', value: String(report.summary.count) },
+      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.total), fitValue: formatMoney(report.summary.total), hint: 'Rent on the rental dates, minus deposits held and commissions on fully paid and confirmed bookings', icon: 'i-lucide-banknote' },
+      { label: 'Sales rows', value: String(report.summary.count) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions) },
       { label: 'Deposits held', value: formatMoney(report.summary.depositsHeld), hint: 'Not counted as sales' },
       { label: 'Refunds', value: formatMoney(report.summary.refunds), hint: 'Already taken off actual sales' },
@@ -151,7 +223,7 @@ const summaryCards = computed<SummaryCard[]>(() => {
 
   if (report.type === 'profit') {
     return [
-      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.actualSales), fitValue: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid and confirmed bookings, deposits not counted' },
+      { label: 'Actual sales', value: reportMoney('Actual sales', report.summary.actualSales), fitValue: formatMoney(report.summary.actualSales), hint: 'After commissions on fully paid and confirmed bookings, deposits not counted', icon: 'i-lucide-banknote' },
       { label: 'Expenses', value: reportMoney('Expenses', report.summary.otherExpenses), fitValue: formatMoney(report.summary.otherExpenses) },
       { label: 'Profit', value: reportMoney('Profit', report.summary.profit), fitValue: formatMoney(report.summary.profit), hint: `Actual sales minus expenses · ${percent(report.summary.margin)}`, tone: profitTone(report.summary.profit) },
       { label: 'Commissions', value: formatMoney(report.summary.commissions), hint: 'Already taken off actual sales' },
@@ -203,25 +275,85 @@ const trendSeries = computed(() => {
 })
 const bucketLabel = computed(() => ({ day: 'per day', week: 'per week', month: 'per month' })[charts.value?.bucket ?? 'day'])
 
+function trendValues(key: 'sales' | 'expenses' | 'commissions' | 'profit') {
+  return (charts.value?.trend ?? []).map(point => point[key])
+}
+
+const METHOD_COLORS: Record<string, string> = {
+  'Bank transfer': '#2563eb',
+  'GCash': '#16a34a',
+  'Cash': '#eab308',
+  'Maya': '#7c3aed',
+  'Not recorded': '#a8a29e',
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: '#d97706',
+  awaiting_payment: '#f59e0b',
+  paid: '#0284c7',
+  approved: '#4f46e5',
+  ready_for_pickup: '#7c3aed',
+  active: '#0f766e',
+  overdue: '#dc2626',
+  returned: '#65a30d',
+  completed: '#1e3a8a',
+  cancelled: '#f43f5e',
+  rejected: '#78716c',
+}
+
+const salesHidden = computed(() => !salesVisible.value)
+
+function chartMoney(amount: number, hide = salesHidden.value) {
+  const value = formatMoney(amount)
+  return hide ? maskCountedAmount(value) : value
+}
+
 function plural(count: number, word: string) {
   return `${count} ${word}${count === 1 ? '' : 's'}`
 }
 
-const categoryItems = computed<ReportBarItem[]>(() => (charts.value?.expensesByCategory ?? []).map(point => ({
-  label: point.label,
-  hint: point.count === 1 ? '1 entry' : `${point.count} entries`,
-  segments: [{ value: point.value, class: point.label === 'commission' ? 'bg-amber-400' : 'bg-rose-300' }],
-})))
 const vendorItems = computed<ReportBarItem[]>(() => (charts.value?.expensesByVendor ?? []).map(point => ({
   label: point.label,
   hint: point.count === 1 ? '1 entry' : `${point.count} entries`,
   segments: [{ value: point.value, class: 'bg-stone-500' }],
 })))
-const methodItems = computed<ReportBarItem[]>(() => (charts.value?.salesByMethod ?? []).map(point => ({
+const methodDonut = computed(() => (charts.value?.salesByMethod ?? []).map(point => ({
   label: point.label,
+  value: point.value,
   hint: plural(point.count, 'payment'),
-  segments: [{ value: point.value, class: 'bg-lumen-600' }],
 })))
+const statusDonut = computed(() => (charts.value?.rentalsByStatus ?? []).map(point => ({
+  label: point.label,
+  value: point.value,
+})))
+const categoryBars = computed(() => (charts.value?.expensesByCategory ?? []).map(point => ({
+  key: point.label,
+  label: point.label.replaceAll('_', ' '),
+  value: point.value,
+  hint: point.count === 1 ? '1 entry' : `${point.count} entries`,
+})))
+const categoryTotal = computed(() => categoryBars.value.reduce((sum, point) => sum + point.value, 0))
+const expenseComparison = computed(() => data.value?.type === 'overview' ? data.value.summary.expensesComparison : null)
+const expenseDeltaLabel = computed(() => {
+  const delta = expenseComparison.value?.delta
+  if (!delta) {
+    return ''
+  }
+  if (delta.percent === null) {
+    return 'New'
+  }
+  if (delta.direction === 'flat') {
+    return '0%'
+  }
+  return `${delta.direction === 'down' ? '-' : '+'}${delta.percent}%`
+})
+const leadEquipmentImage = computed(() => {
+  const name = charts.value?.topEquipment?.[0]?.label
+  if (!name) {
+    return null
+  }
+  return catalog.value?.items.find((item: CatalogProduct) => item.name === name)?.images[0]?.url ?? null
+})
 const commissionerItems = computed<ReportBarItem[]>(() => (charts.value?.commissionsByCommissioner ?? []).map(point => ({
   label: point.name,
   hint: `${plural(point.count, 'booking')} · ${formatMoney(point.unclaimed)} unclaimed · ${formatMoney(point.collected)} collected`,
@@ -230,16 +362,6 @@ const commissionerItems = computed<ReportBarItem[]>(() => (charts.value?.commiss
     { value: point.unclaimed, class: 'bg-amber-400' },
   ],
 })))
-const equipmentItems = computed<ReportBarItem[]>(() => (charts.value?.topEquipment ?? []).map(point => ({
-  label: point.label,
-  hint: plural(point.count, 'booking'),
-  segments: [{ value: point.value, class: 'bg-lumen-600' }],
-})))
-const statusItems = computed<ReportBarItem[]>(() => (charts.value?.rentalsByStatus ?? []).map(point => ({
-  label: point.label,
-  segments: [{ value: point.value, class: 'bg-stone-400' }],
-})))
-
 const mobileRows = computed(() => {
   const report = data.value
   if (!report) {
@@ -251,7 +373,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'commissions') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: CommissionReportRow) => ({
       key: row.uuid,
       title: row.commissioner,
       meta: `${row.incurredOn} · ${row.rentalCode || '—'} · ${row.status}`,
@@ -260,7 +382,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'sales') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: SalesReportRow) => ({
       key: row.uuid,
       title: row.rentalCode || 'Sale',
       meta: `${row.paidOn} · ${paymentKindLabel(row.kind)} · ${paymentMethodLabel(row.method)}`,
@@ -269,7 +391,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'expenses') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: ExpenseReportRow) => ({
       key: row.uuid,
       title: row.name,
       meta: `${row.incurredOn} · ${row.category}`,
@@ -278,7 +400,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'rentals') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: RentalReportRow) => ({
       key: row.uuid,
       title: row.code,
       meta: [
@@ -294,7 +416,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'late-fees') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: LateFeeReportRow) => ({
       key: row.uuid,
       title: row.rentalCode || 'Late fee',
       meta: [row.recordedOn, row.status, row.type, row.voidReason || ''].filter(Boolean).join(' · '),
@@ -303,7 +425,7 @@ const mobileRows = computed(() => {
   }
 
   if (report.type === 'inventory') {
-    return report.rows.map(row => ({
+    return report.rows.map((row: InventoryReportRow) => ({
       key: row.uuid,
       title: row.name,
       meta: `${row.sku} · ${row.rentable} rentable of ${row.quantity}`,
@@ -311,7 +433,7 @@ const mobileRows = computed(() => {
     }))
   }
 
-  return report.rows.map(row => ({
+  return report.rows.map((row: UtilizationReportRow) => ({
     key: row.uuid,
     title: row.name,
     meta: `${row.bookedUnitDays} booked / ${row.capacityUnitDays} capacity`,
@@ -404,26 +526,76 @@ const mobileRows = computed(() => {
       </AdminBento>
 
       <template v-else>
-        <AdminBento>
+        <div
+          v-if="overviewLead"
+          class="grid w-full min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4"
+        >
           <AdminStat
-            v-for="(card, index) in summaryCards"
+            class="h-full"
+            tone="dark"
+            icon="i-lucide-banknote"
+            :label="overviewLead.label"
+            :value="overviewLead.value"
+            :large="overviewLead.large"
+            :fit-value="overviewLead.fitValue"
+            :hint="overviewLead.hint || undefined"
+            middle
+          >
+            <template #corner>
+              <button
+                type="button"
+                class="inline-flex size-11 items-center justify-center rounded-full text-white/70 hover:bg-white/10 hover:text-white"
+                :aria-pressed="salesVisible"
+                :aria-label="salesVisible ? 'Hide sales numbers' : 'Show sales numbers'"
+                @click.stop="salesVisible = !salesVisible"
+              >
+                <UIcon
+                  :name="salesVisible ? 'i-lucide-eye' : 'i-lucide-eye-off'"
+                  class="size-4"
+                />
+              </button>
+            </template>
+          </AdminStat>
+          <ReportKpiCard
+            v-for="card in overviewKpis"
             :key="card.label"
-            :wide="index === 0"
-            :tone="index === 0 && !card.tone ? 'dark' : 'default'"
             :label="card.label"
             :value="card.value"
+            :fit-value="card.fitValue"
+            :hint="card.hint"
+            :icon="card.icon"
+            :icon-class="card.iconClass"
+            :spark="card.spark"
+            :spark-color="card.sparkColor"
+            :comparison="card.comparison"
+            :inverted="card.inverted"
+            :empty-label="card.emptyLabel"
+            :odometer="card.odometer"
+          />
+        </div>
+
+        <AdminBento>
+          <AdminStat
+            v-for="(card, index) in bentoCards"
+            :key="card.label"
+            :wide="data?.type !== 'overview' && index === 0"
+            :tone="data?.type !== 'overview' && index === 0 && !card.tone ? 'dark' : 'default'"
+            :label="card.label"
+            :value="card.value"
+            :icon="card.icon"
             :odometer="card.odometer"
             :large="card.large"
             :centered="card.centered"
-            :fit-value="index === 0 ? card.fitValue : sharedFitValue"
+            :fit-value="data?.type !== 'overview' && index === 0 ? card.fitValue : sharedFitValue"
             :hint="card.hint || undefined"
             :value-tone="card.tone === 'bad' ? 'bad' : card.tone === 'good' ? 'good' : null"
           >
             <template
-              v-if="card.label === 'Actual sales'"
+              v-if="card.label === 'Actual sales' || (card.comparison && (card.label === 'Booking value' || card.label === 'Average booking' || card.label === 'Days booked'))"
               #corner
             >
               <button
+                v-if="card.label === 'Actual sales'"
                 type="button"
                 class="inline-flex size-11 items-center justify-center rounded-full"
                 :class="index === 0 && !card.tone ? 'text-white/70 hover:bg-white/10 hover:text-white' : 'text-stone-400 hover:bg-stone-100 hover:text-stone-700'"
@@ -436,6 +608,12 @@ const mobileRows = computed(() => {
                   class="size-4"
                 />
               </button>
+              <AdminDeltaBadge
+                v-else-if="card.comparison"
+                :delta="card.comparison.delta"
+                :comparison="card.comparison.label"
+                :empty-label="card.label === 'Days booked' ? 'days booked' : card.label === 'Average booking' ? 'average booking' : 'booking value'"
+              />
             </template>
             <template
               v-if="card.costComparison"
@@ -449,16 +627,11 @@ const mobileRows = computed(() => {
               />
               <span class="text-xs text-stone-500">vs {{ card.costComparison.label }}</span>
             </template>
-            <template
-              v-else-if="card.comparison"
-              #badge
-            >
-              <AdminDeltaBadge
-                :delta="card.comparison.delta"
-                :comparison="card.comparison.label"
-                empty-label="days booked"
-              />
-            </template>
+            <AdminSparkline
+              v-if="card.spark?.length"
+              :values="card.spark"
+              :color="card.sparkColor"
+            />
           </AdminStat>
         </AdminBento>
 
@@ -487,66 +660,159 @@ const mobileRows = computed(() => {
         </section>
 
         <div
-          v-if="charts && data?.type !== 'profit'"
+          v-if="charts && data?.type !== 'profit' && (charts.salesByMethod || charts.expensesByCategory)"
           class="grid gap-4 lg:grid-cols-2"
         >
-          <ReportBarList
+          <ReportChartCard
+            v-if="charts.salesByMethod"
+            title="Sales by Payment Method"
+            icon="i-lucide-chart-column"
+            icon-class="bg-blue-50 text-blue-600"
+          >
+            <AdminDonutChart
+              v-if="methodDonut.length"
+              layout="split"
+              :points="methodDonut"
+              :colors="METHOD_COLORS"
+              total-label="Total Sales"
+              :format="(value: number) => chartMoney(value)"
+            />
+            <p
+              v-else
+              class="text-sm text-stone-500"
+            >
+              No paid payments in this range.
+            </p>
+          </ReportChartCard>
+          <ReportChartCard
             v-if="charts.expensesByCategory"
-            title="Expenses by category"
+            title="Expenses by Category"
+            icon="i-lucide-wallet"
+            icon-class="bg-rose-50 text-rose-600"
             description="Void entries are not counted."
-            :items="categoryItems"
-            empty-text="No expenses in this range."
-            capitalize
-          />
-          <ReportBarList
-            v-if="charts.expensesByVendor"
-            title="Top vendors"
+          >
+            <div
+              v-if="categoryBars.length"
+              class="grid gap-4 sm:grid-cols-[minmax(0,1fr)_11rem]"
+            >
+              <AdminBarChart
+                compact
+                hide-total
+                tone="rose"
+                :points="categoryBars"
+                total-label="Total expenses"
+                :concealed="salesHidden"
+                :format="(value: number) => formatMoney(value)"
+                :format-axis="formatAxisMoney"
+              />
+              <div class="relative flex min-h-36 flex-col justify-center overflow-hidden rounded-2xl bg-rose-50 px-4 py-4">
+                <p class="text-xs font-medium text-stone-500">
+                  Total Expenses
+                </p>
+                <p class="mt-1 text-xl font-semibold tabular-nums text-stone-900">
+                  {{ chartMoney(categoryTotal, salesHidden) }}
+                </p>
+                <p
+                  v-if="expenseDeltaLabel"
+                  class="mt-2 flex items-center gap-1 text-sm font-semibold text-rose-500"
+                >
+                  <UIcon
+                    :name="expenseComparison?.delta.direction === 'down' ? 'i-lucide-arrow-down' : 'i-lucide-arrow-up'"
+                    class="size-3.5"
+                  />
+                  {{ expenseDeltaLabel }}
+                </p>
+                <UIcon
+                  name="i-lucide-wallet"
+                  class="pointer-events-none absolute bottom-3 right-3 size-10 text-rose-200"
+                />
+              </div>
+            </div>
+            <p
+              v-else
+              class="text-sm text-stone-500"
+            >
+              No expenses in this range.
+            </p>
+          </ReportChartCard>
+        </div>
+
+        <div
+          v-if="charts && data?.type !== 'profit' && (charts.rentalsByStatus || charts.topEquipment || charts.commissionsByCommissioner)"
+          class="grid gap-4"
+          :class="data?.type === 'overview' ? 'lg:grid-cols-3' : 'lg:grid-cols-2'"
+        >
+          <ReportChartCard
+            v-if="charts.rentalsByStatus"
+            title="Bookings by Status"
+            icon="i-lucide-pie-chart"
+            icon-class="bg-indigo-50 text-indigo-600"
+            description="Bookings starting in this range, drafts excluded."
+          >
+            <AdminDonutChart
+              v-if="statusDonut.length"
+              layout="split"
+              :points="statusDonut"
+              :colors="STATUS_COLORS"
+              total-label="Total"
+              :format="(value: number) => String(value)"
+            />
+            <p
+              v-else
+              class="text-sm text-stone-500"
+            >
+              No bookings in this range.
+            </p>
+          </ReportChartCard>
+          <ReportChartCard
+            v-if="charts.topEquipment"
+            title="Top Equipment by Booking Value"
+            icon="i-lucide-trophy"
+            icon-class="bg-amber-50 text-amber-600"
+            description="Confirmed bookings starting in this range."
+          >
+            <ReportEquipmentLead
+              :items="charts.topEquipment"
+              :image-url="leadEquipmentImage"
+              :concealed="salesHidden"
+            />
+          </ReportChartCard>
+          <ReportChartCard
+            v-if="charts.commissionsByCommissioner"
+            title="Commissions by Commissioner"
+            icon="i-lucide-users"
+            icon-class="bg-amber-50 text-amber-600"
+            description="Recorded once a booking is approved. Unpaid extensions are not counted."
+          >
+            <ul class="mb-3 flex gap-4 text-xs text-stone-600">
+              <li class="flex items-center gap-1.5">
+                <span class="size-2.5 rounded-sm bg-emerald-500" />
+                Collected
+              </li>
+              <li class="flex items-center gap-1.5">
+                <span class="size-2.5 rounded-sm bg-amber-400" />
+                Unclaimed
+              </li>
+            </ul>
+            <ReportRankList
+              :items="commissionerItems"
+              empty-text="No commissions in this range."
+            />
+          </ReportChartCard>
+        </div>
+
+        <ReportChartCard
+          v-if="charts?.expensesByVendor && data?.type !== 'profit'"
+          title="Top vendors"
+          icon="i-lucide-store"
+          icon-class="bg-stone-100 text-stone-600"
+        >
+          <ReportRankList
             :items="vendorItems"
             empty-text="No expenses in this range."
+            :concealed="salesHidden"
           />
-          <ReportBarList
-            v-if="charts.salesByMethod"
-            title="Sales by payment method"
-            :items="methodItems"
-            empty-text="No paid payments in this range."
-          />
-          <ReportBarList
-            v-if="charts.commissionsByCommissioner"
-            title="Commissions by commissioner"
-            description="Recorded once a booking is approved. Unpaid extensions are not counted."
-            :items="commissionerItems"
-            empty-text="No commissions in this range."
-          >
-            <template #legend>
-              <ul class="mt-2 flex gap-4 text-xs text-stone-600">
-                <li class="flex items-center gap-1.5">
-                  <span class="size-2.5 rounded-sm bg-emerald-500" />
-                  Collected
-                </li>
-                <li class="flex items-center gap-1.5">
-                  <span class="size-2.5 rounded-sm bg-amber-400" />
-                  Unclaimed
-                </li>
-              </ul>
-            </template>
-          </ReportBarList>
-          <ReportBarList
-            v-if="charts.topEquipment"
-            title="Top equipment by booking value"
-            description="Confirmed bookings starting in this range."
-            :items="equipmentItems"
-            empty-text="No confirmed bookings in this range."
-          />
-          <ReportBarList
-            v-if="charts.rentalsByStatus"
-            title="Bookings by status"
-            description="Bookings starting in this range, drafts excluded."
-            :items="statusItems"
-            format="count"
-            empty-text="No bookings in this range."
-            capitalize
-          />
-        </div>
+        </ReportChartCard>
       </template>
 
       <ul
@@ -653,7 +919,7 @@ const mobileRows = computed(() => {
           <thead class="bg-stone-50 text-stone-500">
             <tr>
               <th class="px-4 py-3 font-medium">
-                Paid on
+                Rental date
               </th>
               <th class="px-4 py-3 font-medium">
                 Rental

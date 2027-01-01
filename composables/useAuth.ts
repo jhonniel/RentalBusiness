@@ -11,6 +11,7 @@ export function useAuth() {
   const toast = useToast()
   const profile = useState<PublicProfile | null>('auth-profile', () => null)
   const profileUserId = useState<string | null>('auth-profile-user', () => null)
+  const profileError = useState<string | null>('auth-profile-error', () => null)
 
   const isAuthenticated = computed(() => Boolean(session.value))
   const isAdmin = computed(() => profile.value?.role === 'admin')
@@ -27,6 +28,16 @@ export function useAuth() {
   function rememberProfile(next: PublicProfile | null) {
     profile.value = next
     profileUserId.value = next ? user.value?.sub ?? null : null
+    if (next) {
+      profileError.value = null
+    }
+  }
+
+  function profileLoadMessage(error: unknown) {
+    const payload = typeof error === 'object' && error && 'data' in error
+      ? (error as { data?: { message?: string } }).data
+      : null
+    return payload?.message || 'We could not load your profile.'
   }
 
   /** The profile already loaded for the signed-in user, if any. */
@@ -41,6 +52,7 @@ export function useAuth() {
   async function refreshProfile() {
     if (!session.value) {
       rememberProfile(null)
+      profileError.value = null
       return null
     }
 
@@ -50,21 +62,27 @@ export function useAuth() {
       }))
       return profile.value
     }
-    catch {
+    catch (error) {
       rememberProfile(null)
+      profileError.value = profileLoadMessage(error)
       return null
     }
   }
 
-  async function logout() {
+  async function logout(options: {
+    redirectTo?: string | { path: string, query?: Record<string, string> }
+    silent?: boolean
+  } = {}) {
     await supabase.auth.signOut()
     useState<string | null>('referral-prompt-checked', () => null).value = null
     rememberProfile(null)
-    toast.add({
-      title: 'Signed out',
-      color: 'success',
-    })
-    await navigateTo('/')
+    if (!options.silent) {
+      toast.add({
+        title: 'Signed out',
+        color: 'success',
+      })
+    }
+    await navigateTo(options.redirectTo ?? '/')
   }
 
   function authErrorMessage(error: unknown) {
@@ -136,6 +154,7 @@ export function useAuth() {
     user,
     session,
     profile,
+    profileError,
     isAuthenticated,
     isAdmin,
     homePath: computed(() => accountHomePath(profile.value?.role)),

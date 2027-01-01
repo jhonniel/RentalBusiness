@@ -30,6 +30,7 @@ export const registerSchema = z.object({
     errorMap: () => ({ message: 'Acknowledge the Privacy Policy to create an account.' }),
   }),
   marketingOptIn: z.boolean().optional().default(false),
+  referralCode: z.string().trim().max(40).optional().or(z.literal('')),
 }).strict().refine(data => data.password === data.confirmPassword, {
   message: 'Passwords do not match.',
   path: ['confirmPassword'],

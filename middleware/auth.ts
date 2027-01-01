@@ -15,9 +15,20 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return
   }
 
-  const { profile, refreshProfile } = useAuth()
+  const { profile, profileError, refreshProfile, logout } = useAuth()
   if (!profile.value) {
     await refreshProfile()
+  }
+
+  if (!profile.value && profileError.value?.includes('deleted')) {
+    await logout({
+      silent: true,
+      redirectTo: {
+        path: '/login',
+        query: { redirect: to.fullPath, error: profileError.value },
+      },
+    })
+    return
   }
 
   if (needsPolicyAcceptance(profile.value)) {

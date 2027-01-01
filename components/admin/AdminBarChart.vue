@@ -15,12 +15,16 @@ const props = withDefaults(defineProps<{
   formatAxis?: (value: number) => string
   concealed?: boolean
   compact?: boolean
+  tone?: 'brand' | 'rose'
+  hideTotal?: boolean
 }>(), {
   totalLabel: 'Total',
   format: (value: number) => String(value),
   formatAxis: undefined,
   concealed: false,
   compact: false,
+  tone: 'brand',
+  hideTotal: false,
 })
 
 const active = ref<string | null>(null)
@@ -63,7 +67,10 @@ function hover(event: PointerEvent, key: string | null) {
 
 <template>
   <div ref="root">
-    <div class="flex min-h-11 items-baseline justify-between gap-3">
+    <div
+      v-if="!hideTotal || focused"
+      class="flex min-h-11 items-baseline justify-between gap-3"
+    >
       <p class="min-w-0 truncate text-sm text-stone-500">
         <template v-if="focused">
           <span class="font-medium text-stone-900">{{ focused.label }}</span>
@@ -127,7 +134,9 @@ function hover(event: PointerEvent, key: string | null) {
               :class="[
                 play ? 'chart-grow-y' : 'chart-hold',
                 point.value > 0 ? 'min-h-1' : '',
-                active === point.key ? 'bg-lumen-500' : active === null ? 'bg-lumen-700' : 'bg-lumen-700/40',
+                tone === 'rose'
+                  ? (active === point.key ? 'bg-rose-400' : active === null ? 'bg-rose-500' : 'bg-rose-500/40')
+                  : (active === point.key ? 'bg-lumen-500' : active === null ? 'bg-lumen-700' : 'bg-lumen-700/40'),
               ]"
               :style="{ height: height(point.value), animationDelay: `${index * 60}ms` }"
             />

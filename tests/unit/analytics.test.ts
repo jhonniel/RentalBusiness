@@ -832,6 +832,45 @@ describe('actual sales', () => {
     expect(actualSalesOn(payments, [{ ...open[0], confirmedOn: '2026-11-18' }], '2026-11-18', '2026-11-18')).toBe(-100)
   })
 
+  it('counts a booking on its rental days, including the days that fall in the next month', () => {
+    const payments = [
+      {
+        rental_id: 71,
+        amount: 2295,
+        status: 'paid' as const,
+        paid_at: '2026-12-26T02:00:00.000Z',
+        metadata: { includesDeposit: true, depositAmount: 500 },
+        rentalStartsOn: '2027-01-01',
+        rentalEndsOn: '2027-01-04',
+        rentalStatus: 'approved',
+      },
+      {
+        rental_id: 72,
+        amount: 2750,
+        status: 'paid' as const,
+        paid_at: '2026-12-31T02:00:00.000Z',
+        metadata: { includesDeposit: true, depositAmount: 500 },
+        rentalStartsOn: '2026-12-31',
+        rentalEndsOn: '2027-01-03',
+        rentalStatus: 'approved',
+      },
+    ]
+    const expenses = [
+      { rental_id: 71, amount: 300, status: 'pending', category: 'commission', incurred_on: '2026-12-27', rentalStatus: 'approved', fullyPaid: true, fullyPaidOn: '2027-01-01', confirmedOn: '2026-12-27', rentalStartsOn: '2027-01-01', rentalEndsOn: '2027-01-04' },
+      { rental_id: 72, amount: 300, status: 'pending', category: 'commission', incurred_on: '2026-12-31', rentalStatus: 'approved', fullyPaid: true, fullyPaidOn: '2026-12-31', confirmedOn: '2026-12-31', rentalStartsOn: '2026-12-31', rentalEndsOn: '2027-01-03' },
+    ]
+
+    expect(actualSalesOn(payments, expenses, '2026-12-01', '2026-12-31')).toBe(650)
+    expect(actualSalesOn(payments, expenses, '2027-01-01', '2027-01-31')).toBe(2795)
+    expect(actualSalesOn(payments, expenses, '2027-01-01', '2027-01-02')).toBe(2296.67)
+    expect(salesByDay(payments, ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03'], expenses)).toEqual([
+      { label: '2026-12-31', value: 650 },
+      { label: '2027-01-01', value: 1148.34 },
+      { label: '2027-01-02', value: 1148.33 },
+      { label: '2027-01-03', value: 498.33 },
+    ])
+  })
+
   it('accepts the rental list groups and rejects unknown ones', () => {
     expect(adminRentalListQuerySchema.parse({ group: 'upcoming' })).toMatchObject({ group: 'upcoming', page: 1, pageSize: 10 })
     for (const group of ['active', 'done', 'cancelled']) {

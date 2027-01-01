@@ -1951,7 +1951,7 @@ async function removeRental() {
                   </p>
                 </div>
                 <p class="text-xs text-white/60">
-                  {{ sales.usesCommissionerPrice ? 'Commissioner price after less and voucher' : 'What the shop keeps from this booking' }}
+                  What the shop keeps from this booking
                 </p>
               </div>
               <dl class="mt-4 grid gap-2 border-t border-white/10 pt-3 text-xs sm:grid-cols-4">
@@ -2181,7 +2181,7 @@ async function removeRental() {
                 v-if="rental.commissioner"
                 class="flex justify-between gap-4 text-stone-600"
               >
-                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}{{ sales.usesCommissionerPrice ? ' · not taken off the commissioner-price sale' : sales.commissionOnSale > 0 ? '' : ' · comes off when fully paid and confirmed' }}</dt>
+                <dt>Total commission · {{ personDisplayName(rental.commissioner) }}{{ sales.pendingExtension > 0 ? ' (paid days only)' : sales.pendingBalance > 0 ? ' (paid part only)' : '' }}{{ sales.commissionOnSale > 0 ? '' : ' · comes off when fully paid and confirmed' }}</dt>
                 <dd>{{ sales.commissionOnSale > 0 ? '−' : '' }}{{ formatMoney(sales.commission) }}</dd>
               </div>
               <div class="flex justify-between gap-4 font-medium text-stone-900">

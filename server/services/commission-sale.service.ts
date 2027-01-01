@@ -33,13 +33,13 @@ function paymentRows(value: unknown): BalancePaymentRow[] {
 export async function attachCommissionSaleContext<T extends CommissionSaleExpense>(
   client: Client,
   expenses: T[],
-): Promise<Array<T & { rentalStatus: string | null, completedOn: string | null, confirmedOn: string | null, fullyPaid: boolean, fullyPaidOn: string | null }>> {
+): Promise<Array<T & { rentalStatus: string | null, completedOn: string | null, confirmedOn: string | null, fullyPaid: boolean, fullyPaidOn: string | null, rentalStartsOn: string | null, rentalEndsOn: string | null }>> {
   const rentalIds = [...new Set(expenses.flatMap(expense => (
     expense.category === 'commission' && expense.rental_id != null ? [expense.rental_id] : []
   )))]
 
   if (!rentalIds.length) {
-    return expenses.map(expense => ({ ...expense, rentalStatus: null, completedOn: null, confirmedOn: null, fullyPaid: false, fullyPaidOn: null }))
+    return expenses.map(expense => ({ ...expense, rentalStatus: null, completedOn: null, confirmedOn: null, fullyPaid: false, fullyPaidOn: null, rentalStartsOn: null, rentalEndsOn: null }))
   }
 
   const [rentals, history, approvals, extensions] = await Promise.all([
@@ -93,6 +93,8 @@ export async function attachCommissionSaleContext<T extends CommissionSaleExpens
       confirmedOn: expense.rental_id == null ? null : confirmedOn.get(expense.rental_id) ?? null,
       fullyPaid,
       fullyPaidOn: paidAt ? calendarDateInZone(paidAt) : null,
+      rentalStartsOn: rental && 'starts_on' in rental ? rental.starts_on : null,
+      rentalEndsOn: rental && 'ends_on' in rental ? rental.ends_on : null,
     }
   })
 }

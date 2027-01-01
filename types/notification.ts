@@ -52,6 +52,17 @@ export interface CommissionerPromoQrLink {
   isActive: boolean
 }
 
+export interface AdminDeletedAccount {
+  uuid: string
+  role: 'admin' | 'customer' | 'commissioner'
+  firstName: string
+  lastName: string
+  email: string | null
+  walkIn?: boolean
+  phone: string | null
+  deletedAt: string | null
+}
+
 export interface AdminSystemUser {
   uuid: string
   firstName: string

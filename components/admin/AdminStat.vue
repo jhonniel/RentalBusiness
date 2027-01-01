@@ -9,21 +9,25 @@ withDefaults(defineProps<{
   to?: string
   tone?: StatTone
   wide?: boolean
+  fitWide?: boolean
   valueTone?: 'good' | 'bad' | null
   odometer?: number
   large?: boolean
   centered?: boolean
+  middle?: boolean
   fitValue?: string
 }>(), {
   odometer: undefined,
   large: false,
   centered: false,
+  middle: false,
   fitValue: undefined,
   hint: undefined,
   icon: undefined,
   to: undefined,
   tone: 'default',
   wide: false,
+  fitWide: undefined,
   valueTone: null,
 })
 
@@ -45,10 +49,11 @@ const TONES: Record<StatTone, string> = {
   <component
     :is="to && !$slots.corner ? resolveComponent('NuxtLink') : 'article'"
     :to="to && !$slots.corner ? to : undefined"
-    class="group relative flex min-w-0 flex-col justify-between gap-3 rounded-2xl border p-4 transition-colors sm:p-5"
+    class="group relative flex min-w-0 flex-col gap-3 rounded-2xl border p-4 transition-colors sm:p-5"
     :class="[
       TONES[tone],
       wide ? 'col-span-2' : 'col-span-1',
+      $slots.default || middle ? 'h-full' : 'justify-between',
       to ? (tone === 'dark' ? 'hover:bg-[#1a2d25]' : 'hover:border-stone-300') : '',
     ]"
   >
@@ -64,9 +69,14 @@ const TONES: Record<StatTone, string> = {
       :class="$slots.corner ? 'relative z-10 pointer-events-none' : ''"
     >
       <p
-        class="min-w-0 text-[11px] font-medium uppercase leading-4 tracking-wider"
+        class="flex min-w-0 items-center gap-1.5 text-[11px] font-medium uppercase leading-4 tracking-wider"
         :class="tone === 'dark' ? 'text-white/60' : 'text-stone-500'"
       >
+        <UIcon
+          v-if="icon && $slots.corner"
+          :name="icon"
+          class="size-4 shrink-0"
+        />
         {{ label }}
       </p>
       <div :class="$slots.corner ? 'pointer-events-auto' : ''">
@@ -85,6 +95,7 @@ const TONES: Record<StatTone, string> = {
       :class="[
         $slots.corner ? 'relative z-10 pointer-events-none' : '',
         centered ? 'text-center' : '',
+        middle || $slots.default ? 'flex flex-1 flex-col justify-center' : '',
       ]"
     >
       <AdminOdometer
@@ -110,7 +121,7 @@ const TONES: Record<StatTone, string> = {
         v-else-if="odometer === undefined"
         :value="value"
         :fit-value="fitValue"
-        :wide="wide"
+        :wide="fitWide ?? wide"
         :large="large"
         :class="valueTone === 'bad' ? 'text-red-600' : valueTone === 'good' ? 'text-emerald-700' : ''"
       >
@@ -130,6 +141,12 @@ const TONES: Record<StatTone, string> = {
       >
         {{ hint }}
       </p>
+    </div>
+    <div
+      v-if="$slots.default"
+      class="mt-auto pt-2"
+    >
+      <slot />
     </div>
   </component>
 </template>

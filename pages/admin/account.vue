@@ -11,7 +11,7 @@ useSiteMeta({
   path: '/admin/account',
 })
 
-const { profile, refreshProfile } = useAuth()
+const { profile, refreshProfile, authHeaders } = useAuth()
 const toast = useToast()
 
 const nameForm = reactive({
@@ -60,6 +60,7 @@ async function onSaveName() {
   try {
     await $fetch('/api/auth/profile', {
       method: 'PATCH',
+      headers: authHeaders(),
       body: {
         firstName: parsed.data.firstName,
         lastName: parsed.data.lastName,

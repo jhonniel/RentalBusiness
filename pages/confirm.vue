@@ -25,7 +25,7 @@ const route = useRoute()
 const supabase = useSupabaseClient()
 const session = useSupabaseSession()
 const user = useSupabaseUser()
-const { refreshProfile, redirectAfterLogin, authErrorMessage, authHeaders } = useAuth()
+const { refreshProfile, profileError, redirectAfterLogin, authErrorMessage, authHeaders, logout } = useAuth()
 const message = ref('Please wait while we activate your account.')
 const failed = ref(false)
 const title = computed(() => failed.value ? 'Could not confirm your account' : 'Confirming your account')
@@ -119,6 +119,21 @@ async function finishSignedIn() {
   if (!profile) {
     await new Promise(resolve => setTimeout(resolve, 400))
     profile = await refreshProfile()
+  }
+
+  if (!profile && profileError.value) {
+    failed.value = true
+    message.value = profileError.value
+    if (profileError.value.includes('deleted')) {
+      await logout({
+        silent: true,
+        redirectTo: {
+          path: '/login',
+          query: { error: profileError.value },
+        },
+      })
+    }
+    return
   }
 
   const metadata = user.value?.user_metadata as Record<string, unknown> | undefined

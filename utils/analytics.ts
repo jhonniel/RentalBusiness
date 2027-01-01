@@ -19,6 +19,7 @@ import { salesPaymentEffect } from './commissioner-sales'
 import { amountToPay, isAdminRentalLate, paymentCollectedDeposit, paymentDepositHeld } from './rental'
 import { bookingFullyPaid, historicalRentOnlyPaid, mainPaidPayment, rentalPaymentBalance, unpaidDepositDue, type BalanceExtensionRow, type BalancePaymentRow } from './rental-balance'
 import { extensionPaymentStatus, rentalActualSale } from './rental-extension'
+import { allocateSaleAcrossDays, commissionSaleDays, paymentSaleDays, rentalSaleDays, saleAmountInRange } from './sale-dates'
 
 export interface AnalyticsPaymentRow {
   amount: number
@@ -28,6 +29,9 @@ export interface AnalyticsPaymentRow {
   rental_id?: number | null
   /** Shop sale counted for this payment when a commissioner booking uses the commissioner price. */
   shopSaleEffect?: number
+  rentalStartsOn?: string | null
+  rentalEndsOn?: string | null
+  rentalStatus?: string | null
 }
 
 export interface AnalyticsRentalRow {
@@ -54,6 +58,8 @@ export interface AnalyticsExpenseRow {
   fullyPaid?: boolean | null
   /** Manila date the booking became fully paid. */
   fullyPaidOn?: string | null
+  rentalStartsOn?: string | null
+  rentalEndsOn?: string | null
 }
 
 export interface AnalyticsProductRow {
@@ -270,6 +276,31 @@ export function rentalSaleDates(payments: AnalyticsPaymentRow[]): Map<number, st
   return new Map([...first].map(([rentalId, paidAt]) => [rentalId, calendarDateInZone(paidAt)]))
 }
 
+function paymentDays(payment: AnalyticsPaymentRow): string[] {
+  return paymentSaleDays({
+    startsOn: payment.rentalStartsOn,
+    endsOn: payment.rentalEndsOn,
+    status: payment.rentalStatus,
+    kind: paymentKind(payment.metadata),
+    paidAt: payment.paid_at,
+  })
+}
+
+function rentalDatesById(payments: AnalyticsPaymentRow[]) {
+  const dates = new Map<number, { startsOn: string, endsOn: string, status: string | null }>()
+  for (const payment of payments) {
+    if (payment.rental_id == null || !payment.rentalStartsOn || !payment.rentalEndsOn || dates.has(payment.rental_id)) {
+      continue
+    }
+    dates.set(payment.rental_id, {
+      startsOn: payment.rentalStartsOn,
+      endsOn: payment.rentalEndsOn,
+      status: payment.rentalStatus ?? null,
+    })
+  }
+  return dates
+}
+
 export function saleReportExpenses<T extends {
   category: string
   status: string
@@ -281,16 +312,26 @@ export function saleReportExpenses<T extends {
   confirmedOn?: string | null
   fullyPaid?: boolean | null
   fullyPaidOn?: string | null
+  rentalStartsOn?: string | null
+  rentalEndsOn?: string | null
 }>(expenses: T[], startsOn: string, endsOn: string): T[] {
   return expenses.flatMap((expense) => {
     if (expense.category !== 'commission') {
       return expense.incurred_on >= startsOn && expense.incurred_on <= endsOn ? [expense] : []
     }
     const countedOn = commissionSaleDate(expense)
-    if (!countedOn || countedOn < startsOn || countedOn > endsOn) {
+    if (!countedOn) {
       return []
     }
-    return [{ ...expense, incurred_on: countedOn }]
+    const days = commissionSaleDays({
+      startsOn: expense.rentalStartsOn,
+      endsOn: expense.rentalEndsOn,
+      status: expense.rentalStatus,
+      fallbackOn: countedOn,
+    })
+    return allocateSaleAcrossDays(Number(expense.amount), days)
+      .filter(part => part.date >= startsOn && part.date <= endsOn && part.amount !== 0)
+      .map(part => ({ ...expense, incurred_on: part.date, amount: part.amount }))
   })
 }
 
@@ -324,15 +365,27 @@ export function actualSalesOn(
     if (!countsInSales(payment) || !payment.paid_at) {
       return sum
     }
-    const paidOn = calendarDateInZone(payment.paid_at)
-    return paidOn < startOn || paidOn > endOn ? sum : sum + Math.round(salesPaymentEffect(payment) * 100)
+    const days = paymentDays(payment)
+    return sum + allocateSaleAcrossDays(salesPaymentEffect(payment), days)
+      .filter(part => part.date >= startOn && part.date <= endOn)
+      .reduce((partSum, part) => partSum + Math.round(part.amount * 100), 0)
   }, 0)
+  const rentalDates = rentalDatesById(payments)
   const commissions = expenses.reduce((sum, expense) => {
     const countedOn = commissionSaleDate(expense)
     if (!countedOn) {
       return sum
     }
-    return countedOn < startOn || countedOn > endOn ? sum : sum + Math.round(Number(expense.amount) * 100)
+    const rental = expense.rental_id == null ? null : rentalDates.get(expense.rental_id)
+    const days = commissionSaleDays({
+      startsOn: expense.rentalStartsOn ?? rental?.startsOn,
+      endsOn: expense.rentalEndsOn ?? rental?.endsOn,
+      status: expense.rentalStatus ?? rental?.status,
+      fallbackOn: countedOn,
+    })
+    return sum + allocateSaleAcrossDays(Number(expense.amount), days)
+      .filter(part => part.date >= startOn && part.date <= endOn)
+      .reduce((partSum, part) => partSum + Math.round(part.amount * 100), 0)
   }, 0)
   return (sales - commissions) / 100
 }
@@ -407,21 +460,23 @@ export function salesByMonth(payments: AnalyticsPaymentRow[], months: string[], 
   })
 }
 
-/** Asia/Manila months and years that have a counted payment or commission on the sales chart. */
+/** Asia/Manila months and years that have a counted rental day or commission on the sales chart. */
 export function salesPeriodsWithData(
   payments: AnalyticsPaymentRow[],
   expenses: AnalyticsExpenseRow[],
   today: string = calendarDateInZone(),
 ): { months: string[], years: string[] } {
   const dates = new Set<string>()
+  const rentalDates = rentalDatesById(payments)
 
   for (const payment of payments) {
     if (!countsInSales(payment) || !payment.paid_at) {
       continue
     }
-    const paidOn = calendarDateInZone(payment.paid_at)
-    if (paidOn <= today) {
-      dates.add(paidOn)
+    for (const day of paymentDays(payment)) {
+      if (day <= today) {
+        dates.add(day)
+      }
     }
   }
 
@@ -430,8 +485,19 @@ export function salesPeriodsWithData(
       continue
     }
     const countedOn = commissionSaleDate(expense)
-    if (countedOn && countedOn <= today) {
-      dates.add(countedOn)
+    if (!countedOn) {
+      continue
+    }
+    const rental = expense.rental_id == null ? null : rentalDates.get(expense.rental_id)
+    for (const day of commissionSaleDays({
+      startsOn: expense.rentalStartsOn ?? rental?.startsOn,
+      endsOn: expense.rentalEndsOn ?? rental?.endsOn,
+      status: expense.rentalStatus ?? rental?.status,
+      fallbackOn: countedOn,
+    })) {
+      if (day <= today) {
+        dates.add(day)
+      }
     }
   }
 
@@ -517,6 +583,7 @@ export interface PromoSaleBookingRow {
   uuid: string
   status: RentalStatus | string
   startsOn: string
+  endsOn?: string
   /** True when any kit line was charged during a sale. */
   bookedOnSale: boolean
   totalAmount: number
@@ -544,8 +611,9 @@ export function promoSaleComparison(
     if (['draft', 'cancelled', 'rejected'].includes(booking.status)) {
       continue
     }
-    const day = booking.startsOn || ''
-    if (!day || day < startsOn || day > endsOn) {
+    const days = rentalSaleDays(booking.startsOn || '', booking.endsOn || booking.startsOn || '')
+    const daysInRange = days.filter(day => day >= startsOn && day <= endsOn)
+    if (!days.length || !daysInRange.length) {
       continue
     }
 
@@ -573,13 +641,14 @@ export function promoSaleComparison(
       }),
     })
 
+    const portion = saleAmountInRange(actual, days, startsOn, endsOn)
     if (booking.bookedOnSale) {
       saleBookings += 1
-      saleRentAmount = Math.round((saleRentAmount + actual) * 100) / 100
+      saleRentAmount = Math.round((saleRentAmount + portion) * 100) / 100
     }
     else {
       regularBookings += 1
-      regularRentAmount = Math.round((regularRentAmount + actual) * 100) / 100
+      regularRentAmount = Math.round((regularRentAmount + portion) * 100) / 100
     }
   }
 

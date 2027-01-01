@@ -35,9 +35,10 @@ Default timezone for business dates: `Asia/Manila`. Timestamps are stored in UTC
 | invite_code | text | Customer invite code for `/invite/{code}`. Allocated by the server. Unique when set, including case-insensitive match, and distinct from commissioner `referral_code` (`20261225170000_unique_invite_codes.sql`). |
 | invite_prompted_at | timestamptz | Set when a new account claims or skips the referral prompt, or when a returning account already has a booking. Existing accounts are backfilled. |
 | avatar_path | text | Chosen profile avatar key (`choice:jry-01` through `choice:jry-16`). Null keeps the default generated avatar. Written only by the server (`20261225160000_profile_avatars.sql`). |
+| deleted_at / deleted_by | timestamptz / bigint | Set when an administrator deletes the account. Restore clears both. The row stays for rental, payment, and audit history. |
 | created_at / updated_at | timestamptz | |
 
-**Relationship:** `users` 1 → 1 `profiles`
+**Relationship:** `users` 1 → 1 `profiles`. The public profile email is the Auth account email, including a Google account. It is not stored on `profiles`.
 
 ### Catalog
 

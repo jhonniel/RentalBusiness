@@ -146,9 +146,7 @@ export function salesPaymentEffect(payment: {
   metadata?: unknown
   shopSaleEffect?: number
 }) {
-  return typeof payment.shopSaleEffect === 'number'
-    ? payment.shopSaleEffect
-    : paymentSaleEffect(payment)
+  return paymentSaleEffect(payment)
 }
 
 function paymentTime(payment: { paid_at?: string | null, created_at?: string | null }) {

@@ -16,6 +16,7 @@ import {
   extractAuthErrorMessage,
   mapAuthError,
   namesFromUserMetadata,
+  profileNamesWithSignInFallback,
   needsPolicyAcceptance,
   policiesFromUserMetadata,
   accountHomePath,
@@ -38,6 +39,17 @@ describe('auth validation', () => {
       termsAccepted: true,
       privacyAcknowledged: true,
     })).toMatchObject({ email: 'ana@example.com', marketingOptIn: false })
+
+    expect(registerSchema.parse({
+      firstName: 'Ana',
+      lastName: 'Reyes',
+      email: 'ana@example.com',
+      password: 'securepass',
+      confirmPassword: 'securepass',
+      termsAccepted: true,
+      privacyAcknowledged: true,
+      referralCode: '',
+    })).toMatchObject({ email: 'ana@example.com', referralCode: '' })
 
     expect(registerSchema.safeParse({
       firstName: 'Ana',
@@ -166,6 +178,24 @@ describe('auth helpers', () => {
     expect(namesFromUserMetadata({ given_name: 'Ana', family_name: 'Reyes' })).toEqual({
       firstName: 'Ana',
       lastName: 'Reyes',
+    })
+    expect(namesFromUserMetadata({ full_name: 'Ana Reyes' })).toEqual({
+      firstName: 'Ana',
+      lastName: 'Reyes',
+    })
+    expect(profileNamesWithSignInFallback(
+      { firstName: '', lastName: '' },
+      { full_name: 'Ana Reyes' },
+    )).toEqual({
+      firstName: 'Ana',
+      lastName: 'Reyes',
+    })
+    expect(profileNamesWithSignInFallback(
+      { firstName: 'Saved', lastName: 'Name' },
+      { full_name: 'Ana Reyes' },
+    )).toEqual({
+      firstName: 'Saved',
+      lastName: 'Name',
     })
     expect(needsPolicyAcceptance(null)).toBe(false)
     expect(needsPolicyAcceptance({ termsVersion: null, privacyPolicyVersion: 'JRY-PRIVACY-v1.0' })).toBe(true)

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { inclusiveDayCount, overlapDayCount } from '../../utils/datetime'
 import { toCsv } from '../../utils/csv'
 import {
+  bookingCountTrend,
   bookingStats,
   cancelReasonFromNote,
   cancelReportStats,
@@ -19,6 +20,7 @@ import {
   reportBuckets,
   retainedAmountFromPayments,
   salesByMethod,
+  overviewCommissionRows,
   toCommissionRows,
   toExpenseRows,
   toLateFeeRows,
@@ -29,6 +31,7 @@ import {
   toActualTrend,
   toTrendPoints,
   toUtilizationRows,
+  unclaimedCommissionTrend,
   withRentalCancels,
   commissionStatusTotals,
 } from '../../utils/report'
@@ -121,6 +124,31 @@ describe('report rows', () => {
     ], '2026-12-01', '2026-12-31')
 
     expect(held.map(row => row.depositHeld)).toEqual([500, 0])
+
+    const januaryShare = toSalesRows([
+      {
+        uuid: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        amount: 2750,
+        currency: 'PHP',
+        status: 'paid',
+        payment_method: 'cash',
+        paid_at: '2026-12-31T02:00:00.000Z',
+        metadata: { includesDeposit: true, depositAmount: 500 },
+        rental_requests: {
+          uuid: '88888888-8888-4888-8888-888888888888',
+          code: 'JRY-20261231-00001',
+          status: 'approved',
+          starts_on: '2026-12-31',
+          ends_on: '2027-01-03',
+          total_amount: 2250,
+          deposit_amount: 500,
+        },
+      },
+    ], '2027-01-01', '2027-01-31')
+
+    expect(januaryShare).toHaveLength(1)
+    expect(januaryShare[0]?.paidOn).toBe('2027-01-01')
+    expect(januaryShare[0]?.amount).toBe(1500)
 
     const expenses = toExpenseRows([
       {
@@ -280,6 +308,51 @@ describe('report charts and commissions', () => {
       { name: 'Kanna Latayada', unclaimed: 300, collected: 0, count: 1 },
       { name: 'Chen Scarcetti', unclaimed: 0, collected: 200, count: 1 },
     ])
+    expect(unclaimedCommissionTrend(rows, '2026-10-01', '2026-10-31', 'month')).toEqual([300])
+  })
+
+  it('counts overview unclaimed commission for bookings starting in the range', () => {
+    const rows = overviewCommissionRows([
+      {
+        uuid: 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',
+        name: 'Commission',
+        category: 'commission',
+        vendor: 'Kanna Latayada',
+        reference: 'LUM-1',
+        amount: 300,
+        status: 'pending',
+        incurred_on: '2026-12-27',
+        rental_id: 11,
+      },
+      {
+        uuid: 'ffffffff-ffff-4fff-8fff-ffffffffffff',
+        name: 'Commission',
+        category: 'commission',
+        vendor: 'Chen Scarcetti',
+        reference: 'LUM-2',
+        amount: 200,
+        status: 'pending',
+        incurred_on: '2027-01-02',
+        rental_id: 12,
+      },
+    ], [
+      { id: 11, starts_on: '2027-01-01' },
+      { id: 12, starts_on: '2027-02-03' },
+    ], '2027-01-01', '2027-01-31')
+
+    expect(rows.map(row => [row.amount, row.status, row.incurredOn])).toEqual([
+      [300, 'unclaimed', '2027-01-01'],
+    ])
+    expect(unclaimedCommissionTrend(rows, '2027-01-01', '2027-01-31', 'month')).toEqual([300])
+  })
+
+  it('counts confirmed bookings in each trend bucket', () => {
+    expect(bookingCountTrend([
+      { status: 'approved', starts_on: '2026-10-03', ends_on: '2026-10-04', total_amount: 1000 },
+      { status: 'completed', starts_on: '2026-10-20', ends_on: '2026-10-21', total_amount: 800 },
+      { status: 'cancelled', starts_on: '2026-10-21', ends_on: '2026-10-22', total_amount: 500 },
+      { status: 'draft', starts_on: '2026-10-22', ends_on: '2026-10-23', total_amount: 500 },
+    ], '2026-10-01', '2026-10-31', 'week')).toEqual([1, 0, 1, 0, 0])
   })
 
   it('breaks down expenses, payment methods, and bookings', () => {

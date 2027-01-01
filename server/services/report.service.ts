@@ -6,6 +6,7 @@ import type { ReportQuery } from '../../utils/report-validation'
 import { calendarDateInZone } from '../../utils/datetime'
 import { monthStart, saleReportExpenses, salesDelta } from '../../utils/analytics'
 import {
+  bookingCountTrend,
   bookingStats,
   cancelReportStats,
   commissionsByCommissioner,
@@ -22,6 +23,7 @@ import {
   reportMeta,
   salesAdjustmentTotals,
   salesByMethod,
+  overviewCommissionRows,
   toCommissionRows,
   toExpenseRows,
   toInventoryRows,
@@ -32,9 +34,11 @@ import {
   toProfitRows,
   toRentalRows,
   toReportCsv,
+  toDailySalesRows,
   toSalesRows,
   toTrendPoints,
   toUtilizationRows,
+  unclaimedCommissionTrend,
   unsavedLateFeeRows,
   withRentalCancels,
 } from '../../utils/report'
@@ -53,25 +57,15 @@ import {
   listReportUtilizationItems,
 } from '../repositories/report.repository'
 import { attachCommissionSaleContext } from './commission-sale.service'
-import {
-  expensesWithoutCommissionerPriceSales,
-  loadCommissionerSaleContext,
-  reportPaymentsWithCommissionerSales,
-} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
 async function allSaleExpenses(client: Client) {
-  const [expenses, context] = await Promise.all([
-    attachCommissionSaleContext(client, await listReportSaleExpenses(client)),
-    loadCommissionerSaleContext(client),
-  ])
-  return expensesWithoutCommissionerPriceSales(expenses, context)
+  return attachCommissionSaleContext(client, await listReportSaleExpenses(client))
 }
 
 async function salePayments(client: Client) {
-  const { payments } = await reportPaymentsWithCommissionerSales(client, await listReportPayments(client))
-  return payments
+  return listReportPayments(client)
 }
 
 async function saleExpenses(client: Client, startsOn: string, endsOn: string) {
@@ -105,10 +99,10 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
 
   if (type === 'overview') {
     const previousRange = previousReportRange(startsOn, endsOn)
-    const [payments, everyExpense, recordedExpenses, bookings, previousBookings, cancels, lateFees, lateRentals] = await Promise.all([
+    const [payments, everyExpense, commissionExpenses, bookings, previousBookings, cancels, lateFees, lateRentals] = await Promise.all([
       salePayments(client),
       allSaleExpenses(client),
-      listReportExpenses(client, startsOn, endsOn),
+      listReportSaleExpenses(client),
       listReportBookings(client, startsOn, endsOn),
       listReportBookings(client, previousRange.startsOn, previousRange.endsOn),
       listReportCancelHistory(client),
@@ -116,8 +110,9 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       listReportLateRentals(client),
     ])
     const sales = toSalesRows(payments, startsOn, endsOn)
+    const dailySales = toDailySalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(saleReportExpenses(everyExpense, startsOn, endsOn), startsOn, endsOn)
-    const finance = financeSummary(sales, expenseRows)
+    const finance = financeSummary(dailySales, expenseRows)
     const previousFinance = financeSummary([], toExpenseRows(
       saleReportExpenses(everyExpense, previousRange.startsOn, previousRange.endsOn),
       previousRange.startsOn,
@@ -128,13 +123,14 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       previous,
       delta: salesDelta(current, previous),
     })
-    const commissionRows = toCommissionRows(toExpenseRows(recordedExpenses, startsOn, endsOn))
+    const commissionRows = overviewCommissionRows(commissionExpenses, bookings, startsOn, endsOn)
     const stats = bookingStats(bookings, startsOn, endsOn)
+    const previousStats = bookingStats(previousBookings, previousRange.startsOn, previousRange.endsOn)
     const cancelStats = cancelReportStats(bookings, cancels as unknown as ReportCancelRow[], startsOn, endsOn)
     const lateFeeRows = lateFeeRowsFor(lateFees, lateRentals, startsOn, endsOn)
     const lateFeeTotals = lateFeeReportSummary(lateFeeRows)
     const adjustments = salesAdjustmentTotals(sales)
-    const trend = toActualTrend(toTrendPoints(sales, expenseRows, startsOn, endsOn, bucket))
+    const trend = toActualTrend(toTrendPoints(dailySales, expenseRows, startsOn, endsOn, bucket))
     return {
       ...meta,
       type,
@@ -144,10 +140,13 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
         commissionsComparison: compare(finance.commissions, previousFinance.commissions),
         paidCount: sales.length,
         bookings: stats.bookings,
+        bookingsComparison: compare(stats.bookings, previousStats.bookings),
         bookedDays: stats.bookedDays,
-        bookedDaysComparison: compare(stats.bookedDays, bookingStats(previousBookings, previousRange.startsOn, previousRange.endsOn).bookedDays),
+        bookedDaysComparison: compare(stats.bookedDays, previousStats.bookedDays),
         bookedValue: stats.bookedValue,
+        bookedValueComparison: compare(stats.bookedValue, previousStats.bookedValue),
         averageBooking: stats.averageBooking,
+        averageBookingComparison: compare(stats.averageBooking, previousStats.averageBooking),
         unclaimedCommissions: commissionRows.filter(row => row.status === 'unclaimed').reduce((sum, row) => sum + row.amount, 0),
         collectedCommissions: commissionRows.filter(row => row.status === 'collected').reduce((sum, row) => sum + row.amount, 0),
         canceledBookings: cancelStats.canceledBookings,
@@ -166,8 +165,10 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
         commissionsByCommissioner: commissionsByCommissioner(commissionRows),
         topEquipment: stats.topEquipment,
         rentalsByStatus: stats.rentalsByStatus,
+        bookingsTrend: bookingCountTrend(bookings, startsOn, endsOn, bucket),
+        unclaimedTrend: unclaimedCommissionTrend(commissionRows, startsOn, endsOn, bucket),
       },
-      months: toActualMonths(toMonthGroups(sales, expenseRows, startsOn, endsOn)),
+      months: toActualMonths(toMonthGroups(dailySales, expenseRows, startsOn, endsOn)),
       rows: trend,
     }
   }
@@ -178,8 +179,9 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       saleExpenses(client, startsOn, endsOn),
     ])
     const rows = toSalesRows(payments, startsOn, endsOn)
+    const dailySales = toDailySalesRows(payments, startsOn, endsOn)
     const commissionRows = toExpenseRows(expenses, startsOn, endsOn).filter(row => row.category === 'commission')
-    const totals = financeSummary(rows, commissionRows)
+    const totals = financeSummary(dailySales, commissionRows)
     const total = Math.round((totals.sales - totals.commissions) * 100) / 100
     return {
       ...meta,
@@ -195,7 +197,7 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       },
       charts: {
         bucket,
-        trend: toTrendPoints(rows, commissionRows, startsOn, endsOn, bucket).map(point => ({
+        trend: toTrendPoints(dailySales, commissionRows, startsOn, endsOn, bucket).map(point => ({
           ...point,
           sales: Math.round((point.sales - point.commissions) * 100) / 100,
         })),
@@ -250,18 +252,18 @@ export async function getAdminReport(client: Client, type: ReportType, query: Re
       salePayments(client),
       saleExpenses(client, startsOn, endsOn),
     ])
-    const sales = toSalesRows(payments, startsOn, endsOn)
+    const dailySales = toDailySalesRows(payments, startsOn, endsOn)
     const expenseRows = toExpenseRows(expenses, startsOn, endsOn)
     return {
       ...meta,
       type,
-      summary: financeSummary(sales, expenseRows),
+      summary: financeSummary(dailySales, expenseRows),
       charts: {
         bucket,
-        trend: toActualTrend(toTrendPoints(sales, expenseRows, startsOn, endsOn, bucket)),
+        trend: toActualTrend(toTrendPoints(dailySales, expenseRows, startsOn, endsOn, bucket)),
       },
-      months: toActualMonths(toMonthGroups(sales, expenseRows, startsOn, endsOn)),
-      rows: toProfitRows(sales, expenseRows, startsOn, endsOn),
+      months: toActualMonths(toMonthGroups(dailySales, expenseRows, startsOn, endsOn)),
+      rows: toProfitRows(dailySales, expenseRows, startsOn, endsOn),
     }
   }
 

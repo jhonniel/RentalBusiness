@@ -53,7 +53,7 @@ const csvHref = computed(() => {
       <AdminPageHeader
         eyebrow="Finance"
         title="Sales"
-        description="Paid payments in Asia/Manila. Amounts stay on the server quote that was collected."
+        description="Actual sales on the rental dates in Asia/Manila. Amounts stay on the server quote that was collected."
       />
       <UButton
         :to="csvHref"
@@ -110,11 +110,11 @@ const csvHref = computed(() => {
           icon="i-lucide-trending-up"
           label="Actual sales"
           :value="formatMoney(data?.summary.total ?? 0)"
-          hint="Payments minus deposits held and commissions on fully paid and confirmed bookings"
+          hint="Rent on the rental dates, minus deposits held and commissions on fully paid and confirmed bookings"
         />
         <AdminStat
           icon="i-lucide-badge-check"
-          label="Paid payments"
+          label="Sales rows"
           :value="String(data?.summary.count ?? 0)"
         />
         <AdminStat
@@ -150,7 +150,7 @@ const csvHref = computed(() => {
       <AdminNotice
         v-if="!rows.length"
         title="No sales in this range"
-        description="Paid payments in this date range will appear here."
+        description="Sales for rental dates in this range will appear here."
       />
 
       <ul
@@ -193,7 +193,7 @@ const csvHref = computed(() => {
           <thead class="bg-stone-50 text-stone-500">
             <tr>
               <th class="px-4 py-3 font-medium">
-                Paid on
+                Rental date
               </th>
               <th class="px-4 py-3 font-medium">
                 Rental

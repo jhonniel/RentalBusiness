@@ -40,10 +40,6 @@ import {
 } from '../repositories/analytics.repository'
 import { listExtensionAmountsByRentalIds } from '../repositories/rental-extension.repository'
 import { attachCommissionSaleContext } from './commission-sale.service'
-import {
-  expensesWithoutCommissionerPriceSales,
-  paymentsWithCommissionerSales,
-} from './commissioner-sales.service'
 
 type Client = SupabaseClient<Database>
 
@@ -76,11 +72,8 @@ export async function getAdminSalesChart(client: Client, query: { month?: string
     listAnalyticsPayments(client),
     listAnalyticsExpenses(client),
   ])
-  const [{ payments, context }, expensesWithCommission] = await Promise.all([
-    paymentsWithCommissionerSales(client, analyticsPaymentRows),
-    attachCommissionSaleContext(client, expenseRows),
-  ])
-  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
+  const payments = analyticsPaymentRows
+  const expenses = await attachCommissionSaleContext(client, expenseRows)
   const periods = salesPeriodsWithData(payments, expenses, today)
 
   if (year) {
@@ -140,12 +133,11 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
     ...openMoneyRentals.map(row => row.id),
     ...promoRentals.map(row => row.id),
   ])]
-  const [{ payments, context }, expensesWithCommission, extensions] = await Promise.all([
-    paymentsWithCommissionerSales(client, analyticsPaymentRows),
+  const [payments, expenses, extensions] = await Promise.all([
+    Promise.resolve(analyticsPaymentRows),
     attachCommissionSaleContext(client, expenseRows),
     listExtensionAmountsByRentalIds(client, extensionIds).catch(() => []),
   ])
-  const expenses = expensesWithoutCommissionerPriceSales(expensesWithCommission, context)
 
   const now = new Date()
   const days = lastCalendarDays(14, today)
@@ -202,13 +194,13 @@ export async function getAdminAnalytics(client: Client): Promise<AdminAnalytics>
       uuid: row.uuid,
       status: row.status,
       startsOn: row.starts_on,
+      endsOn: row.ends_on,
       bookedOnSale,
       totalAmount: Number(row.total_amount) || 0,
       depositAmount: Number(row.deposit_amount) || 0,
       commissionAmount: row.commissioner_id ? Number(row.commission_amount) || 0 : 0,
       payments: paymentRows(row.payment_transactions),
       extensions: extensionsFor(row.id),
-      shopSale: context.shopSaleById.get(row.id) ?? null,
     }
   })
 

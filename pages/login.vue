@@ -25,6 +25,7 @@ const route = useRoute()
 const supabase = useSupabaseClient()
 const { isConfigured, authErrorMessage, refreshProfile, redirectAfterLogin, signInWithGoogle } = useAuth()
 const requestedRedirect = computed(() => queryRedirectPath(route.query.redirect))
+const routeError = computed(() => typeof route.query.error === 'string' ? route.query.error : '')
 
 const form = reactive({
   email: '',
@@ -259,6 +260,9 @@ onMounted(() => {
   restoreLoginLock()
   void refreshLoginLock()
   rememberAuthNext(requestedRedirect.value)
+  if (routeError.value) {
+    formError.value = routeError.value
+  }
   lockTimer = setInterval(syncLoginLockClock, 1000)
 })
 

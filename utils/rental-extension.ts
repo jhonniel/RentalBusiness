@@ -63,9 +63,6 @@ export function rentalActualSale(input: {
   const unpaid = Math.min(rent, pending)
   const fullyPaid = input.fullyPaid ?? unpaid === 0
   const confirmed = Math.max(0, rent - unpaid)
-  if (input.shopSale != null) {
-    return Math.min(confirmed, Math.round(Math.max(0, input.shopSale) * 100)) / 100
-  }
   const commission = commissionDeductedFromSale(input.status, fullyPaid) ? Math.round(Math.max(0, input.commissionAmount) * 100) : 0
   return Math.max(0, confirmed - commission) / 100
 }

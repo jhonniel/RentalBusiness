@@ -365,6 +365,34 @@ On Check availability, a signed-in customer picking pickup and return dates sees
 
 On signed-in Check availability, a day that is still inside the kit’s sale window also shows the word SALE under the availability circle. Daily pickup uses the daily sale days; hourly pickup uses the hourly sale days. Past days stay blank. Guests keep the crossed-out calendar without SALE. `GET /api/availability/calendar` returns `dailySaleDates` and `hourlySaleDates`. No new SQL.
 
+## Phase 136 — Email signup accepts the referral field (completed)
+
+Create account with email validates the signup form even when the optional referral code is blank. A rejected form still shows a message if no field error is mapped. No new SQL.
+
+## Phase 135 — Customers page account groups (completed)
+
+Admin → Customers opens one account group at a time: Customers, System users, Commissioners, or Deleted. The count tiles and the sticky tabs switch the group. Each group has its own search and pagination, 20 accounts per page. Customer role, commissioner link, delete, and restore stay on the matching row. No new SQL.
+
+## Phase 134 — Restore deleted accounts (completed)
+
+Admin → Customers lists deleted customers, commissioners, and system users. **Restore** clears the deletion, lifts the sign-in ban, and keeps the same profile and booking history. The restore is audited as `profile.restore`. No new SQL.
+
+## Phase 133 — Google profile email and name (completed)
+
+A Google sign-in shows that Google account email on the profile. If the profile first or last name is still blank, the server fills it from the Google name. A name already saved on the profile stays. Profile save sends the signed-in session. A deleted account shows that the account was deleted instead of an empty profile form. No new SQL.
+
+## Phase 132 — Actual sales follow the rental date (completed)
+
+Dashboard, the sales chart, Goal, Promo Sale, Sales, and finance reports count a booking’s paid rent on its billed rental days. The return date is not a billed day. A stay that starts in one month and continues into the next is split across those days, so January includes the January days of a booking that started in December. A payment collected before the rental still counts on the rental days. The booking commission comes off those same rental days once the booking is fully paid and confirmed. A late fee and a cancelled booking’s retained payment stay on the Manila paid date. The Actual sale amount is still paid rent minus that commission. No new SQL.
+
+## Phase 131 — Actual sale is rent minus commission (completed)
+
+Actual sale is the paid rent minus the booking commission once the booking is fully paid and confirmed. A commissioner booking uses that same sale. The commissioner price stays for payout: the shop keeps that price and the commissioner keeps the rest. Dashboard, the sales chart, Goal, Promo Sale, booking Actual sale, and finance reports use this rule. A payment counts on its Manila paid date, so a sale paid across two months is split across those months. No new SQL.
+
+## Phase 130 — Reports charts match the dashboard layout (completed)
+
+Admin → Reports now uses dashboard-style cards. Overview keeps the dark Actual sales card with the hide-amounts eye and a banknote icon, in the same row as Expenses, Bookings, and Unclaimed commission. Unclaimed commission follows the selected date range and counts pending commissions for bookings starting in that range, the same booking dates the Bookings card uses. Bookings still uses the odometer counter and shows a percent-change badge in the upper right, compared with the period just before the range. Expenses, Bookings, Unclaimed commission, and Net profit show line graphs for the selected range, aligned on the bottom of those cards. Overview amounts stay left-aligned and sit in the vertical center of the card. Bookings keeps the centered odometer. Days booked, Booking value, and Average booking show a percent-change badge in the upper right, compared with the period just before the range. `GET /api/admin/reports/overview` returns `summary.bookingsComparison`, `summary.bookedValueComparison`, and `summary.averageBookingComparison`. Payment methods and booking status are donut charts, expenses by category are bars with a Total Expenses panel, percent change, and wallet icon, the top kit is a featured booking-value card, and commissioner commissions are ranked bars. Extra overview totals, the hide-amounts eye, and Asia/Manila rules stay. No new SQL.
+
 ## Phase 129 — Reports show canceled bookings and late fees (completed)
 
 Admin → Reports now lists canceled and rejected bookings with the cancel date, reason, and any paid amount kept on cancel. A **Late fees** report lists paid, still due, and voided late fees, including the void reason. A voided fee keeps the amount from the void time. Overview cards add canceled bookings, rejected bookings, refunds, voucher and wallet discounts, late fees paid, and late fees voided. The sales report shows payment kind, refunds, and late-fee payments. If the late-fee table is missing, those late-fee rows stay empty and the other reports still load. No new SQL.
@@ -511,7 +539,7 @@ A booking’s commission comes off Actual sales once the booking is fully paid a
 
 ## Phase 93 — Reports days booked (completed)
 
-The Reports overview shows **Days booked** next to **Bookings**: the total days rented across the confirmed bookings starting in the range, counted the way each booking was billed. An hourly booking counts as 1 day. The overview card numbers share one size, except Actual sales, which stays larger on the wide card. Days booked is centered with a delta badge under it that compares it with the period just before the range. `GET /api/admin/reports/overview` returns `summary.bookedDays` and `summary.bookedDaysComparison`. No new SQL.
+The Reports overview shows **Days booked** next to **Bookings**: the total days rented across the confirmed bookings starting in the range, counted the way each booking was billed. An hourly booking counts as 1 day. The overview card numbers share one size, except Actual sales, which stays larger on the wide card. Days booked is centered with a delta badge in the upper right that compares it with the period just before the range. `GET /api/admin/reports/overview` returns `summary.bookedDays` and `summary.bookedDaysComparison`. No new SQL.
 
 ## Phase 92 — Admin page redirect (completed)
 

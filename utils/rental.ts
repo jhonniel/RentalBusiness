@@ -530,9 +530,7 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
     : ['paid', 'approved', 'ready_for_pickup', 'active', 'overdue', 'returned', 'completed'].includes(rental.status) && (rental.pendingExtensionAmount ?? 0) <= 0
   const shopSale = commissionerShopSale(commissionerSaleBookingFromRental(rental))
   const usesCommissionerPrice = shopSale != null
-  const commissionOnSale = usesCommissionerPrice
-    ? 0
-    : commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
+  const commissionOnSale = commissionDeductedFromSale(rental.status, fullyPaid) ? commission : 0
   const units = rental.items.reduce((sum, item) => sum + Math.max(0, item.quantity), 0)
   const perDay = rental.commissioner ? Math.max(0, rental.commissionPerDay ?? 0) : 0
   const commissionFor = (dayCount: number) => fromMinorUnits(toMinorUnits(perDay * dayCount * units))
@@ -563,9 +561,7 @@ export function rentalSalesBreakdown(rental: Pick<PublicRental, 'items' | 'start
     discounts: fromMinorUnits(Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     grossRent: fromMinorUnits(rent + Math.max(0, baseListRent - baseRent) + toMinorUnits(Math.max(0, rental.discountAmount)) + toMinorUnits(Math.max(0, rental.walletAmount ?? 0))),
     usesCommissionerPrice,
-    shopKeeps: usesCommissionerPrice
-      ? fromMinorUnits(Math.min(confirmedRent, toMinorUnits(shopSale ?? 0)))
-      : fromMinorUnits(confirmedRent - commissionOnSale),
+    shopKeeps: fromMinorUnits(confirmedRent - commissionOnSale),
   }
 }
 

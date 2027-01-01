@@ -3,7 +3,6 @@ import { actualSalesOn, type AnalyticsPaymentRow } from '../../utils/analytics'
 import {
   applyCommissionerShopSales,
   commissionerShopSale,
-  withoutCommissionerPriceCommissions,
 } from '../../utils/commissioner-sales'
 import { rentalSalesBreakdown } from '../../utils/rental'
 import { rentalActualSale } from '../../utils/rental-extension'
@@ -65,7 +64,7 @@ describe('commissioner shop sales', () => {
     })).toBeNull()
   })
 
-  it('caps collected rent at the commissioner-price sale and does not take commission off again', () => {
+  it('counts paid rent and takes the commission off once the booking is confirmed', () => {
     const payments = applyCommissionerShopSales([
       {
         amount: 2250,
@@ -73,13 +72,15 @@ describe('commissioner shop sales', () => {
         paid_at: '2026-12-28T02:00:00.000Z',
         metadata: { kind: 'booking' },
         rental_id: 9,
+        rentalStartsOn: '2026-12-28',
+        rentalEndsOn: '2026-12-29',
+        rentalStatus: 'approved',
       },
     ], new Map([[9, 2100]]))
 
-    expect(payments[0]?.shopSaleEffect).toBe(2100)
     expect(actualSalesOn(
       payments as AnalyticsPaymentRow[],
-      withoutCommissionerPriceCommissions([{
+      [{
         amount: 300,
         status: 'recorded',
         category: 'commission',
@@ -88,13 +89,13 @@ describe('commissioner shop sales', () => {
         fullyPaid: true,
         confirmedOn: '2026-12-28',
         fullyPaidOn: '2026-12-28',
-      }], new Set([9])),
+      }],
       '2026-12-28',
       '2026-12-28',
-    )).toBe(2100)
+    )).toBe(1950)
   })
 
-  it('shows the commissioner-price sale on the booking after less and voucher', () => {
+  it('shows rent minus commission as the actual sale', () => {
     expect(rentalSalesBreakdown({
       startsOn: '2026-12-28',
       endsOn: '2026-12-31',
@@ -110,9 +111,8 @@ describe('commissioner shop sales', () => {
       commissioner: { uuid: 'c', firstName: 'Kanna', lastName: 'Latayada' },
       status: 'approved',
     })).toMatchObject({
-      usesCommissionerPrice: true,
-      commissionOnSale: 0,
-      shopKeeps: 1645,
+      commissionOnSale: 300,
+      shopKeeps: 1495,
     })
 
     expect(rentalActualSale({
@@ -123,6 +123,6 @@ describe('commissioner shop sales', () => {
       status: 'approved',
       fullyPaid: true,
       shopSale: 1645,
-    })).toBe(1645)
+    })).toBe(1495)
   })
 })

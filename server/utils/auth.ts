@@ -2,9 +2,10 @@ import type { H3Event } from 'h3'
 import { createClient, type JwtPayload } from '@supabase/supabase-js'
 import { serverSupabaseUser } from '#supabase/server'
 import type { PublicProfile } from '../../types/auth'
-import { toPublicProfile } from '../../utils/auth'
-import { findProfileAccess, findProfileByUserId, findProfileIdentity } from '../repositories/profile.repository'
+import { namesFromUserMetadata, profileNamesWithSignInFallback, toPublicProfile } from '../../utils/auth'
+import { fillEmptyProfileNames, findProfileAccess, findProfileByUserId, findProfileIdentity } from '../repositories/profile.repository'
 import { avatarChoiceFromPath } from '../services/avatar.service'
+import { accountEmail } from './account-email'
 import { AppError, ERROR_CODES } from './errors'
 import { getAuthenticatedSupabaseClient, getSupabaseAdminClient, isSupabaseConfigured } from './supabase'
 
@@ -50,7 +51,42 @@ async function userFromBearer(event: H3Event): Promise<JwtPayload | null> {
     sub: data.user.id,
     email: data.user.email,
     email_verified: Boolean(data.user.email_confirmed_at),
+    user_metadata: data.user.user_metadata ?? {},
   } as JwtPayload
+}
+
+function metadataFromClaims(user: JwtPayload): Record<string, unknown> {
+  const metadata = Reflect.get(user, 'user_metadata')
+  return metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+    ? metadata as Record<string, unknown>
+    : {}
+}
+
+/** Email and Google profile names from the signed-in Auth user. */
+export async function signInAccountDetails(user: JwtPayload) {
+  let email = emailFromClaims(user)
+  let metadata = metadataFromClaims(user)
+  let emailVerified = emailVerifiedFromClaims(user)
+  const names = namesFromUserMetadata(metadata)
+
+  if (!email || !names.firstName || !names.lastName) {
+    const { data } = await getSupabaseAdminClient().auth.admin.getUserById(user.sub)
+    const authUser = data.user
+    if (authUser) {
+      email = email || authUser.email || null
+      emailVerified = emailVerified || Boolean(authUser.email_confirmed_at)
+      metadata = {
+        ...metadata,
+        ...(authUser.user_metadata ?? {}),
+      }
+    }
+  }
+
+  if (!email) {
+    email = await accountEmail(user.sub)
+  }
+
+  return { email, emailVerified, metadata }
 }
 
 export function requireUser(event: H3Event): Promise<JwtPayload> {
@@ -107,7 +143,7 @@ async function resolveCurrentProfile(event: H3Event): Promise<PublicProfile> {
   const accessCheck = findProfileAccess(getSupabaseAdminClient(), user.sub)
   accessCheck.catch(() => undefined)
   const client = await getAuthenticatedSupabaseClient(event)
-  let row = null
+  let row
   try {
     row = await findProfileByUserId(client, user.sub)
   }
@@ -129,7 +165,24 @@ async function resolveCurrentProfile(event: H3Event): Promise<PublicProfile> {
   const context = event.context as { authProfileId?: number | null }
   context.authProfileId = access.id
 
-  const profile = toPublicProfile(row, emailFromClaims(user), emailVerifiedFromClaims(user))
+  const signIn = await signInAccountDetails(user)
+  const filled = profileNamesWithSignInFallback(
+    { firstName: row.first_name, lastName: row.last_name },
+    signIn.metadata,
+  )
+  if (filled.firstName !== (row.first_name || '').trim() || filled.lastName !== (row.last_name || '').trim()) {
+    await fillEmptyProfileNames(getSupabaseAdminClient(), user.sub, {
+      firstName: row.first_name?.trim() ? '' : filled.firstName,
+      lastName: row.last_name?.trim() ? '' : filled.lastName,
+    })
+    row = {
+      ...row,
+      first_name: filled.firstName || row.first_name,
+      last_name: filled.lastName || row.last_name,
+    }
+  }
+
+  const profile = toPublicProfile(row, signIn.email, signIn.emailVerified)
   profile.avatarChoice = avatarChoiceFromPath(row.avatar_path)
   return profile
 }

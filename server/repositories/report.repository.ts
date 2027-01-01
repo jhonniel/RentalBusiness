@@ -7,7 +7,7 @@ type Client = SupabaseClient<Database>
 export async function listReportPayments(client: Client) {
   const { data, error } = await client
     .from('payment_transactions')
-    .select('uuid, amount, currency, status, payment_method, paid_at, created_at, metadata, rental_requests ( uuid, code, status, total_amount, deposit_amount, archived_at, payment_transactions ( amount, status, paid_at, created_at, metadata ) )')
+    .select('uuid, amount, currency, status, payment_method, paid_at, created_at, metadata, rental_requests ( uuid, code, status, starts_on, ends_on, total_amount, deposit_amount, archived_at, payment_transactions ( amount, status, paid_at, created_at, metadata ) )')
     .in('status', ['paid', 'refunded'])
     .order('paid_at', { ascending: false })
 
@@ -62,7 +62,7 @@ export async function listReportRentals(client: Client, startsOn: string, endsOn
 }
 
 export async function listReportBookings(client: Client, startsOn: string, endsOn: string) {
-  const select = 'uuid, status, starts_on, ends_on, billing_unit, total_amount, discount_amount, wallet_amount, rental_items ( quantity, line_total, products ( name ) )'
+  const select = 'id, uuid, status, starts_on, ends_on, billing_unit, total_amount, discount_amount, wallet_amount, rental_items ( quantity, line_total, products ( name ) )'
   const { data, error } = await client
     .from('rental_requests')
     .select(select)
@@ -74,7 +74,7 @@ export async function listReportBookings(client: Client, startsOn: string, endsO
   if (error && (error.code === 'PGRST204' || error.message?.includes('wallet_amount'))) {
     const fallback = await client
       .from('rental_requests')
-      .select('uuid, status, starts_on, ends_on, billing_unit, total_amount, discount_amount, rental_items ( quantity, line_total, products ( name ) )')
+      .select('id, uuid, status, starts_on, ends_on, billing_unit, total_amount, discount_amount, rental_items ( quantity, line_total, products ( name ) )')
       .gte('starts_on', startsOn)
       .lte('starts_on', endsOn)
       .neq('status', 'draft')

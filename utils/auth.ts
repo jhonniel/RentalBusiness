@@ -126,6 +126,18 @@ export function namesFromUserMetadata(metadata: Record<string, unknown> | null |
   }
 }
 
+/** Keep a saved profile name. Fill only a blank name from the sign-in account, including Google. */
+export function profileNamesWithSignInFallback(
+  profile: { firstName?: string | null, lastName?: string | null },
+  metadata: Record<string, unknown> | null | undefined,
+) {
+  const fromSignIn = namesFromUserMetadata(metadata)
+  return {
+    firstName: profile.firstName?.trim() || fromSignIn.firstName,
+    lastName: profile.lastName?.trim() || fromSignIn.lastName,
+  }
+}
+
 export function needsPolicyAcceptance(profile: Pick<PublicProfile, 'termsVersion' | 'privacyPolicyVersion'> | null) {
   if (!profile) {
     return false

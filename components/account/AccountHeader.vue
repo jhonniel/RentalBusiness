@@ -4,8 +4,10 @@ const emit = defineEmits<{
 }>()
 
 const { logout, profile } = useAuth()
+const accountMenuOpen = ref(false)
 
 async function handleLogout() {
+  accountMenuOpen.value = false
   await logout()
 }
 </script>
@@ -43,41 +45,54 @@ async function handleLogout() {
           Browse equipment
         </UButton>
         <AccountNotificationBell />
-        <NuxtLink
-          to="/profile"
-          class="hidden items-center gap-2 rounded-full pr-1 lg:inline-flex"
-          aria-label="Open profile"
-        >
-          <AccountAvatar
-            :uuid="profile?.uuid"
-            :email="profile?.email"
-            :first-name="profile?.firstName"
-            :last-name="profile?.lastName"
-            :avatar-choice="profile?.avatarChoice"
-            size="sm"
-          />
-          <span class="max-w-40 truncate text-sm text-[#5c6a64]">
-            {{ profile?.firstName || 'Account' }}
-          </span>
-          <VerifiedBadge :uuid="profile?.uuid" />
-        </NuxtLink>
-        <AccountAvatar
-          class="lg:hidden"
-          :uuid="profile?.uuid"
-          :email="profile?.email"
-          :first-name="profile?.firstName"
-          :last-name="profile?.lastName"
-          :avatar-choice="profile?.avatarChoice"
-          size="sm"
-        />
-        <UButton
-          color="neutral"
-          variant="outline"
-          class="rounded-full border-[#12201a]/15 px-2.5 text-[#12201a] sm:px-3"
-          @click="handleLogout"
-        >
-          Sign out
-        </UButton>
+        <UPopover v-model:open="accountMenuOpen">
+          <button
+            type="button"
+            class="inline-flex items-center gap-2 rounded-full py-1 pr-1 pl-1 text-sm text-[#5c6a64] hover:bg-[#f3f5f4] lg:pr-2"
+            aria-label="Account menu"
+            aria-haspopup="menu"
+            :aria-expanded="accountMenuOpen"
+          >
+            <AccountAvatar
+              :uuid="profile?.uuid"
+              :email="profile?.email"
+              :first-name="profile?.firstName"
+              :last-name="profile?.lastName"
+              :avatar-choice="profile?.avatarChoice"
+              size="sm"
+            />
+            <span class="hidden max-w-40 truncate lg:inline">
+              {{ profile?.firstName || 'Account' }}
+            </span>
+            <VerifiedBadge
+              class="hidden lg:inline-flex"
+              :uuid="profile?.uuid"
+            />
+          </button>
+          <template #content>
+            <div
+              class="min-w-40 p-1"
+              role="menu"
+            >
+              <NuxtLink
+                to="/profile"
+                class="flex min-h-10 items-center rounded-md px-3 text-sm text-[#12201a] hover:bg-[#f3f5f4]"
+                role="menuitem"
+                @click="accountMenuOpen = false"
+              >
+                Account
+              </NuxtLink>
+              <button
+                type="button"
+                class="flex min-h-10 w-full items-center rounded-md px-3 text-left text-sm text-[#12201a] hover:bg-[#f3f5f4]"
+                role="menuitem"
+                @click="handleLogout"
+              >
+                Sign out
+              </button>
+            </div>
+          </template>
+        </UPopover>
       </div>
     </div>
   </header>
